@@ -32,6 +32,7 @@ fit in one workgroup.
 - soft_body
 - rigging
 - flame
+- fire
 - ember
 - smoke
 - mist

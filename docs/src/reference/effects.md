@@ -36,6 +36,7 @@ fit in one workgroup.
 | [`soft_body`](effects/soft_body.md) | Simulate a soft object, such as a jelly or a cushion, with one workgroup per object. |
 | [`rigging`](effects/rigging.md) | Simulate rigid bodies connected by joints and taut ropes. |
 | [`flame`](effects/flame.md) | Draw flickering flames that lean with the wind and part around objects. |
+| [`fire`](effects/fire.md) | Simulate fireballs and large, rolling fires by burning fuel in a grid of gas. |
 | [`ember`](effects/ember.md) | Make embers cool, glow and burst out of a crackling fire. |
 | [`smoke`](effects/smoke.md) | Draw thin trails of smoke that widen, stretch and fade as the wind carries them away. |
 | [`mist`](effects/mist.md) | Draw drifting ground mist and let it fill in tracks left by moving objects. |

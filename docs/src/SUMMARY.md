@@ -33,6 +33,7 @@
 - [effects](reference/effects.md)
   - [cloth](reference/effects/cloth.md)
   - [ember](reference/effects/ember.md)
+  - [fire](reference/effects/fire.md)
   - [flame](reference/effects/flame.md)
   - [floating](reference/effects/floating.md)
   - [grass](reference/effects/grass.md)
