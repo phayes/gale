@@ -15,6 +15,7 @@ import nibe_gpu::math::consts::tau;
 import nibe_gpu::math::float::periodic::wrap_to_period_centred_f32;
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_from_rotation_vector, quat_rotate};
 import package::ocean_sample::water_between;
+import package::ship_guns::{PartCopy, broadside_time, first_barrel, gun_count, gun_kick, gun_since_fired};
 import package::ship_state::{
     bodies,
     earth_gravity,
@@ -43,6 +44,7 @@ struct HullWater {
 @group(0) @binding(21) var<storage, read_write> waters: array<HullWater>;
 @group(0) @binding(22) var old_displacement: texture_2d_array<f32>;
 @group(0) @binding(23) var new_displacement: texture_2d_array<f32>;
+@group(0) @binding(24) var<storage, read> copies: array<PartCopy>;
 
 const longest_step = 1.0 / 120.0;
 
@@ -188,6 +190,20 @@ fn rudder_load(hull: RigidState_3d, share: f32) -> RigidLoad_3d {
     return rigid_force_at_3d(offset, quat_rotate(hull.pose.orientation, vec3f(push, 0.0, 0.0)));
 }
 
+// Sum the recoil force and torque from this frame's shots in ship coordinates.
+fn kick_of_guns() -> RigidLoad_3d {
+    var kick = RigidLoad_3d();
+    if all(scene.firing_ages > vec2f(broadside_time)) {
+        return kick;
+    }
+    for (var i = 0u; i < gun_count; i++) {
+        let barrel = copies[first_barrel + i];
+        let since = gun_since_fired(i, barrel, scene.firing_ages);
+        kick = rigid_load_add_3d(kick, gun_kick(barrel, since, scene.dt));
+    }
+    return kick;
+}
+
 @compute @workgroup_size(1)
 fn step_ship() {
     var hull = ship.now;
@@ -203,17 +219,19 @@ fn step_ship() {
     let heading = atan2(bow.x, bow.z);
     steer(heading, hull.spin.y, dot(hull.velocity, bow));
 
-    // Spread the rig's previous impulse over this frame, even if its duration changed.
-    let rig = RigidLoad_3d(
-        quat_rotate(hull.pose.orientation, ship.rig_load.force) / scene.dt,
-        quat_rotate(hull.pose.orientation, ship.rig_load.torque) / scene.dt,
+    // Spread the rig's previous impulse over the current frame, even if its length changed.
+    // Add this frame's recoil before rotating both loads into scene coordinates.
+    let kick = kick_of_guns();
+    let on_board = RigidLoad_3d(
+        quat_rotate(hull.pose.orientation, ship.rig_load.force / scene.dt + kick.force),
+        quat_rotate(hull.pose.orientation, ship.rig_load.torque / scene.dt + kick.torque),
     );
     ship.rig_load = RigidLoad_3d();
     ship.before = hull;
     let steps = clamp(u32(ceil(scene.dt / longest_step)), 1u, 4u);
     for (var k = 0u; k < steps; k++) {
         let share = (f32(k) + 0.5) / f32(steps);
-        var load = rigid_load_add_3d(rig, rudder_load(hull, share));
+        var load = rigid_load_add_3d(on_board, rudder_load(hull, share));
 
         // The hull slips ahead easily and resists drifting sideways, more so at speed.
         let ahead = abs(dot(hull.velocity, bow));

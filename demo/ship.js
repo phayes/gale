@@ -6,6 +6,7 @@ import {
   GpuTimer, SCRATCH_FEATURE, drawingTargets, fail, limit, loadConstants, loadShader, openDevice, orbit, runFrames, showFailure,
 } from './common.js';
 import { REPEAT_TIME, SCENE_BYTES, VIEW_BYTES, bindGroup, computeMaker, createSea } from './sea.js';
+import { SMOKE_SHADERS, createShipSmoke } from './ship_smoke.js';
 import { bakeWind } from './wind.js';
 
 const canvas = document.querySelector('#view');
@@ -25,6 +26,11 @@ const LAST_SET = 120;
 // Wrap the drift after one repeat of the wind pattern, measured in metres.
 // Keep this equal to `gust_period` in `ocean_scene.wesl` to avoid a sudden shift.
 const GUST_PERIOD = 512;
+
+// `RELOAD_TIME` is the wait in seconds between orders on the same side. Use `LONG_AGO` seconds
+// for a side that has never fired. Match `long_ago` in `ship_guns.wesl`.
+const RELOAD_TIME = 7;
+const LONG_AGO = 1000;
 
 // Milliseconds between updates of the speed and heading on the page.
 const LOG_INTERVAL = 250;
@@ -170,10 +176,10 @@ async function main() {
   const sceneBuffer = buffer('scene', SCENE_BYTES, UNIFORM | COPY_DST);
   const viewBuffer = buffer('view', VIEW_BYTES, STORAGE);
   const names = [
-    'ocean_camera', 'ship_float', 'ship_sails', 'ship_press', 'ship_rig', 'ship_ropes', 'ship_foam', 'ship_sea', 'ship_mesh', 'ship_cloth', 'ship_lines', 'bake_wind',
+    'ocean_camera', 'ship_float', 'ship_sails', 'ship_press', 'ship_rig', 'ship_ropes', 'ship_foam', 'ship_sea', 'ship_mesh', 'ship_cloth', 'ship_lines', 'bake_wind', ...SMOKE_SHADERS,
   ];
   const [constants, ship, ...modules] = await Promise.all([loadConstants(), loadShip(), ...names.map((name) => loadShader(device, name))]);
-  const [camera, float, sails, press, rig, ropes, foam, seaDraw, mesh, cloth, lines, windBake] = modules;
+  const [camera, float, sails, press, rig, ropes, foam, seaDraw, mesh, cloth, lines, windBake, ...smokeShaders] = modules;
   const [sea, textures, windEntries] = await Promise.all([
     createSea(device, constants, sceneBuffer), loadTextures(device, ship.layers), bakeWind(device, windBake),
   ]);
@@ -238,7 +244,7 @@ async function main() {
       ...bindings.map((binding) => ({ binding, visibility: vertexStage | fragmentStage, buffer: { type: 'read-only-storage' } })),
     ],
   });
-  const seaLayout = sea.drawLayout([{ buffer: { type: 'read-only-storage' } }, { buffer: { type: 'read-only-storage' } }]);
+  const seaLayout = sea.drawLayout([{ buffer: { type: 'read-only-storage' } }, { binding: 19, buffer: { type: 'read-only-storage' } }]);
   const meshLayout = storageLayout([1, 2, 3, 4, 5, 6]);
   const clothLayout = storageLayout([1, 2, 5, 6, 7]);
   const linesLayout = storageLayout([1, 2, 3, 4]);
@@ -247,12 +253,12 @@ async function main() {
     color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
     alpha: { srcFactor: 'one', dstFactor: 'one' },
   };
-  const render = (module, layouts, vertex, fragment, { buffers, depthCompare = 'greater', depthWriteEnabled = true, blend: mixing } = {}) => (
+  const render = (module, layouts, vertex, fragment, { buffers, depthCompare = 'greater', depthWriteEnabled = true, blend: mixing, writeMask } = {}) => (
     device.createRenderPipelineAsync({
       label: vertex,
       layout: device.createPipelineLayout({ bindGroupLayouts: layouts }),
       vertex: { module, entryPoint: vertex, buffers },
-      fragment: { module, entryPoint: fragment, targets: [{ format: linearFormat, blend: mixing }] },
+      fragment: { module, entryPoint: fragment, targets: [{ format: linearFormat, blend: mixing, writeMask }] },
       depthStencil: { format: 'depth32float', depthCompare, depthWriteEnabled },
       multisample: { count: SAMPLES },
     })
@@ -275,7 +281,7 @@ async function main() {
   const compute = computeMaker(device);
   const [
     sampleWater, stepShip, moveSheets, pressSpars, moveRig, placeRopes, placeCamera, stepFoam,
-    sky, water, meshPipeline, clothPipeline, linePipeline, meshShadow, clothShadow, lineShadow,
+    sky, water, meshPipeline, clothPipeline, linePipeline, lineDepth, meshShadow, clothShadow, lineShadow,
   ] = await Promise.all([
     compute(float, 'sample_water'),
     compute(float, 'step_ship'),
@@ -290,6 +296,7 @@ async function main() {
     render(mesh, [meshLayout, lookLayout], 'mesh_vertex', 'paint_mesh', { buffers: corners }),
     render(cloth, [clothLayout, lookLayout], 'cloth_vertex', 'paint_cloth'),
     render(lines, [linesLayout, lookLayout], 'line_vertex', 'paint_line', { depthWriteEnabled: false, blend }),
+    render(lines, [linesLayout, lookLayout], 'line_vertex', 'keep_line', { writeMask: 0 }),
     shadow(mesh, meshLayout, 'mesh_shadow', corners),
     shadow(cloth, clothLayout, 'cloth_shadow'),
     shadow(lines, linesLayout, 'line_shadow'),
@@ -303,7 +310,7 @@ async function main() {
     at(0, sceneBuffer), at(1, shipBuffer), at(20, stored.hull_parts), at(21, waters), at(22, displacements[1 - now]), at(23, displacements[now]),
   ]));
   const shipGroup = group(stepShip, [
-    at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(20, stored.hull_parts), at(21, waters),
+    at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(20, stored.hull_parts), at(21, waters), at(24, stored.instances),
   ]);
   const sheetsGroup = group(moveSheets, [
     at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(3, stored.cloth), at(4, stored.sheets), at(5, stored.pins), at(6, pulls), at(12, missing), at(14, stored.solid_ropes),
@@ -314,7 +321,7 @@ async function main() {
   ]);
   const rigGroup = group(moveRig, [
     at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(5, stored.pins), at(6, pulls),
-    at(7, stored.joints), at(8, stored.hull_widths), at(9, passes), at(12, missing), at(13, stored.tethers),
+    at(7, stored.joints), at(9, passes), at(12, missing), at(13, stored.tethers), at(19, stored.hull_widths),
   ]);
   const ropesGroup = group(placeRopes, [
     at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(3, stored.cloth), at(4, stored.sheets), at(5, stored.pins), at(6, pulls),
@@ -322,10 +329,10 @@ async function main() {
   ]);
   const cameraGroups = displacements.map((displacement) => group(placeCamera, [sceneBuffer, viewBuffer, displacement, shipBuffer]));
   const foamGroups = [0, 1].map((now) => group(stepFoam, [
-    sceneBuffer, viewBuffer, slopes, details, repeating, sea.foam[1 - now], sea.foam[now], shipBuffer, stored.hull_widths, displacements[now],
+    sceneBuffer, viewBuffer, slopes, details, repeating, sea.foam[1 - now], sea.foam[now], shipBuffer, at(19, stored.hull_widths), at(9, displacements[now]),
   ]));
   const seaGroups = [0, 1].map((now) => bindGroup(device, seaLayout, [
-    sceneBuffer, viewBuffer, displacements[now], slopes, details, sea.foam[now], repeating, shipBuffer, stored.hull_widths,
+    sceneBuffer, viewBuffer, displacements[now], slopes, details, sea.foam[now], repeating, shipBuffer, at(19, stored.hull_widths),
   ]));
   const shared = [at(0, sceneBuffer), at(1, viewBuffer), at(2, shipBuffer)];
   const meshGroup = bindGroup(device, meshLayout, [
@@ -342,9 +349,12 @@ async function main() {
   }).createView();
   const stack = (texture) => texture.createView({ dimension: '2d-array' });
   const flat = (texture) => texture.createView({ dimension: '2d', baseArrayLayer: 0, arrayLayerCount: 1 });
+  const shadowEdges = device.createSampler({ compare: 'greater', magFilter: 'linear', minFilter: 'linear' });
+  const smokeBuffers = { scene: sceneBuffer, view: viewBuffer, ship: shipBuffer, hullWidths: stored.hull_widths, instances: stored.instances };
+  const smoke = await createShipSmoke(device, smokeShaders, smokeBuffers, [shadowMap, shadowEdges], linearFormat);
   const lookGroup = bindGroup(device, lookLayout, [
     shadowMap,
-    device.createSampler({ compare: 'greater', magFilter: 'linear', minFilter: 'linear' }),
+    shadowEdges,
     repeating,
     stack(textures.smallColours),
     stack(textures.smallSurfaces),
@@ -397,10 +407,13 @@ async function main() {
     return isChanging;
   }
 
+  // Return wind velocity along x and z in m/s. The slider gives the direction the wind comes
+  // from, clockwise from the initial heading (+z). The velocity points downwind. Facing +z,
+  // +x is to the left.
+  const windVelocity = () => [wind.speed * Math.sin(wind.direction), -wind.speed * Math.cos(wind.direction)];
+
   function writeScene(dt, frame) {
-    // The slider measures where wind comes from, clockwise from the initial heading (+z).
-    // Convert to the direction it blows towards, with +x to the left of +z.
-    const toward = [wind.speed * Math.sin(wind.direction), -wind.speed * Math.cos(wind.direction)];
+    const toward = windVelocity();
     toward.forEach((speed, i) => {
       cloudDrift[i] += 0.0012 * speed * dt;
       gustDrift[i] = (((gustDrift[i] + speed * dt) % GUST_PERIOD) + GUST_PERIOD) % GUST_PERIOD;
@@ -422,6 +435,7 @@ async function main() {
     floats.set([turn(Number(controls.fore.value)), turn(Number(controls.main.value)), Number(controls.sails.value) / 100, canvas.height], 17);
     floats.set([300000 * 0.25 ** anger, 1 + 1.1 * anger], 21);
     floats.set(gustDrift, 24);
+    floats.set(firingAges, 26);
     device.queue.writeBuffer(sceneBuffer, 0, scene);
   }
 
@@ -437,9 +451,28 @@ async function main() {
     pass.draw(SHEET_VERTICES, count('sheets'));
   }
 
+  // Seconds since each side's last order, left (port) first and right (starboard) second.
+  // A click sets that side to −1 until the next frame starts its timer at zero.
+  const firingAges = [LONG_AGO, LONG_AGO];
+  const guns = [controls.port, controls.starboard];
+  guns.forEach((button, side) => button.addEventListener('click', () => {
+    firingAges[side] = -1;
+    button.disabled = true;
+  }));
+  function moveGuns(dt) {
+    guns.forEach((button, side) => {
+      const age = firingAges[side];
+      if (age < 0) smoke.fire();
+      firingAges[side] = age < 0 ? 0 : Math.min(age + dt, LONG_AGO);
+      button.disabled = firingAges[side] < RELOAD_TIME;
+    });
+  }
+
   let frame = 0;
   controls.restart.addEventListener('click', () => {
     frame = 0;
+    firingAges.fill(LONG_AGO);
+    smoke.clear();
 
     // Apply the selected wind immediately so a previous storm cannot damage the new ship.
     wind.speed = Number(controls.wind.value);
@@ -451,6 +484,7 @@ async function main() {
     const { colour, depth } = fitCanvas();
     if (frame === 0) resetShip();
     time = (time + dt) % REPEAT_TIME;
+    moveGuns(dt);
     const windChanges = moveWind(dt) || frame === 0;
     writeScene(dt, frame);
 
@@ -472,6 +506,7 @@ async function main() {
     run(placeRopes, ropesGroup, Math.ceil(count('rope_points') / 64));
     run(placeCamera, cameraGroups[now], 1);
     run(stepFoam, foamGroups[now], ...sea.foamGroups);
+    if (smoke.isActive) smoke.step(physics, dt, windVelocity(), firingAges);
     physics.end();
 
     // Draw the shadow map from the sun's viewpoint. Larger depth values are closer to the sun.
@@ -485,18 +520,28 @@ async function main() {
     shade.setPipeline(lineShadow);
     shade.draw(6, count('rope_segments'));
     shade.end();
+    if (smoke.isActive) {
+      const lighting = encoder.beginComputePass();
+      smoke.shade(lighting);
+      lighting.end();
+    }
 
+    const picture = context.getCurrentTexture().createView({ format: linearFormat });
+    const lastWrites = timer ? { querySet: timer.queries, endOfPassWriteIndex: 3 } : undefined;
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
         view: colour.createView(),
-        resolveTarget: context.getCurrentTexture().createView({ format: linearFormat }),
+        resolveTarget: picture,
         loadOp: 'clear',
         storeOp: 'discard',
       }],
 
-      // Reversed depth runs from 1 at the near plane towards 0 at infinity.
-      depthStencilAttachment: { view: depth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' },
-      timestampWrites: timer ? { querySet: timer.queries, endOfPassWriteIndex: 3 } : undefined,
+      // Depth runs from 1 at the near plane towards 0 at infinity. Save it when the smoke
+      // pass needs to know where each ray meets the scene.
+      depthStencilAttachment: {
+        view: depth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: smoke.isActive ? 'store' : 'discard',
+      },
+      timestampWrites: smoke.isActive ? undefined : lastWrites,
     });
     pass.setBindGroup(0, seaGroups[now]);
     pass.setPipeline(sky);
@@ -511,7 +556,14 @@ async function main() {
     pass.setBindGroup(0, linesGroup);
     pass.setPipeline(linePipeline);
     pass.draw(6, count('rope_segments'));
+
+    // Write depth for thicker ropes so smoke behind them stays out of sight.
+    if (smoke.isActive) {
+      pass.setPipeline(lineDepth);
+      pass.draw(6, count('rope_segments'));
+    }
     pass.end();
+    if (smoke.isActive) smoke.draw(encoder, picture, depth, lastWrites);
     timer?.resolve(encoder);
     shipLog.copy(encoder);
     device.queue.submit([encoder.finish()]);

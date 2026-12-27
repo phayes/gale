@@ -50,6 +50,10 @@ public struct OceanScene {
     /// Distance the ship demo's gusts have travelled along x and z, in metres.
     /// Each component wraps back to zero after `gust_period` metres.
     gust_drift: vec2f,
+    /// Seconds since the last order to fire on each side. The x component is left (port)
+    /// and y is right (starboard). Use `long_ago` from `ship_guns.wesl` for a side that
+    /// has never fired.
+    firing_ages: vec2f,
 }
 
 /// The ship's wind pattern repeats every `gust_period` metres. Keep this equal to

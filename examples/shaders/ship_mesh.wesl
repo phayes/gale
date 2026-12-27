@@ -2,19 +2,14 @@
 
 import gale_physics::dynamics::rigid_body::rigid_point_position_3d;
 import nibe_gpu::transforms::quaternion::quat_rotate;
-import package::ship_look::{Surface, bumped, in_scene, lit, repeating, shadow_clip, turned_to_scene, view};
+import package::ship_guns::{PartCopy, first_barrel, first_carriage, gun_count, gun_direction, gun_since_fired, gun_slide};
+import package::ship_look::{Surface, bumped, in_scene, lit, repeating, scene, shadow_clip, turned_to_scene, view};
 import package::ship_state::{Body, ClothPoint, Sheet, body_count, first_cloth_body, hull_body, sheet_points};
 
-// One instance of a model part. Fixed parts and spars share one instance. Each vertex
-// identifies the body it moves with.
-struct Copy {
-    // Rows of the matrix that scales, rotates and positions the part.
-    rows: mat3x4f,
-    body: u32,
-}
-
 @group(0) @binding(3) var<storage, read> bodies: array<Body>;
-@group(0) @binding(4) var<storage, read> copies: array<Copy>;
+// Fixed parts and the poles that carry the sails share `copies[0]`. Each vertex identifies
+// which body it follows.
+@group(0) @binding(4) var<storage, read> copies: array<PartCopy>;
 @group(0) @binding(5) var<storage, read> cloth_points: array<ClothPoint>;
 @group(0) @binding(6) var<storage, read> sheets: array<Sheet>;
 
@@ -43,8 +38,20 @@ struct Point {
     @location(4) @interpolate(flat) layer: u32,
 }
 
+// Return the recoil offset of a barrel or carriage in metres in ship coordinates.
+// All other parts get a zero offset.
+fn rolled_back(instance: u32) -> vec3f {
+    if instance < first_carriage || instance >= first_barrel + gun_count {
+        return vec3f(0.0);
+    }
+    let gun = (instance - first_carriage) % gun_count;
+    let since = gun_since_fired(gun, copies[instance], scene.firing_ages);
+    return -gun_slide(since) * gun_direction(copies[instance]);
+}
+
 // Return the position and normal in the scene.
-fn placed(corner: Corner, copy: Copy) -> array<vec3f, 2> {
+fn placed(corner: Corner, instance: u32) -> array<vec3f, 2> {
+    let copy = copies[instance];
     var place = vec4f(corner.place.xyz, 1.0) * copy.rows;
     var normal = vec4f(corner.normal.xyz, 0.0) * copy.rows;
     var body = copy.body;
@@ -59,19 +66,20 @@ fn placed(corner: Corner, copy: Copy) -> array<vec3f, 2> {
         let index = body - first_cloth_body;
         place += sheets[index / sheet_points].origin + cloth_points[index].position;
     }
+    place += rolled_back(instance);
     return array(in_scene(place), turned_to_scene(normalize(normal)));
 }
 
 @vertex
 fn mesh_vertex(corner: Corner, @builtin(instance_index) instance: u32) -> Point {
-    let point = placed(corner, copies[instance]);
+    let point = placed(corner, instance);
     let open = f32(corner.look.y) / 255.0;
     return Point(view.clip * vec4f(point[0], 1.0), point[0], point[1], corner.uv, open, corner.look.x);
 }
 
 @vertex
 fn mesh_shadow(corner: Corner, @builtin(instance_index) instance: u32) -> @builtin(position) vec4f {
-    return shadow_clip(placed(corner, copies[instance])[0]);
+    return shadow_clip(placed(corner, instance)[0]);
 }
 
 @fragment

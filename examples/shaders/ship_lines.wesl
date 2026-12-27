@@ -74,6 +74,16 @@ fn line_shadow(@builtin(vertex_index) vertex: u32, @builtin(instance_index) inst
     return shadow_clip(mix(start, end, corner.x) + corner.y * segment.radius * sideways);
 }
 
+// Disable colour writes for this depth pass. Keep ropes that fill at least half the width of
+// their strip so they hide smoke behind them.
+@fragment
+fn keep_line(point: Point) -> @location(0) vec4f {
+    if point.cover < 0.5 {
+        discard;
+    }
+    return vec4f(0.0);
+}
+
 @fragment
 fn paint_line(point: Point) -> @location(0) vec4f {
     // Vary the normal across the strip to make the rope look round.

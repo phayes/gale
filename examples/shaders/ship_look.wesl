@@ -99,6 +99,18 @@ public fn bumped(normal: vec3f, bump: vec2f, place_x: vec3f, place_y: vec3f, uv_
     return normalize(normal + (tangent * bump.x - bitangent * bump.y) / sqrt(longest));
 }
 
+/// Returns direct sunlight in linear RGB before shadows. Storm clouds dim the light.
+@must_use
+public fn daylight() -> vec3f {
+    return 2.3 * sunlight * (1.0 - 0.92 * scene.storm);
+}
+
+/// Returns the sky light on an upward-facing surface in linear RGB.
+@must_use
+public fn skylight() -> vec3f {
+    return clear_sky(vec3f(0.0, 1.0, 0.0), scene.storm) + 0.25 * (1.0 - 0.92 * scene.storm) + 0.10;
+}
+
 /// Returns the colour of a surface on the screen.
 @must_use
 public fn lit(surface: Surface, position: vec3f) -> vec4f {
@@ -106,18 +118,16 @@ public fn lit(surface: Surface, position: vec3f) -> vec4f {
     let distance = length(to_eye);
     let towards = to_eye / distance;
     let normal = surface.normal;
-    let fair = 1.0 - 0.92 * scene.storm;
 
     // Sunlight arrives from the front, and through thin cloth from behind.
     let facing = dot(normal, sun);
     let reached = sun_reaches(position, select(-normal, normal, facing >= 0.0));
-    let from_sun = 2.3 * sunlight * fair * reached;
+    let from_sun = reached * daylight();
     let through = surface.through * max(-facing, 0.0) * vec3f(1.0, 0.86, 0.66);
     var light = surface.colour * (1.0 - surface.metal) * from_sun * (max(facing, 0.0) + through);
 
     // The sky lights a surface from above and the sea from below.
-    let above = clear_sky(vec3f(0.0, 1.0, 0.0), scene.storm) + 0.25 * fair + 0.10;
-    let around = mix(vec3f(0.07, 0.11, 0.13), above, 0.5 + 0.5 * normal.y) * surface.open;
+    let around = mix(vec3f(0.07, 0.11, 0.13), skylight(), 0.5 + 0.5 * normal.y) * surface.open;
     light += surface.colour * (1.0 - surface.metal) * around;
 
     // Smooth surfaces mirror the sky, and metals tint it.

@@ -10,7 +10,7 @@
 </script>
 </head>
 <body>
-<canvas id="view" tabindex="0" role="application" aria-label="A tall ship under full sail on open sea. Change the wind, trim her sails and steer her. Too much sail in a storm breaks her masts. Drag to look around."></canvas>
+<canvas id="view" tabindex="0" role="application" aria-label="A tall ship under full sail on open sea. Change the wind, trim her sails, steer her and fire her cannons. Too much sail in a storm breaks her masts. Drag to look around."></canvas>
 <div id="loading" role="status"><span>Loading</span></div>
 <form id="controls" class="low">
   <h1>Gale ship</h1>
@@ -23,6 +23,10 @@
   <label>Sails <input type="range" name="sails" min="0" max="100" step="5" value="100"><output name="share">100%</output></label>
   <label title="Turns the ship right for positive angles while she moves ahead">Rudder <input type="range" name="rudder" min="-35" max="35" step="1" value="0"><output name="rudderAngle">0°</output></label>
   <label title="The helmsman keeps the ship on the course she has now, or as close as the wind allows">Hold course <input type="checkbox" name="hold" checked></label>
+  <div class="pair" role="group" aria-label="Fire the cannons">
+    <button type="button" name="port" title="Fires the 27 cannons on the ship's left side">Fire left side</button>
+    <button type="button" name="starboard" title="Fires the 27 cannons on the ship's right side">Fire right side</button>
+  </div>
   <button type="button" name="restart">Start again</button>
   <dl>
     <dt>Frames per second</dt><dd id="fps">–</dd>

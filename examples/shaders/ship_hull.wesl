@@ -10,7 +10,7 @@ const first_place = vec2f(-26.0, -5.0);
 const last_place = vec2f(26.0, 9.0);
 const table_size = vec2i(128, 64);
 
-@group(0) @binding(8) var<storage, read> hull_widths: array<f32>;
+@group(0) @binding(19) var<storage, read> hull_widths: array<f32>;
 
 fn width_entry(place: vec2i) -> f32 {
     let inside = clamp(place, vec2i(0), table_size - 1);
@@ -132,4 +132,12 @@ public fn hull_gap(place: vec3f) -> f32 {
     let beside = abs(place.x) - half_width(along, height);
     let beyond = abs(place.z - along);
     return length(vec2f(max(beside, 0.0), beyond)) + min(beside, 0.0);
+}
+
+/// Estimates the signed distance in metres from `place` to the hull or deck in ship coordinates.
+/// Negative values mark the solid interior below deck, which blocks smoke. The estimate can be
+/// too small near the deck edge.
+@must_use
+public fn hull_distance(place: vec3f) -> f32 {
+    return max(hull_gap(place), place.y - height_along(deck_row, place.z));
 }

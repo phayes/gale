@@ -21,6 +21,8 @@ You are the crew: trim the sails, steer, and take in sail before a storm breaks 
   gets in front of them, they press against the masts and stop her.
 - **Hold course** steers for you. Moving the rudder yourself turns it off.
 - **Sails** takes in part of every sail.
+- Choose **Fire left side** or **Fire right side** to fire all 27 cannons on that side.
+  Each side reloads in 7 seconds. You can fire the other side while you wait.
 - **Speed** is how fast she moves forwards, and drops below zero when she drifts backwards.
   **Heading** is where her bow points, measured like **From**.
 
@@ -47,6 +49,7 @@ special to a ship with masts.
 | Masts, yards and the ropes that hold them | [`effects::rigging`](reference/effects/rigging.md) |
 | Sails and flags | [`effects::cloth`](reference/effects/cloth.md) |
 | The feel of a moving deck | [`dynamics::moving_frame`](reference/dynamics/moving_frame.md) |
+| Flashes and smoke from the cannons | [`effects::fire`](reference/effects/fire.md) and [`solvers::gas`](reference/solvers/gas.md) |
 
 ## Rig a ship
 
@@ -118,6 +121,31 @@ Average the load on each joint over about 0.05 seconds, or a single jolt breaks 
 yard comes loose, add the mass of its canvas to it, but not the weight, which the sail's pull
 already includes. Otherwise the sail can throw the light yard about.
 
+## Fire the cannons
+
+Fire one side and watch the flashes travel from the front of the ship (the bow) to the back
+(the stern). This is a broadside. The guns roll back on deck and the ship leans away from the
+shots. Try firing across the wind to see it carry the smoke away.
+
+- **Apply recoil at the muzzle.** Each shot pushes the hull in the opposite direction. Divide
+  the impulse per shot by the step length in seconds to get the average force. Pass the offset from
+  the ship's centre of mass to the muzzle and the force to
+  [`rigid_force_at_3d`](reference/dynamics/rigid_body.md#rigid_force_at_3d).
+  It also gives the turning effect of the force, called torque. The higher the gun, the more
+  it rolls the ship. The demo uses four times the estimated impulse to make the roll easy to see.
+- **Move the gun and its carriage together.** They roll back 1.2 m, pause for reloading and
+  roll forwards again. This animation adds no extra force to the hull.
+- **Light the smoke.** Each cannon releases burning gas for 0.2 seconds into a grid like the
+  one used for [a fireball](smoke_and_fire.md#set-off-a-fireball). The hot gas glows. As it
+  cools, the smoke catches the light from the sun, the sky and nearby flashes.
+- **Follow the smoke downwind.** Move the grid with the wind and store air speeds relative
+  to it. The hull pushes the air aside as it moves through the grid. If the ship nears an
+  edge while the guns are firing, shift the grid back towards her by whole cells. Keep the
+  smoke where the old and new grids overlap.
+- **Stop the simulation** 60 seconds after the last order to fire on either side.
+
+The demo fires no cannonballs. The smoke casts no shadows on the ship or the sea.
+
 ## Run a frame
 
 The demo runs these passes in order:
@@ -128,7 +156,9 @@ The demo runs these passes in order:
 4. Do this twice: move the sails, one workgroup each. Add up how hard they press on each mast and
    yard. Move the rigging, and break what is overloaded.
 5. Place the ropes.
-6. Draw the sea, the ship and her ropes.
+6. While the smoke simulation is active, move the air and add burning gas from each firing gun.
+7. Draw the shadow map, then use it to light the smoke.
+8. Draw the sea, the ship and her ropes. Use their depths to draw only the smoke in front of them.
 
 The demo simulates the hull, 26 masts, yards and other poles, 109 ropes, 20 sails and 4 flags. The
 other ropes follow the parts they are tied to and are only drawn. The bow wave and the wake are

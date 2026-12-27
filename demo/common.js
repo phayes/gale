@@ -67,8 +67,9 @@ export function orbit(canvas, look, { nearest, furthest, lowest }) {
   }, { passive: false });
 }
 
-// Return a function that sizes the canvas to its displayed area and returns colour and depth
-// textures with `sampleCount` samples per pixel. Reuse them until the size changes.
+// Return a function that fits the canvas to its display size and returns colour and depth
+// textures with `sampleCount` samples per pixel. It reuses both textures until the size changes.
+// Later passes can read the depth texture.
 export function drawingTargets(device, canvas, format, sampleCount) {
   let targets;
   return () => {
@@ -81,10 +82,11 @@ export function drawingTargets(device, canvas, format, sampleCount) {
     canvas.height = height;
     targets?.colour.destroy();
     targets?.depth.destroy();
-    const target = { size: [width, height], sampleCount, usage: GPUTextureUsage.RENDER_ATTACHMENT };
+    const { RENDER_ATTACHMENT, TEXTURE_BINDING } = GPUTextureUsage;
+    const target = { size: [width, height], sampleCount };
     targets = {
-      colour: device.createTexture({ ...target, format }),
-      depth: device.createTexture({ ...target, format: 'depth32float' }),
+      colour: device.createTexture({ ...target, format, usage: RENDER_ATTACHMENT }),
+      depth: device.createTexture({ ...target, format: 'depth32float', usage: RENDER_ATTACHMENT | TEXTURE_BINDING }),
     };
     return targets;
   };
