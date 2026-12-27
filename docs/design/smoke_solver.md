@@ -170,6 +170,7 @@ public struct GasMaterial {
     weight: f32,    // Downward acceleration per unit of smoke
     swirl: f32,     // Strength of the restored eddies
     fade: f32,      // Rate at which smoke thins, 1/s
+    clearing: f32,  // Density lost per second, so thin smoke reaches zero
     cooling: f32,   // Rate at which heat drops, 1/s
 }
 

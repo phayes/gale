@@ -13,11 +13,91 @@ const SPACING = 0.8;
 const SETTINGS_BYTES = 32;
 const WINDOW_BYTES = 816;
 
-// Keep simulating and drawing smoke for this many seconds after the latest order to fire.
-const SMOKE_TIME = 60;
+// Use `HOT_SWEEPS` pressure updates per step for the first `HOT_TIME` seconds
+// after the latest order to fire. As the smoke cools, switch to `COLD_SWEEPS`
+// to save work.
+const HOT_SWEEPS = 8;
+const COLD_SWEEPS = 4;
+const HOT_TIME = 4;
+
+// Check for smoke and heat at most once every `CHECK_INTERVAL` seconds.
+// To stop early, require clear readings spanning at least `REST_TIME` seconds.
+const CHECK_INTERVAL = 0.25;
+const REST_TIME = 0.5;
+
+// The guns fire in sequence. Allow this many seconds after the latest order
+// for the last gun to finish releasing gas before checking the grid.
+// Keep this in sync with `broadside_time` in `ship_guns.wesl`.
+const BROADSIDE_TIME = 3;
+
+// Limit the simulation to this many seconds after the latest order to fire,
+// even if smoke remains or the GPU check fails.
+const LONGEST_TIME = 60;
 
 // Load these shaders in the order shown and pass them to `createShipSmoke`.
 export const SMOKE_SHADERS = ['gas_passes', 'ship_smoke_step', 'ship_smoke_light', 'ship_smoke_draw', 'bake_curls'];
+
+// Check for smoke and heat without holding up the next frame. Call `record`
+// before submitting the frame and `read` afterwards. Call `reset` on each
+// order to fire and whenever you clear the smoke.
+class SmokeCheck {
+  constructor(device, pipeline, gas) {
+    const { STORAGE, COPY_SRC, COPY_DST, MAP_READ } = GPUBufferUsage;
+    this.found = device.createBuffer({ label: 'smoke left', size: 4, usage: STORAGE | COPY_SRC | COPY_DST });
+    this.readback = device.createBuffer({ label: 'smoke left copy', size: 4, usage: COPY_DST | MAP_READ });
+    this.pass = gasPass(device, pipeline, { 3: gas, 24: this.found });
+    this.isBusy = false;
+    this.round = 0;
+    this.reset();
+  }
+
+  // Start a new round of checks. Discard past results and ignore any
+  // result still pending from the previous round.
+  reset() {
+    this.round++;
+    this.last = -Infinity;
+    this.emptySince = null;
+    this.recorded = null;
+  }
+
+  // Queue a grid check when one is due and the previous read has finished.
+  // Pass the time since the latest order to fire in seconds as `age`.
+  record(encoder, age) {
+    if (this.isBusy || age < BROADSIDE_TIME || age - this.last < CHECK_INTERVAL) return;
+    this.last = age;
+    this.recorded = { age, round: this.round };
+    encoder.clearBuffer(this.found);
+    const looking = encoder.beginComputePass();
+    runPass(looking, this.pass, CELLS);
+    looking.end();
+    encoder.copyBufferToBuffer(this.found, 0, this.readback, 0, 4);
+  }
+
+  // Read this frame's check after submission. Return true only if the latest
+  // check and every check for at least `REST_TIME` seconds found all cells
+  // below both thresholds. Return false if there's no new result.
+  async read() {
+    const sample = this.recorded;
+    if (!sample) return false;
+    this.recorded = null;
+    this.isBusy = true;
+    try {
+      await this.readback.mapAsync(GPUMapMode.READ);
+      const [left] = new Uint32Array(this.readback.getMappedRange());
+      this.readback.unmap();
+
+      // A new order to fire or a call to `clear` makes this result obsolete.
+      if (sample.round !== this.round) return false;
+      this.emptySince = left ? null : this.emptySince ?? sample.age;
+      return !left && sample.age - this.emptySince >= REST_TIME;
+    } catch (error) {
+      console.warn('Could not check for remaining smoke.', error);
+      return false;
+    } finally {
+      this.isBusy = false;
+    }
+  }
+}
 
 // Create the cannon smoke simulation and drawing passes. Supply `scene`, `view`, `ship`,
 // `hullWidths` and `instances` in `buffers`. Pass the shadow map view and its comparison sampler
@@ -33,16 +113,17 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
     fragment: { module: drawShader, entryPoint, targets },
   });
   const over = { srcFactor: 'one', dstFactor: 'src-alpha' };
-  const [grid, place, light, march, blend, { curls, repeating }] = await Promise.all([
+  const [grid, place, find, light, march, blend, { curls, repeating }] = await Promise.all([
     createGasGrid(device, [passes, stepShader], {
       cells: CELLS,
       spacing: SPACING,
       stepBytes: SETTINGS_BYTES,
-      sweeps: 8,
+      sweeps: HOT_SWEEPS,
       relaxation: 1.7,
       extras: { move: { 20: smokeWindow }, push: { 19: hullWidths, 20: smokeWindow, 21: ship } },
     }),
     compute(stepShader, 'place_smoke'),
+    compute(stepShader, 'find_smoke'),
     compute(lightShader, 'light_smoke'),
     render('march', [{ format: 'rgba16float' }, { format: 'r32float' }]),
     render('blend', [{ format, blend: { color: over, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }]),
@@ -81,6 +162,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
     };
   }
 
+  const check = new SmokeCheck(device, find, grid.gas);
   let countSteps;
   const floats = new Float32Array(SETTINGS_BYTES / 4);
   const integers = new Uint32Array(floats.buffer);
@@ -89,7 +171,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
   let time = 0;
   return {
     // Run `step`, `shade` and `draw` only while this is true.
-    get isActive() { return age < SMOKE_TIME; },
+    get isActive() { return age < LONGEST_TIME; },
 
     // Call once per order to fire. If smoke was inactive, force a step on the next frame
     // to clear the old smoke before drawing. Otherwise keep the smoke already in the air.
@@ -99,11 +181,27 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
         countSteps = stepCounter(STEP, MOST_STEPS);
         grid.clearPressure();
       }
+      check.reset();
       age = 0;
     },
 
-    // Stop drawing and simulating smoke. The next order starts with clear air.
-    clear() { age = Infinity; },
+    // Stop drawing and simulating smoke. Ignore pending results.
+    // The next order to fire starts with clear air.
+    clear() {
+      check.reset();
+      age = Infinity;
+    },
+
+    // Call once per active frame after the smoke updates, outside any GPU pass.
+    // This queues a check for smoke and heat when one is due.
+    look(encoder) { check.record(encoder, age); },
+
+    // Call after submitting each frame. You can start the next frame without
+    // waiting for the result. Once the checks confirm clear air, this stops
+    // both the simulation and drawing.
+    async rest() {
+      if (await check.read()) this.clear();
+    },
 
     // Record smoke updates for a frame lasting `dt` seconds. Pass wind along x and z in m/s.
     // Give `firingAges` in seconds since each side's last order at the end of the frame,
@@ -111,6 +209,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
     step(encoder, dt, wind, firingAges) {
       age += dt;
       const steps = countSteps(dt);
+      grid.setSweeps(age < HOT_TIME ? HOT_SWEEPS : COLD_SWEEPS);
       for (let i = 0; i < steps; i++) {
         time += STEP;
         const left = (steps - 1 - i) * STEP;

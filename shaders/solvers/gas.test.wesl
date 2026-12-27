@@ -17,9 +17,15 @@ import nibe_gpu::numerics::poisson::relax_poisson_3d;
 @group(1) @binding(1) var velocity: texture_3d<f32>;
 @group(1) @binding(2) var smooth_sampler: sampler;
 
-// At 300 K ambient temperature, use gravity 9.8 and a downward acceleration of 2 at density 1.
-// The rates per second are 3 for swirl, 0.5 for thinning and 2 for cooling.
-const material = GasMaterial(300.0, 9.8, 2.0, 3.0, 0.5, 2.0);
+// The air is at 300 K. Gravity is 9.8 length units per second squared.
+// At density 1, smoke adds 2 more units of downward acceleration.
+// The rates per second are 3 for swirl, 0.5 for fading and 2 for cooling.
+// Clearing is off.
+const material = GasMaterial(300.0, 9.8, 2.0, 3.0, 0.5, 0.0, 2.0);
+
+// Smoke fades at a rate of 0.08 per second. Clearing also removes a fixed
+// 0.005 density units per second until the smoke runs out. Cooling is off.
+const clearing_smoke = GasMaterial(300.0, 9.8, 0.0, 0.0, 0.08, 0.005, 0.0);
 
 // Set the velocity at (X, Y, Z) in cells to (Y + Z/2, Z + X/2, X + Y/2).
 // The x face is at (i, j + 1/2, k + 1/2). Its speed depends only on y and z, so the
@@ -180,6 +186,42 @@ fn test_fade() -> vec2<bool> {
         all(abs(whole - vec2f(1.5576016, 36.787944)) < vec2f(1e-5, 1e-3)),
         all(abs(whole - halves) < vec2f(1e-5, 1e-3)),
     );
+}
+
+// Adding clearing / fade (0.0625) to the starting density gives a quantity
+// that decays exponentially until the smoke runs out. After 3 s the density
+// is (0.02 + 0.0625) * exp(-0.24) - 0.0625, about 0.0023968.
+// It reaches zero at ln(1 + 0.08 * 0.02 / 0.005) / 0.08, about 3.470 s.
+// The gas stays 100 K above ambient.
+@expects(vec3(true))
+fn test_clearing_ends_thin_smoke() -> vec3<bool> {
+    let before = gas_fade(vec2f(0.02, 100.0), clearing_smoke, 3.0);
+    let after = gas_fade(vec2f(0.02, 100.0), clearing_smoke, 3.6);
+    return vec3(abs(before.x - 0.0023968) < 1e-6, after.x == 0.0, before.y == 100.0 && after.y == 100.0);
+}
+
+// At 1/60 s per step, 180 steps cover 3 s. Expect the same density of
+// 0.0023968 as above, allowing for rounding at each step. By step 216
+// (3.6 s), the smoke should be gone.
+@expects(vec2(true))
+fn test_clearing_ignores_step_length() -> vec2<bool> {
+    var gas = vec2f(0.02, 0.0);
+    for (var i = 0u; i < 180u; i++) {
+        gas = gas_fade(gas, clearing_smoke, 1.0 / 60.0);
+    }
+    let before = gas.x;
+    for (var i = 0u; i < 36u; i++) {
+        gas = gas_fade(gas, clearing_smoke, 1.0 / 60.0);
+    }
+    return vec2(abs(before - 0.0023968) < 1e-5, gas.x == 0.0);
+}
+
+// With fading off, clearing removes 0.1 density units per second.
+// After 4 s the density should be 1 - 0.1 * 4 = 0.6.
+@expects(true)
+fn test_clearing_without_fade() -> bool {
+    let steady = GasMaterial(300.0, 9.8, 0.0, 0.0, 0.0, 0.1, 0.0);
+    return abs(gas_fade(vec2f(1.0, 0.0), steady, 4.0).x - 0.6) < 1e-6;
 }
 
 // With a cell width of 0.5, the open fraction rises from 0 at -0.25 to 1 at 0.25.

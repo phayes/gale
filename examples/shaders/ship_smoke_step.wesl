@@ -10,8 +10,8 @@ import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
 import package::ship_guns::{PartCopy, broadside_time, first_barrel, gun_count, gun_since_fired};
 import package::ship_hull::hull_distance;
 import package::ship_smoke::{
-    SmokeSettings, SmokeWindow, blast_time, blown_air, burnt_smoke, gun_blast, is_ship_near_edge, most_blasts,
-    smoke_cells, smoke_corner, smoke_material, smoke_spacing
+    SmokeSettings, SmokeWindow, blast_time, blown_air, burnt_smoke, gun_blast, is_ship_near_edge, is_smoky,
+    most_blasts, smoke_cells, smoke_corner, smoke_material, smoke_spacing
 };
 
 @group(0) @binding(0) var<uniform> settings: SmokeSettings;
@@ -32,6 +32,9 @@ import package::ship_smoke::{
 @group(0) @binding(21) var<storage, read> hulls: array<RigidState_3d>;
 @group(0) @binding(22) var<storage, read_write> placed: SmokeWindow;
 @group(0) @binding(23) var<storage, read> copies: array<PartCopy>;
+// Clear this flag to 0 before each `find_smoke` pass. A value of 1 means
+// at least one cell meets the smoke or heat threshold.
+@group(0) @binding(24) var<storage, read_write> smoke_left: atomic<u32>;
 
 // Half the dimensions in metres of a box enclosing the hull in ship coordinates.
 const hull_reach = vec3f(8.0, 12.0, 27.0);
@@ -137,6 +140,15 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
 
     let pushed = select(vec3f(0.0), push, touches_inside(cell, dims)) * settings.dt;
     textureStore(velocity_out, cell, vec4f(gas_wall(blown + pushed, solid, open), 0.0));
+}
+
+// Run once per cell after updating the smoke. Any cell with enough smoke
+// or heat sets the shared flag. Other cells leave it alone.
+@compute @workgroup_size(4, 4, 4)
+fn find_smoke(@builtin(global_invocation_id) cell: vec3u) {
+    if is_smoky(textureLoad(gas, cell, 0)) {
+        atomicStore(&smoke_left, 1u);
+    }
 }
 
 // Return the gas after burning in element 0 and the expansion rate in cell volumes per second

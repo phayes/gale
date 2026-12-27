@@ -69,8 +69,8 @@ export async function createMistWindow(device, [sharedShader, stepShader, lightS
       floats[7] = spacing;
       floats.set([...wind, walkerRadius, ...feet, walkerHeight, ...walkerVelocity], 8);
       floats.set(drift, 20);
-      const { ambient, gravity, weight, swirl, fade, cooling } = material;
-      floats.set([ambient, gravity, weight, swirl, fade, cooling], 24);
+      const { ambient, gravity, weight, swirl, fade, clearing = 0, cooling } = material;
+      floats.set([ambient, gravity, weight, swirl, fade, clearing, cooling], 24);
       floats.set(layerFloats(layer), 32);
       grid.writeStep(index, data);
     },

@@ -45,8 +45,8 @@ export async function createSmokeBox(device, [sharedShader, stepShader, lightSha
     writeStep(index, { ball, ballRadius, ballVelocity, wind, time, source, sourceRadius, smoke, heating, material }) {
       floats.set([...ball, ballRadius, ...ballVelocity, STEP, ...origin, spacing, ...wind, time], 0);
       floats.set([...source, sourceRadius, smoke, heating], 16);
-      const { ambient, gravity, weight, swirl, fade, cooling } = material;
-      floats.set([ambient, gravity, weight, swirl, fade, cooling], 24);
+      const { ambient, gravity, weight, swirl, fade, clearing = 0, cooling } = material;
+      floats.set([ambient, gravity, weight, swirl, fade, clearing, cooling], 24);
       grid.writeStep(index, floats);
     },
 

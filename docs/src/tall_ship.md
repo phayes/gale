@@ -142,7 +142,15 @@ shots. Try firing across the wind to see it carry the smoke away.
   to it. The hull pushes the air aside as it moves through the grid. If the ship nears an
   edge while the guns are firing, shift the grid back towards her by whole cells. Keep the
   smoke where the old and new grids overlap.
-- **Stop the simulation** 60 seconds after the last order to fire on either side.
+- **Let the smoke end.** Set `clearing` in
+  [`GasMaterial`](reference/solvers/gas.md#gasmaterial) so thin smoke reaches zero instead of
+  lingering unseen.
+- **Rest when the air is clear.** Once every gun has fired, check the whole grid for smoke or heat
+  four times a second and read the answer a few frames later. After half a second with nothing
+  left, stop simulating, lighting and drawing the smoke. Start again on the next order to fire, and
+  ignore any check from before it. As a backup, stop 60 seconds after the last order.
+- **Do less work on cold smoke.** Four seconds after the last order to fire, halve the number of
+  pressure updates from 8 pairs to 4.
 
 The demo fires no cannonballs. The smoke casts no shadows on the ship or the sea.
 
@@ -157,7 +165,8 @@ The demo runs these passes in order:
    yard. Move the rigging, and break what is overloaded.
 5. Place the ropes.
 6. While the smoke simulation is active, move the air and add burning gas from each firing gun.
-7. Draw the shadow map, then use it to light the smoke.
+7. Draw the shadow map, then use it to light the smoke. When a check is due, look for smoke that
+   is left.
 8. Draw the sea, the ship and her ropes. Use their depths to draw only the smoke in front of them.
 
 The demo simulates the hull, 26 masts, yards and other poles, 109 ropes, 20 sails and 4 flags. The

@@ -11,7 +11,7 @@ import gale_physics::solvers::gas::GasMaterial;
 // the centre of cell (4, 3, 2). In 0.5 s, half the fuel with enough oxygen burns. Each
 // unit burned adds 1200 K. The gas never cools and the smoke never fades.
 fn settings(puff_radius: f32) -> FireSettings {
-    let material = GasMaterial(300.0, 9.8, 0.0, 0.0, 0.0, 0.0);
+    let material = GasMaterial(300.0, 9.8, 0.0, 0.0, 0.0, 0.0, 0.0);
     let ball = vec3f(4.5, 3.0, 2.5);
     let air = SmokeStep(
         ball, 1.0, vec3f(0.0), 0.5, vec3f(0.0, -0.5, 0.0), 1.0, vec3f(0.0), 0.0, vec3f(0.0), 0.0, 0.0, 300.0, material,

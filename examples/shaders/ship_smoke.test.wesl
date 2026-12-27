@@ -1,5 +1,5 @@
 import demo::ship_guns::PartCopy;
-import demo::ship_smoke::{Blast, blast_share, blast_time, gun_blast, is_ship_near_edge, smoke_corner};
+import demo::ship_smoke::{Blast, blast_share, blast_time, gun_blast, is_ship_near_edge, is_smoky, smoke_corner};
 import gale_physics::dynamics::rigid_body::{RigidPose_3d, RigidState_3d};
 
 // In calm air the ship sits halfway across the 128 m by 128 m grid. Subtract 64 m from
@@ -55,5 +55,18 @@ fn test_a_blast_lies_in_front_of_the_muzzle() -> vec4f {
         blast_share(blast, vec3f(2.5, 3.0, 0.0), 0.0),
         blast_share(blast, vec3f(7.0, 6.5, 0.0), 0.0),
         blast_share(spent, vec3f(7.0, 3.0, 0.0), 0.0),
+    );
+}
+
+// Either a density of 0.0011 or a temperature 2 K above ambient is enough
+// to keep the simulation running. A density of 0.0009 and a rise of 0.5 K
+// fall below both limits. Fuel and oxygen use alone don't count.
+@expects(array(true, true, false, false))
+fn test_only_visible_smoke_or_heat_counts() -> array<bool, 4> {
+    return array(
+        is_smoky(vec4f(0.0011, 0.0, 0.0, 0.0)),
+        is_smoky(vec4f(0.0, 2.0, 0.0, 0.0)),
+        is_smoky(vec4f(0.0009, 0.5, 0.0, 0.0)),
+        is_smoky(vec4f(0.0, 0.0, 1.0, 1.0)),
     );
 }

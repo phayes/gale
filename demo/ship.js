@@ -524,6 +524,7 @@ async function main() {
       const lighting = encoder.beginComputePass();
       smoke.shade(lighting);
       lighting.end();
+      smoke.look(encoder);
     }
 
     const picture = context.getCurrentTexture().createView({ format: linearFormat });
@@ -569,6 +570,7 @@ async function main() {
     device.queue.submit([encoder.finish()]);
     timer?.collect();
     shipLog.show();
+    smoke.rest();
     frame++;
   }
   runFrames({ canvas, device, isLost, timer, longestStep: MAX_FRAME_DT, draw: drawFrame });

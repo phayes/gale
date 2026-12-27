@@ -78,6 +78,17 @@ units per second.
    `nibe_gpu::diff::stencil::face_gradient_3d`. Pass it to `gas_release` to correct
    the velocities.
 
+### Stop when the air is clear
+
+Each step updates the whole grid, even when only a few wisps remain.
+Set `GasMaterial.clearing` to a small positive value so those wisps
+disappear completely.
+
+Once the sources stop, check the grid a few times a second. Pause the
+simulation when no cell holds enough smoke to see or enough heat to
+move the air noticeably. Reset air velocities and pressure before
+starting again.
+
 ### Limits
 
 - Moving smoke across the grid blurs small eddies. Use `gas_swirl` to bring some back.
@@ -87,7 +98,9 @@ units per second.
   through an object if it travels farther than the object's thickness in one step.
   Shorten the step if this happens.
 - `rgba16float` retains about three significant digits, so expect some residual
-  outflow. Round open fractions with `quantizeToF16` before storing them so all
+  outflow. If `fade` and `clearing` together reduce the density by less than
+  about 1/2000 of its value in one step, rounding can erase that change.
+  Round open fractions with `quantizeToF16` before storing them so all
   passes use the same values.
 - Keep a path of open faces from every open cell to the outer layer. If an object
   traps air in a shrinking space, the pressure keeps rising.
@@ -103,6 +116,7 @@ public struct GasMaterial {
     weight: f32,
     swirl: f32,
     fade: f32,
+    clearing: f32,
     cooling: f32
 }
 ```
@@ -119,8 +133,13 @@ Controls how heat and smoke move the air and how quickly they fade.
 - `swirl` Strength of small eddies, per second. Must be nonnegative. Zero adds no swirl.
   Increase it slowly. Too much adds enough energy to keep the air churning indefinitely.
 
-- `fade` Rate at which smoke thins, per second. Zero keeps the density constant.
+- `fade` Rate at which smoke thins, per second. Zero turns this thinning off.
   At a positive rate, 37% remains after `1 / fade` seconds. Must be nonnegative.
+
+- `clearing` Extra smoke density to remove per second. Must be nonnegative.
+  This removes the same amount per second even as the smoke thins.
+  Use zero to turn it off. Start with a small positive value and
+  increase it if rounding keeps the last wisps from disappearing.
 
 - `cooling` Cooling rate per second. Must be nonnegative. Zero preserves the temperature.
   At a positive rate, 37% of the temperature difference remains after `1 / cooling` seconds.
@@ -247,10 +266,15 @@ product of `material.swirl`, `spacing` and the length of `spin` below 2^120.
 public fn gas_fade(gas: vec2f, material: GasMaterial, dt: f32) -> vec2f
 ```
 
-Returns the smoke density and heating left after `dt` seconds. In both `gas` and
-the result, x holds smoke density and y holds the temperature above ambient in kelvin.
-Use a nonnegative `dt`. Two shorter steps covering the same time give the same
-result apart from rounding.
+Returns the smoke density and temperature above ambient after `dt` seconds.
+In both `gas` and the result, x is smoke density and y is the temperature
+above ambient in kelvin. Pass a nonnegative density and a nonnegative `dt`.
+
+`fade` removes smoke in proportion to its density. `clearing` removes
+smoke at a constant rate. Both act at the same time. Density never
+falls below zero. `cooling` reduces the temperature difference independently.
+Two shorter steps covering the same time give the same result apart
+from rounding.
 
 ### `gas_open`
 

@@ -9,6 +9,9 @@ export const MOST_STEPS = 2;
 // Resolution of the repeating curl texture along each axis.
 const CURLS_SIDE = 64;
 
+// Run these stages in order so each uses the results of the preceding stages.
+const STAGES = ['move', 'sharpen', 'spin', 'push', 'measure', 'relax', 'release'];
+
 // A workgroup writes four texels along each of the three axes.
 const GROUP = 4;
 
@@ -109,6 +112,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     };
   }));
   let passes = passesWith({ air: false, gas: false });
+  let activeSweeps = sweeps;
   const check = velocity.map((now) => pass(measure, { 2: now, 5: walls, 12: left }));
   let now = 0;
 
@@ -141,9 +145,18 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
       passes = passesWith(chosen);
     },
 
+    // Set the number of pressure updates per step. Pass an integer from 1 through
+    // the original `sweeps` value. Fewer updates save time but can leave more
+    // air flowing into a cell than out of it, or vice versa.
+    setSweeps(count) {
+      activeSweeps = count;
+    },
+
     // Record all passes for the step saved at `index`.
     step(encoder, index = 0) {
-      for (const list of Object.values(passes[index][now])) list.forEach((one) => runPass(encoder, one, cells));
+      const { relax, ...others } = passes[index][now];
+      const lists = { ...others, relax: relax.slice(0, 2 * activeSweeps) };
+      for (const name of STAGES) lists[name].forEach((one) => runPass(encoder, one, cells));
       now = 1 - now;
     },
 

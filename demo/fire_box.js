@@ -55,8 +55,8 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
     writeStep(index, { ball, ballRadius, ballVelocity, wind, time, source, sourceRadius, heating, material, puff, puffRadius, fuel, usedAir, fire }) {
       floats.set([...ball, ballRadius, ...ballVelocity, STEP, ...origin, spacing, ...wind, time], 0);
       floats.set([...source, sourceRadius, 0, heating], 16);
-      const { ambient, gravity, weight, swirl, fade, cooling } = material;
-      floats.set([ambient, gravity, weight, swirl, fade, cooling], 24);
+      const { ambient, gravity, weight, swirl, fade, clearing = 0, cooling } = material;
+      floats.set([ambient, gravity, weight, swirl, fade, clearing, cooling], 24);
       floats.set([...puff, puffRadius, fuel, usedAir], 32);
       floats.set([fire.ignition, fire.burnRate, fire.heat, fire.soot, fire.cooling], 40);
       grid.writeStep(index, floats);

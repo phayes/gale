@@ -19,7 +19,7 @@ const side = 8u;
 // Disable the walker and recovery. Use a 2 m layer with mean ground density 1. Each unit
 // of excess density adds 0.5 m/s² of downward acceleration.
 fn step_with(corner: vec3i, shift: vec3i, spacing: f32, dt: f32, wind: vec3f, patchiness: f32) -> MistStep {
-    let material = GasMaterial(290.0, 9.8, 0.5, 0.0, 0.0, 0.0);
+    let material = GasMaterial(290.0, 9.8, 0.5, 0.0, 0.0, 0.0, 0.0);
     let layer = MistLayer(1.0, 2.0, patchiness, 3.0, 0.0);
     return MistStep(corner, dt, shift, spacing, wind, 0.0, vec3f(0.0), 1.0, vec3f(0.0), vec2f(0.0), material, layer);
 }

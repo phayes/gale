@@ -66,8 +66,16 @@ public const smoke_spacing = 0.8;
 /// Surrounding air temperature in kelvin.
 public const smoke_ambient = 285.0;
 
-/// Settings that control how fast smoke rises, swirls, thins and cools.
-public const smoke_material = GasMaterial(smoke_ambient, 9.8, 0.0, 1.8, 0.08, 5.0);
+/// Controls how cannon smoke rises, swirls, thins and cools. A small
+/// constant loss of density clears the last wisps.
+public const smoke_material = GasMaterial(smoke_ambient, 9.8, 0.0, 1.8, 0.08, 0.003, 5.0);
+
+/// The drawing pass skips samples below this density. `is_smoky` uses
+/// the same cutoff when checking each cell for smoke.
+public const least_smoke = 0.001;
+// Keep simulating while any cell is at least this many kelvin above ambient.
+// Warm air can still lift smoke.
+const least_heating = 1.0;
 
 /// Optical depth per metre at density 1. Higher values let less light through.
 public const smoke_thickness = 1.1;
@@ -169,6 +177,17 @@ public fn burnt_smoke(window: ptr<storage, SmokeWindow>, gas: vec4f, point: vec3
     // Let the smoke thin and cool after the fuel burns.
     let burnt = fire_step(content, smoke_ambient, powder, dt);
     return FireStep(vec4f(gas_fade(burnt.gas.xy, smoke_material, dt), burnt.gas.zw), burnt.expansion);
+}
+
+/// Returns true if the cell has a smoke density of at least `least_smoke`
+/// or is at least 1 K warmer than the surrounding air.
+///
+/// Pass the four channels from `burnt_smoke`. Only density and temperature
+/// matter here. Once the guns finish releasing gas, use this check across
+/// the grid to decide when to stop drawing and simulating smoke.
+@must_use
+public fn is_smoky(gas: vec4f) -> bool {
+    return gas.x >= least_smoke || gas.y >= least_heating;
 }
 
 /// Returns the low and high corners of the grid in scene coordinates, in metres.

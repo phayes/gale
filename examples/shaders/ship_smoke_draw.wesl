@@ -9,7 +9,7 @@ import package::fire_scene::glow;
 import package::ocean_scene::view_angle;
 import package::ocean_sky::{exposed, in_haze};
 import package::ship_look::{scene, view};
-import package::ship_smoke::{SmokeWindow, smoke_spacing, smoke_thickness, window_box, window_uv};
+import package::ship_smoke::{SmokeWindow, least_smoke, smoke_spacing, smoke_thickness, window_box, window_uv};
 import package::smoke_scene::smoke_density;
 import package::upsample::enlarge;
 
@@ -111,7 +111,7 @@ fn collect(ray: vec3f, near: f32, far: f32, pixel: vec2u) -> vec4f {
         let uv = window_uv(&window, point);
 
         // Skip nearly empty cells. The curls shift the sample by only about one cell.
-        if textureSampleLevel(gas, smooth_sampler, uv, 0.0).x < 0.001 {
+        if textureSampleLevel(gas, smooth_sampler, uv, 0.0).x < least_smoke {
             continue;
         }
 
