@@ -17,8 +17,9 @@ gameplay physics, use an engine such as Rapier or Jolt.
 **[Explore a windy meadow](https://phayes.github.io/gale/demo/)**,
 **[steer a boat through a storm](https://phayes.github.io/gale/demo/ocean.html)**,
 **[sail a tall ship, or wreck her](https://phayes.github.io/gale/demo/ship.html)**,
-**[stir a column of smoke](https://phayes.github.io/gale/demo/smoke.html)** or
-**[walk through morning mist](https://phayes.github.io/gale/demo/mist.html)** in a
+**[stir a column of smoke](https://phayes.github.io/gale/demo/smoke.html)**,
+**[walk through morning mist](https://phayes.github.io/gale/demo/mist.html)** or
+**[throw a jelly around](https://phayes.github.io/gale/demo/soft.html)** in a
 browser with WebGPU.
 
 **Status:** early development. Expect breaking changes.
@@ -77,11 +78,13 @@ campfire that share a scene with one moving shape. Another set, whose names star
 `ocean_`, makes open sea with a boat and barrels. Those that start with `ship_` sail a tall
 ship on the same sea. `smoke_step`, `smoke_light` and `smoke_draw` make a column of
 billowing smoke, and those that start with `mist_` make low mist. Both use `gas_passes`.
+Those that start with `soft_` make a jelly and other soft objects to throw around.
 The [meadow](https://phayes.github.io/gale/demo/),
 [ocean](https://phayes.github.io/gale/demo/ocean.html),
 [tall ship](https://phayes.github.io/gale/demo/ship.html),
-[smoke](https://phayes.github.io/gale/demo/smoke.html) and
-[mist](https://phayes.github.io/gale/demo/mist.html) demos run them in a browser
+[smoke](https://phayes.github.io/gale/demo/smoke.html),
+[mist](https://phayes.github.io/gale/demo/mist.html) and
+[soft object](https://phayes.github.io/gale/demo/soft.html) demos run them in a browser
 that supports WebGPU. To run them from your own checkout:
 
 ```sh
@@ -90,8 +93,8 @@ python3 -m http.server 4180 --bind 127.0.0.1 --directory demo
 ```
 
 Then open <http://localhost:4180>, <http://localhost:4180/ocean.html>,
-<http://localhost:4180/ship.html>, <http://localhost:4180/smoke.html> or
-<http://localhost:4180/mist.html>. To time the effects on your GPU, open
+<http://localhost:4180/ship.html>, <http://localhost:4180/smoke.html>,
+<http://localhost:4180/mist.html> or <http://localhost:4180/soft.html>. To time the effects on your GPU, open
 <http://localhost:4180/benchmark.html> while nothing else is using it.
 
 ## Develop

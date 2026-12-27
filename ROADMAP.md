@@ -90,12 +90,11 @@ Breaking waves and splashes may follow, using a small 3D region of water around 
   scanning across a whole dispatch, which belong in Nibe.
 - Insect swarms, bird flocks and fish schools.
 
-## 7. Soft objects
+## 7. Soft objects: done
 
-Done: shape matching, which pulls a group of points back towards its original shape, for soft
-decorative objects of any size.
-
-Next, add a demo.
+- Shape matching, which pulls a group of points back towards its original shape, for soft
+  decorative objects of any size.
+- A demo of a jelly, a ball, a cushion and a worm to throw around.
 
 ## Across all stages: level of detail
 

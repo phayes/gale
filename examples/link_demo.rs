@@ -11,7 +11,7 @@ use workgroup::config::WorkgroupConfig;
 // `gas_passes` for air flow and `bake_curls` for fine detail. Look under `smoke_` and
 // `mist_` for the passes specific to each scene. The benchmark uses both simulations
 // alongside `benchmark_water` and `benchmark_ground`.
-const SHADERS: [&str; 46] = [
+const SHADERS: [&str; 48] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -58,6 +58,8 @@ const SHADERS: [&str; 46] = [
     "mist_step",
     "mist_light",
     "mist_draw",
+    "soft_step",
+    "soft_draw",
 ];
 
 // Each entry gives the shader name, invocations per workgroup and shared memory in 32-bit
@@ -70,7 +72,10 @@ const SHADERS: [&str; 46] = [
 //
 // The largest sail uses 506 of 512 points. Reserve 3 words for the force at each of its 45
 // attachments. Rigging needs 17 words for each of the 26 spars.
-const WORKGROUPS: [(&str, u32, u32); 7] = [
+//
+// For each soft object, 128 invocations share up to 1024 points. Reserve 4 words of shared
+// memory per invocation for its work on up to 8 points.
+const WORKGROUPS: [(&str, u32, u32); 8] = [
     ("tree", 64, 7 * 64),
     ("swing", 32, 3 * 32),
     ("flag", 128, 6 * 512 + 16),
@@ -78,6 +83,7 @@ const WORKGROUPS: [(&str, u32, u32); 7] = [
     ("ship_sails", 256, 6 * 512 + 2 * 16 + 3 * 45 + 1),
     ("ship_press", 256, 4 * 256),
     ("ship_rig", 64, 17 * 26 + 4 * 64),
+    ("soft_step", 128, 4 * 128),
 ];
 
 // Resolve imports from the example directory and Gale's packages. Write one WGSL

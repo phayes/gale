@@ -129,6 +129,48 @@ evenly among its runs. In all cases, apply a little damping to slow the yard. Se
 
 Avoid averaging across several frames. The extra delay makes the shaking worse.
 
+## Squash and throw soft objects
+
+<figure class="gale-demo">
+<iframe src="demo/soft.html?embed" title="Gale demo: a jelly, a ball, a cushion and a gummy worm to throw around" loading="lazy"></iframe>
+<figcaption>
+
+Drag an object to lift, squash or throw it.
+[Open the demo fullscreen](demo/soft.html). It needs a browser with WebGPU.
+
+</figcaption>
+</figure>
+
+Jelly, cushions and rubber toys need no links between their points.
+[`constraints::shape_match`](reference/constraints/shape_match.md) finds where the original
+shape fits the points best, then pulls each point back towards its place. In the demo, the
+points are the corners of the surface that you see, up to 1024 per object.
+
+- **Let an object bend** by dividing it into overlapping groups. The jelly, ball and cushion are
+  one group each. The worm has five along its length, and each of its points belongs to one or
+  two of them.
+- **Hold an object** by moving the points near the pointer yourself. Give them much more mass
+  when you fit the shape, and the rest of the object follows. If you use
+  `shape_match_stretchy_3d`, pass the same masses to `shape_match_rest_inverse_3d`.
+- **Let objects push each other** by treating each one as its original shape where it lay in
+  the previous step. Where two overlap, stop the points of both at the surface halfway between
+  them. Otherwise a gap opens where they touch.
+- **Smooth out ripples.** Neighbouring points don't know about each other, so a hard knock can
+  leave the surface crinkled. The demo moves the velocity of each point a little towards the
+  average of its neighbours.
+
+Collisions use the original shapes, so a very squashed object still takes up its full space for
+the others.
+
+These example shaders make up the demo:
+
+- [`soft_scene`](https://github.com/phayes/gale/tree/master/examples/shaders/soft_scene.wesl)
+  describes the objects and finds where they meet.
+- [`soft_step`](https://github.com/phayes/gale/tree/master/examples/shaders/soft_step.wesl)
+  moves them, with 240 steps per second.
+- [`soft_draw`](https://github.com/phayes/gale/tree/master/examples/shaders/soft_draw.wesl)
+  draws them with soft shadows.
+
 ## Keep positions near the origin
 
 Store the points of a rope or cloth relative to something nearby, such as the fixed

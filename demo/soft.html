@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gale soft objects demo</title>
+<link rel="stylesheet" href="page.css">
+<script>
+  if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
+</script>
+</head>
+<body>
+<canvas id="view" role="img" aria-label="A jelly, a rubber ball, a cushion and a gummy worm fall onto the floor and wobble. Drag one to lift, squash or throw it, or drag elsewhere to look around."></canvas>
+<div id="loading" role="status"><span>Loading</span></div>
+<form id="controls">
+  <h1>Gale soft objects</h1>
+  <p id="message" role="alert"></p>
+  <p id="notice"></p>
+  <label title="How slowly the objects return to their shape. Softer objects sag and wobble more">Softness <input type="range" name="softness" min="0.3" max="1.4" step="0.1" value="1"><output name="soft"></output></label>
+  <label title="How much the objects squash and stretch as a whole. At zero, only the parts that are touched give way">Stretch <input type="range" name="stretch" min="0" max="0.7" step="0.1" value="0.5"><output name="stretched"></output></label>
+  <button name="drop" type="button">Drop them again</button>
+  <dl>
+    <dt>Frames per second</dt><dd id="fps">–</dd>
+    <dt>Physics on the GPU</dt><dd id="physics">–</dd>
+    <dt>Drawing on the GPU</dt><dd id="drawing">–</dd>
+  </dl>
+  <p>Drag an object to lift, squash or throw it. Drag elsewhere to look around.<span class="wide"> Scroll to move closer or further away.</span></p>
+</form>
+<script type="module" src="soft.js"></script>
+</body>
+</html>
