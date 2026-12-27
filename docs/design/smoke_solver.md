@@ -209,6 +209,7 @@ niffer can now run tests with 3D textures, so the real formats and samplers are 
 | Lift | Zero without heat, below `gravity` at 5000 K, and negative for cold mist |
 | Fade | Two half steps match one full step |
 | Swirl | Zero for uniform wind, and turns a single vortex in its own direction |
+| Air blown in through each high side | Stays below the speed the push can add while the air crosses the box |
 
 The demo also reports the largest remaining divergence. The benchmark page times each pass.
 
@@ -260,7 +261,9 @@ expansion for fire.
 ## Risks
 
 - **Speed is only known on one GPU.** The RTX 3050 is limited to light use for now.
-- **Nothing tests a whole step automatically.** The unit tests cover single functions. The
-  runaway air at the high sides only showed up in the demo.
+- **The demo's own passes aren't tested.** `smoke_scene.test.wesl` runs moving, pushing and pressure
+  on a small grid with the demo's edge rules, and fails if air entering a high side runs away. It
+  leaves out smoke, heat, swirl and solid objects, and repeats the passes instead of running
+  `smoke_step.wesl`, because niffer can't bind uniforms or run a shader's own entry points.
 - **Wind changes arrive slowly.** Wind enters only through the outer layer, so a gust takes time to
   cross the box.

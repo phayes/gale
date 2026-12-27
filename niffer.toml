@@ -1,6 +1,5 @@
-# Settings for niffer (https://github.com/phayes/niffer), which runs the
-# `*.test.wesl` files beside the library modules. `niffer check` compiles them
-# without a GPU; `niffer test` runs them on one.
+# Run `niffer check` to compile the library and demo shader tests without
+# a GPU. Run `niffer test` to execute the `*.test.wesl` tests on a GPU.
 
 [library]
 name = "gale_physics"
@@ -10,6 +9,11 @@ name = "gale_physics"
 [packages]
 nibe_gpu = { cargo = "nibe_gpu" }
 workgroup = { cargo = "workgroup" }
+# Use `demo::smoke_scene` and other `demo::` imports in shader tests.
+demo = "examples/shaders"
+
+[tests]
+dirs = ["shaders", "examples/shaders"]
 
 # Run `cargo run --example build_rigging` to write the `fore_mast` test buffers.
 [fixtures]

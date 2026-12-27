@@ -20,7 +20,7 @@ import gale_physics::solvers::gas::{
 import nibe_gpu::diff::stencil::{central_curl_3d, central_gradient_3d, face_divergence_3d, face_gradient_3d};
 import nibe_gpu::noise::gradient::gradient_noise_3d;
 import nibe_gpu::numerics::poisson::relax_poisson_3d;
-import package::smoke_scene::{SmokeStep, solid_surface};
+import package::smoke_scene::{SmokeStep, is_outer, solid_surface, touches_inside};
 
 // Update cells whose x, y and z indices have an even sum (0) or an odd sum (1).
 override parity: u32 = 0;
@@ -50,21 +50,6 @@ override relaxation = 1.7;
 @group(0) @binding(12) var outflow_out: texture_storage_3d<r32float, write>;
 @group(0) @binding(13) var pressure_in_place: texture_storage_3d<r32float, read_write>;
 
-// Reserve the first cell and the last two cells along each axis for outside air.
-// The extra layer at the high end supplies wind beyond the last shared face.
-fn is_outer(cell: vec3u) -> bool {
-    return any(cell == vec3u(0)) || any(cell + 2 >= textureDimensions(velocity));
-}
-
-// Check each low face separately. A face shared with an inner cell still carries
-// simulated flow even when an outer cell stores its velocity.
-fn touches_inside(cell: vec3u) -> vec3<bool> {
-    let dims = textureDimensions(velocity);
-    let within = (cell >= vec3u(1)) & (cell + 2 < dims);
-    let along = (cell >= vec3u(1)) & (cell + 1 < dims);
-    return along & vec3(within.y && within.z, within.x && within.z, within.x && within.y);
-}
-
 // Return a one-cell offset along positive x (0), y (1) or z (2).
 fn step_along(axis: u32) -> vec3u {
     return vec3u(vec3(0u, 1u, 2u) == vec3u(axis));
@@ -79,13 +64,14 @@ fn world(point: vec3f) -> vec3f {
 // Reset the outside air to clear, unheated wind except at shared faces.
 @compute @workgroup_size(4, 4, 4)
 fn move_gas(@builtin(global_invocation_id) cell: vec3u) {
+    let dims = textureDimensions(velocity);
     let moved = gas_move_velocity(velocity, smooth_sampler, cell, scene.spacing, scene.dt);
-    let air = select(scene.wind, moved, touches_inside(cell));
+    let air = select(scene.wind, moved, touches_inside(cell, dims));
     textureStore(velocity_out, cell, vec4f(air, 0.0));
 
     let from_uv = gas_departure(velocity, smooth_sampler, cell, scene.spacing, scene.dt);
     let carried = textureSampleLevel(gas, smooth_sampler, from_uv, 0.0);
-    textureStore(gas_out, cell, select(carried, vec4f(0.0), is_outer(cell)));
+    textureStore(gas_out, cell, select(carried, vec4f(0.0), is_outer(cell, dims)));
 }
 
 // Measure the direction and strength of rotation around each cell centre.
@@ -108,7 +94,7 @@ fn measure_spin(@builtin(global_invocation_id) cell: vec3u) {
 // Return the acceleration in m/s² that restores small swirls blurred by the grid.
 // Outside air gets no extra push.
 fn swirl_at(cell: vec3u) -> vec3f {
-    if is_outer(cell) {
+    if is_outer(cell, textureDimensions(spin)) {
         return vec3f(0.0);
     }
     let x = step_along(0);
@@ -129,7 +115,7 @@ fn swirl_at(cell: vec3u) -> vec3f {
 // Return smoke density and temperature above ambient in kelvin. Replenish both
 // at the source, let them fade and keep only the share outside solid objects.
 fn smoke_and_heat(cell: vec3u) -> vec2f {
-    if is_outer(cell) {
+    if is_outer(cell, textureDimensions(gas)) {
         return vec2f(0.0);
     }
     let centre = world(vec3f(cell) + 0.5);
@@ -178,7 +164,8 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     let across = 0.5 * (content + smoke_and_heat(vec3u(cell.x, below.y, cell.z)));
     push.y += gas_lift(across.x, across.y, scene.material);
 
-    let pushed = select(vec3f(0.0), push, touches_inside(cell)) * scene.dt;
+    let inside = touches_inside(cell, textureDimensions(velocity));
+    let pushed = select(vec3f(0.0), push, inside) * scene.dt;
     let air = gas_wall(textureLoad(velocity, cell, 0).xyz + pushed, solid, open);
     textureStore(velocity_out, cell, vec4f(air, 0.0));
     textureStore(gas_out, cell, vec4f(content, 0.0, 0.0));
@@ -187,7 +174,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
 // Measure the imbalance between outgoing and incoming air before correcting the flow.
 @compute @workgroup_size(4, 4, 4)
 fn measure_outflow(@builtin(global_invocation_id) cell: vec3u) {
-    if is_outer(cell) {
+    if is_outer(cell, textureDimensions(velocity)) {
         return;
     }
     let high = vec3f(
@@ -203,8 +190,7 @@ fn measure_outflow(@builtin(global_invocation_id) cell: vec3u) {
 // per pass, so each cell can read its neighbours' pressure while updating its own.
 @compute @workgroup_size(4, 4, 4)
 fn relax(@builtin(global_invocation_id) cell: vec3u) {
-    let is_inside = all(cell >= vec3u(1)) && all(cell + 2 < textureDimensions(pressure_in_place));
-    if !is_inside || (cell.x + cell.y + cell.z) % 2u != parity {
+    if is_outer(cell, textureDimensions(pressure_in_place)) || (cell.x + cell.y + cell.z) % 2u != parity {
         return;
     }
     var low: vec3f;
@@ -234,7 +220,7 @@ fn relax(@builtin(global_invocation_id) cell: vec3u) {
 @compute @workgroup_size(4, 4, 4)
 fn release(@builtin(global_invocation_id) cell: vec3u) {
     var air = textureLoad(velocity, cell, 0).xyz;
-    if any(touches_inside(cell)) {
+    if any(touches_inside(cell, textureDimensions(velocity))) {
         let below = vec3u(max(vec3i(cell) - 1, vec3i(0)));
         let low = vec3f(
             textureLoad(pressure, vec3u(below.x, cell.yz), 0).x,
