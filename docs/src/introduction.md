@@ -81,6 +81,7 @@ fn step_balls(@builtin(global_invocation_id) id: vec3u) {
 | Embers and glowing hot objects | [`effects::ember`](reference/effects/ember.md) |
 | Thin trails of smoke | [`effects::smoke`](reference/effects/smoke.md) |
 | Smoke that billows and flows around objects | [`solvers::gas`](reference/solvers/gas.md) |
+| Fireballs and large fires | [`effects::fire`](reference/effects/fire.md) |
 | Low mist that parts around moving objects | [`effects::mist`](reference/effects/mist.md) |
 | Your own connected objects | [`solvers::xpbd`](reference/solvers/xpbd.md) and [`constraints`](reference/constraints.md) |
 
@@ -89,7 +90,8 @@ a frame, and what limits the length of a step.
 [Water, tracks and fields of grass](grids.md) explains effects that belong to a place.
 [Open sea](open_sea.md) shows how to float a boat on waves,
 [Tall ship](tall_ship.md) how to give her masts and sails, and
-[Smoke and fire](smoke_and_fire.md) how to build a campfire.
+[Smoke and fire](smoke_and_fire.md) how to build a campfire, billowing smoke, a fireball and
+ground mist.
 The [example shaders](https://github.com/phayes/gale/tree/master/examples/shaders)
 put everything together: grass, leaves, rain, hair, ferns, a tree with a rope swing, a flag,
 a pond, snow, a rock and a campfire that share a scene with one moving shape.

@@ -12,11 +12,15 @@ use the same wind to bend the flame and carry smoke and sparks downwind.
 | Embers, sparks and pops | [`effects::ember`][ember] | Particle state and temperature per ember |
 | Thin smoke | [`effects::smoke`](reference/effects/smoke.md) | A position and an age per puff |
 | Rising hot air | [`fields::plume`](reference/fields/plume.md) | No history between steps |
+| Billowing smoke | [`solvers::gas`](reference/solvers/gas.md) | A 3D grid of air and smoke |
+| Fireballs and large fires | [`effects::fire`](reference/effects/fire.md) | Fuel and used air in that grid |
+| Ground mist | [`effects::mist`](reference/effects/mist.md) | A low 3D grid around the player |
 
 [ember]: reference/effects/ember.md
 
 A candle can use just the flame effect and a chimney just the smoke effect.
-The campfire below uses all four. Measure distances in metres, time in seconds and
+The campfire below uses the first four. The last three need a
+[grid that simulates the air](#make-smoke-billow). Measure distances in metres, time in seconds and
 temperatures in kelvin. The y axis points up.
 
 ## Update a campfire
@@ -177,6 +181,50 @@ These example shaders make up the demo:
 - [`smoke_draw`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_draw.wesl)
   draws the smoke at half resolution and adds small curls that the grid can't hold.
 
+## Set off a fireball
+
+<figure class="gale-demo">
+<iframe src="demo/fire.html?embed" title="Gale demo: a large fire at dusk, with fireballs that roll up through its smoke" loading="lazy"></iframe>
+<figcaption>
+
+Drag the ball through the flames, or press Fireball.
+[Open the demo fullscreen](demo/fire.html) if you can't see the button. It needs a browser with WebGPU.
+
+</figcaption>
+</figure>
+
+A fireball or a burning pool of fuel is too thick and too violent for the flames at the start of this page.
+[`effects::fire`](reference/effects/fire.md) burns fuel inside the same grid that carries the smoke. The heat makes
+the gas swell and rise, and the soot in it glows.
+
+- **Supply more fuel than the air can burn.** One unit of fuel needs all the oxygen in an equal mass of
+  fresh air. Try 7 units, so that fuel is left to burn as the fireball rises and mixes with fresh air.
+- **Let the gas swell.** The solver keeps the same amount of air flowing into each cell as out of it. Hot
+  gas needs more to flow out. Subtract `FireStep.expansion` from the net outflow, the rate at which air leaves
+  a cell minus the rate at which it enters, before you adjust the pressure. Without this, a fireball only rises, like
+  hot smoke.
+- **Adjust the pressure more often than for smoke.** Each round updates the even cells and then the odd ones.
+  The demo runs 24 rounds per step instead of 8.
+- **Light the scene with the fire.** The demo adds up the glow in 96 blocks of the grid and treats each block as
+  a small lamp. The lamps cast no shadows.
+- **Choose the size of the box first.** The grid stays in place, so the fireball leaves through the top. Fade
+  the smoke near the edges to hide them.
+
+The demo's grid holds 64 × 96 × 64 cells of 0.18 m. One step takes about 2.3 ms on an Apple M1 Max, mostly
+for the pressure. There is no blast wave, and fire doesn't spread to other objects. The
+[design page](https://github.com/phayes/gale/blob/master/docs/design/fireballs.md) lists the other limits.
+
+These example shaders make up the demo, together with
+[`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl), which it
+shares with the smoke:
+
+- [`fire_step`](https://github.com/phayes/gale/tree/master/examples/shaders/fire_step.wesl)
+  adds and burns the fuel, moves the gas and pushes the air.
+- [`fire_light`](https://github.com/phayes/gale/tree/master/examples/shaders/fire_light.wesl)
+  finds the lamps and how much of their light reaches each part of the smoke.
+- [`fire_draw`](https://github.com/phayes/gale/tree/master/examples/shaders/fire_draw.wesl)
+  draws the fire, the smoke and the ground they light.
+
 ## Add ground mist
 
 <figure class="gale-demo">
@@ -226,7 +274,7 @@ shares with the smoke:
 
 ## What the simple effects can't do
 
-The flames, puffs and rising air at the start of this page miss the rolling motion of billowing smoke, fireballs and flames taller
-than about 2 metres. Fire doesn't spread or burn objects. You can part flames with
+The flames, puffs and rising air at the start of this page miss the rolling motion of billowing smoke,
+fireballs and flames taller than about 2 metres. Use the grid for those. You can part flames with
 `flame_part` and slide smoke puffs along surfaces with `contact_project_3d`, but the
-air behind an object doesn't swirl.
+air behind an object doesn't swirl. No fire on this page spreads or burns objects.

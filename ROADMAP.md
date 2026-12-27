@@ -50,25 +50,29 @@ and rain.
 - Demos of a pond, snow, a rock and a shared field of grass, where one moving
   shape disturbs grass, leaves, water and snow.
 
-## 4. Smoke and fire
+## 4. Smoke and fire: done
 
-Done, without a fluid solver:
+Without a fluid solver:
 
 - Flames that lean with the wind and part around objects.
 - Embers, pops and the hot air above a fire.
 - Thin trails of smoke.
 - A demo of a campfire that lights the scene at night and casts soft shadows.
 
-Also done, with a 3D grid solver:
+With a 3D grid solver:
 
 - Smoke that billows, swirls and curls around moving objects.
 - A demo of a smoke column with a ball to drag through it.
 - Ground mist that parts around moving objects, in a grid that follows the player.
 - A demo of mist at sunrise with a figure to drag through it. It keeps more small curls
   behind the figure by undoing some of the solver's blur.
+- Fireballs and large fires, whose hot gas swells and rolls upwards.
+- A demo of a burning pool of fuel at dusk, with fireballs to set off.
 
-Next, extend the solver to fireballs and large fires. See the designs of the [solver](docs/design/smoke_solver.md) and
-[mist](docs/design/ground_mist.md),
+Later, if something needs it: a grid that follows a rising fireball, hot gas that is lighter as well as
+warmer, and sharper curls in the library instead of only in the mist demo. See the designs of the
+[solver](docs/design/smoke_solver.md), [mist](docs/design/ground_mist.md),
+[sharper curls](docs/design/sharper_curls.md) and [fire](docs/design/fireballs.md),
 [issue 1](https://github.com/phayes/gale/issues/1) for smoke and [issue 2](https://github.com/phayes/gale/issues/2) for fire.
 
 ## 5. Open sea
@@ -107,7 +111,7 @@ elements should cost almost nothing.
 
 - Particle fluids, such as splashes and pouring water.
 - Granular materials, such as flowing sand.
-- Cloth larger than one workgroup, cloth that collides with itself, and tearing.
+- Cloth larger than one workgroup, and cloth that collides with itself.
 
 ## Not planned
 

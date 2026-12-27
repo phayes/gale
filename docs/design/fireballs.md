@@ -1,6 +1,6 @@
 # Design: fireballs and large fires
 
-Status: in progress. It extends the
+Status: built, with a [demo](https://phayes.github.io/gale/demo/fire.html). It extends the
 [3D grid solver](https://github.com/phayes/gale/blob/master/docs/design/smoke_solver.md),
 `solvers::gas`, and covers the second half of [issue 2](https://github.com/phayes/gale/issues/2). The
 campfire half is done, with procedural flames.
@@ -67,7 +67,8 @@ cell, as a share of its volume per step.
 | 32 | 4.7% | 1.7% | 0.2% |
 | 64 | 2.2% | 1.0% | 0.1% |
 
-The demo uses 24. A step then takes 2.5 ms on an Apple M1 Max, and 2.1 ms of that is pressure. A
+The demo uses 24. A step of a steady fire then takes 2.3 ms on an Apple M1 Max, and 2.0 ms of that is
+pressure. A
 multigrid solver would settle faster. It is general mathematics, so it would belong in Nibe, and is
 only worth writing if this isn't fast enough.
 
@@ -76,8 +77,11 @@ only worth writing if this isn't fast enough.
 Each sample along a view ray blocks some light and adds `blackbody_colour × blackbody_brightness` for its
 temperature, times the share it blocks. This is how soot glows.
 
-The fire also lights the ground and its own smoke. One pass sums the glow in blocks of cells, and
-each block then acts as a small lamp.
+The fire also lights the ground, the ball and its own smoke. One pass divides the grid into
+4 × 6 × 4 blocks and turns the glow of each block into a small lamp. A second pass adds up the light that reaches
+each part of the smoke. Together they take 0.16 ms per frame. The lamps cast no shadows, so light leaks through thick smoke
+and past the ball. [Lighting Grid Hierarchy](https://www.cemyuksel.com/research/lgh/lgh.pdf) uses finer groups
+of lights nearby and coarser ones further away. It also computes shadows through the smoke.
 
 ## Limits
 
@@ -113,6 +117,15 @@ each block then acts as a small lamp.
 
 Patents US 8,289,327 and US 8,760,449 cover refining a coarse fire in 2D slices. This design doesn't
 do that.
+
+## What building it changed
+
+- **A fireball needs a moment of supply.** Fuel placed in a single step was blown apart by its own swelling.
+  The demo keeps refilling a ball 1.6 m in radius for a quarter of a second.
+- **Start the fuel barely hot enough to burn.** The first version started at 1200 K, which left
+  little room to swell. At 735 K the gas more than doubles in volume as the first fuel burns.
+- **Heat the edge of a source fully,** even where it holds little fuel. Otherwise a small fire never
+  reaches the ignition temperature.
 
 ## Not included
 

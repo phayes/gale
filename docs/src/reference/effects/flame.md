@@ -72,7 +72,8 @@ fn sample_around(point: vec3f, base: vec3f, surface: SurfaceSample_3d, flame: Fl
 
 The flame pattern repeats every `100 * height / rise_speed` seconds, about 40 seconds for
 a typical 1 m flame. The flicker has its own rhythm, so the whole image rarely repeats.
-This effect misses the rolling motion of flames taller than about 2 m.
+This effect misses the rolling motion of flames taller than about 2 m. For those, use
+`gale_physics::effects::fire`.
 
 Keep the radius and height between 0.001 and 10,000 m and the rise speed between 0.001
 and 10,000 m/s. Keep wind speed below 10,000 m/s and distances below 10,000 m.

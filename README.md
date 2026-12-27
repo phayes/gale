@@ -18,6 +18,7 @@ gameplay physics, use an engine such as Rapier or Jolt.
 **[steer a boat through a storm](https://phayes.github.io/gale/demo/ocean.html)**,
 **[sail a tall ship, or wreck her](https://phayes.github.io/gale/demo/ship.html)**,
 **[stir a column of smoke](https://phayes.github.io/gale/demo/smoke.html)**,
+**[set off a fireball](https://phayes.github.io/gale/demo/fire.html)**,
 **[walk through morning mist](https://phayes.github.io/gale/demo/mist.html)** or
 **[throw a jelly around](https://phayes.github.io/gale/demo/soft.html)** in a
 browser with WebGPU.
@@ -39,7 +40,7 @@ browser with WebGPU.
 - [Tall ship](https://phayes.github.io/gale/tall_ship.html):
   masts, ropes and sails that drive a ship through the waves.
 - [Smoke and fire](https://phayes.github.io/gale/smoke_and_fire.html):
-  how to build and draw a campfire.
+  how to build and draw a campfire, billowing smoke, a fireball and ground mist.
 - Reference: [collision](https://phayes.github.io/gale/reference/collision.html),
   [constraints](https://phayes.github.io/gale/reference/constraints.html),
   [dynamics](https://phayes.github.io/gale/reference/dynamics.html),
@@ -77,12 +78,14 @@ leaves, rain, hair, ferns, a tree with a rope swing, a flag, a pond, snow, a roc
 campfire that share a scene with one moving shape. Another set, whose names start with
 `ocean_`, makes open sea with a boat and barrels. Those that start with `ship_` sail a tall
 ship on the same sea. `smoke_step`, `smoke_light` and `smoke_draw` make a column of
-billowing smoke, and those that start with `mist_` make low mist. Both use `gas_passes`.
+billowing smoke. `fire_step`, `fire_light` and `fire_draw` make fireballs and a large fire,
+and those that start with `mist_` make low mist. All three use `gas_passes`.
 Those that start with `soft_` make a jelly and other soft objects to throw around.
 The [meadow](https://phayes.github.io/gale/demo/),
 [ocean](https://phayes.github.io/gale/demo/ocean.html),
 [tall ship](https://phayes.github.io/gale/demo/ship.html),
 [smoke](https://phayes.github.io/gale/demo/smoke.html),
+[fire](https://phayes.github.io/gale/demo/fire.html),
 [mist](https://phayes.github.io/gale/demo/mist.html) and
 [soft object](https://phayes.github.io/gale/demo/soft.html) demos run them in a browser
 that supports WebGPU. To run them from your own checkout:
@@ -94,7 +97,8 @@ python3 -m http.server 4180 --bind 127.0.0.1 --directory demo
 
 Then open <http://localhost:4180>, <http://localhost:4180/ocean.html>,
 <http://localhost:4180/ship.html>, <http://localhost:4180/smoke.html>,
-<http://localhost:4180/mist.html> or <http://localhost:4180/soft.html>. To time the effects on your GPU, open
+<http://localhost:4180/fire.html>, <http://localhost:4180/mist.html> or
+<http://localhost:4180/soft.html>. To time the effects on your GPU, open
 <http://localhost:4180/benchmark.html> while nothing else is using it.
 
 ## Develop
