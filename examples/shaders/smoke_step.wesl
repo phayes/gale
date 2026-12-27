@@ -1,32 +1,15 @@
-//! Advance the smoke by one fixed time step. Run the passes in file order with one
-//! invocation per cell. For each pressure sweep, run `relax` twice, first with
-//! `parity` 0 and then 1. Finish with a single `release` pass.
+//! Advance the smoke and air by one fixed time step. Run `move_gas`, `measure_spin` and
+//! `push_gas` in order, then balance the flow. The shared `gas_passes` shader measures
+//! rotation and handles the flow correction.
 //!
-//! Start with zeroed textures of the same grid size. Use linear filtering and clamp
-//! to edge for the sampler. Alternate between two velocity textures and two gas
-//! textures so each pass reads and writes separate copies. Keep the pressure between steps.
+//! Start with zeroed textures of equal size. Alternate between two velocity textures and
+//! two gas textures so each pass writes to a separate output. Use linear filtering with
+//! clamp-to-edge addressing and run one invocation per cell.
 
-import gale_physics::solvers::gas::{
-    gas_departure,
-    gas_fade,
-    gas_lift,
-    gas_move_velocity,
-    gas_open,
-    gas_release,
-    gas_swirl,
-    gas_velocity,
-    gas_wall,
-};
-import nibe_gpu::diff::stencil::{central_curl_3d, central_gradient_3d, face_divergence_3d, face_gradient_3d};
+import gale_physics::solvers::gas::{gas_departure, gas_fade, gas_lift, gas_move_velocity, gas_open, gas_wall};
 import nibe_gpu::noise::gradient::gradient_noise_3d;
-import nibe_gpu::numerics::poisson::relax_poisson_3d;
-import package::smoke_scene::{SmokeStep, is_outer, solid_surface, touches_inside};
-
-// Update cells whose x, y and z indices have an even sum (0) or an odd sum (1).
-override parity: u32 = 0;
-
-// Scale each pressure correction. The demo uses 1.7 to balance the flow in fewer sweeps.
-override relaxation = 1.7;
+import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
+import package::smoke_scene::{SmokeStep, solid_surface};
 
 @group(0) @binding(0) var<uniform> scene: SmokeStep;
 @group(0) @binding(1) var smooth_sampler: sampler;
@@ -34,26 +17,13 @@ override relaxation = 1.7;
 @group(0) @binding(2) var velocity: texture_3d<f32>;
 // Red holds smoke density. Green holds the temperature above ambient in kelvin.
 @group(0) @binding(3) var gas: texture_3d<f32>;
-// The first three channels give the axis and strength of local rotation as a curl
-// vector. The fourth holds its length, in inverse seconds.
+// Local rotation and its strength from `measure_spin`.
 @group(0) @binding(4) var spin: texture_3d<f32>;
-// Fraction of each low face that air can cross, from 0 (blocked) to 1 (open).
-@group(0) @binding(5) var walls: texture_3d<f32>;
-// Net flow out of the cell in cell volumes per second. Negative means more air enters.
-@group(0) @binding(6) var outflow: texture_3d<f32>;
-@group(0) @binding(7) var pressure: texture_3d<f32>;
 
 @group(0) @binding(8) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(9) var gas_out: texture_storage_3d<rgba16float, write>;
+// Store the open share of each low face, from 0 for blocked to 1 for fully open.
 @group(0) @binding(10) var walls_out: texture_storage_3d<rgba16float, write>;
-@group(0) @binding(11) var spin_out: texture_storage_3d<rgba16float, write>;
-@group(0) @binding(12) var outflow_out: texture_storage_3d<r32float, write>;
-@group(0) @binding(13) var pressure_in_place: texture_storage_3d<r32float, read_write>;
-
-// Return a one-cell offset along positive x (0), y (1) or z (2).
-fn step_along(axis: u32) -> vec3u {
-    return vec3u(vec3(0u, 1u, 2u) == vec3u(axis));
-}
 
 // Convert a position in cell widths from the grid origin to world coordinates in metres.
 fn world(point: vec3f) -> vec3f {
@@ -72,44 +42,6 @@ fn move_gas(@builtin(global_invocation_id) cell: vec3u) {
     let from_uv = gas_departure(velocity, smooth_sampler, cell, scene.spacing, scene.dt);
     let carried = textureSampleLevel(gas, smooth_sampler, from_uv, 0.0);
     textureStore(gas_out, cell, select(carried, vec4f(0.0), is_outer(cell, dims)));
-}
-
-// Measure the direction and strength of rotation around each cell centre.
-@compute @workgroup_size(4, 4, 4)
-fn measure_spin(@builtin(global_invocation_id) cell: vec3u) {
-    let centre = vec3f(cell) + 0.5;
-    let x = vec3f(1.0, 0.0, 0.0);
-    let curl = central_curl_3d(
-        gas_velocity(velocity, smooth_sampler, centre - x),
-        gas_velocity(velocity, smooth_sampler, centre + x),
-        gas_velocity(velocity, smooth_sampler, centre - x.yxz),
-        gas_velocity(velocity, smooth_sampler, centre + x.yxz),
-        gas_velocity(velocity, smooth_sampler, centre - x.yzx),
-        gas_velocity(velocity, smooth_sampler, centre + x.yzx),
-        vec3f(scene.spacing),
-    );
-    textureStore(spin_out, cell, vec4f(curl, length(curl)));
-}
-
-// Return the acceleration in m/s² that restores small swirls blurred by the grid.
-// Outside air gets no extra push.
-fn swirl_at(cell: vec3u) -> vec3f {
-    if is_outer(cell, textureDimensions(spin)) {
-        return vec3f(0.0);
-    }
-    let x = step_along(0);
-    let y = step_along(1);
-    let z = step_along(2);
-    let growth = central_gradient_3d(
-        textureLoad(spin, cell - x, 0).w,
-        textureLoad(spin, cell + x, 0).w,
-        textureLoad(spin, cell - y, 0).w,
-        textureLoad(spin, cell + y, 0).w,
-        textureLoad(spin, cell - z, 0).w,
-        textureLoad(spin, cell + z, 0).w,
-        vec3f(scene.spacing),
-    );
-    return gas_swirl(textureLoad(spin, cell, 0).xyz, growth, scene.spacing, scene.material);
 }
 
 // Return smoke density and temperature above ambient in kelvin. Replenish both
@@ -151,17 +83,12 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     open = quantizeToF16(open);
     textureStore(walls_out, cell, vec4f(open, 0.0));
 
-    // Combine the two cells beside a face to estimate the push there. At index zero,
-    // reuse the outer cell so the lookup stays inside the grid.
-    let below = vec3u(max(vec3i(cell) - 1, vec3i(0)));
+    // Lift at the bottom face uses the average smoke and heat in the two adjoining
+    // cells. At y = 0, use the outside cell twice to stay within the grid.
     let content = smoke_and_heat(cell);
-    let own = swirl_at(cell);
-    var push = 0.5 * vec3f(
-        own.x + swirl_at(vec3u(below.x, cell.yz)).x,
-        own.y + swirl_at(vec3u(cell.x, below.y, cell.z)).y,
-        own.z + swirl_at(vec3u(cell.xy, below.z)).z,
-    );
-    let across = 0.5 * (content + smoke_and_heat(vec3u(cell.x, below.y, cell.z)));
+    let below = vec3u(cell.x, max(cell.y, 1u) - 1u, cell.z);
+    let across = 0.5 * (content + smoke_and_heat(below));
+    var push = swirl_push(spin, cell, scene.spacing, 0.0, scene.material);
     push.y += gas_lift(across.x, across.y, scene.material);
 
     let inside = touches_inside(cell, textureDimensions(velocity));
@@ -169,66 +96,4 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     let air = gas_wall(textureLoad(velocity, cell, 0).xyz + pushed, solid, open);
     textureStore(velocity_out, cell, vec4f(air, 0.0));
     textureStore(gas_out, cell, vec4f(content, 0.0, 0.0));
-}
-
-// Measure the imbalance between outgoing and incoming air before correcting the flow.
-@compute @workgroup_size(4, 4, 4)
-fn measure_outflow(@builtin(global_invocation_id) cell: vec3u) {
-    if is_outer(cell, textureDimensions(velocity)) {
-        return;
-    }
-    let high = vec3f(
-        textureLoad(velocity, cell + step_along(0), 0).x,
-        textureLoad(velocity, cell + step_along(1), 0).y,
-        textureLoad(velocity, cell + step_along(2), 0).z,
-    );
-    let net = face_divergence_3d(textureLoad(velocity, cell, 0).xyz, high, vec3f(scene.spacing));
-    textureStore(outflow_out, cell, vec4f(net, 0.0, 0.0, 0.0));
-}
-
-// Adjust pressure to reduce the imbalance. Only one set of alternating cells changes
-// per pass, so each cell can read its neighbours' pressure while updating its own.
-@compute @workgroup_size(4, 4, 4)
-fn relax(@builtin(global_invocation_id) cell: vec3u) {
-    if is_outer(cell, textureDimensions(pressure_in_place)) || (cell.x + cell.y + cell.z) % 2u != parity {
-        return;
-    }
-    var low: vec3f;
-    var high: vec3f;
-    var high_open: vec3f;
-    for (var axis = 0u; axis < 3u; axis++) {
-        let next = step_along(axis);
-        low[axis] = textureLoad(pressure_in_place, cell - next).x;
-        high[axis] = textureLoad(pressure_in_place, cell + next).x;
-        high_open[axis] = textureLoad(walls, cell + next, 0)[axis];
-    }
-    let relaxed = relax_poisson_3d(
-        textureLoad(pressure_in_place, cell).x,
-        low,
-        high,
-        textureLoad(walls, cell, 0).xyz,
-        high_open,
-        textureLoad(outflow, cell, 0).x,
-        vec3f(scene.spacing),
-        relaxation,
-    );
-    textureStore(pressure_in_place, cell, vec4f(relaxed, 0.0, 0.0, 0.0));
-}
-
-// Correct the air speed across each face using the pressure difference. Only the
-// open part of the face responds.
-@compute @workgroup_size(4, 4, 4)
-fn release(@builtin(global_invocation_id) cell: vec3u) {
-    var air = textureLoad(velocity, cell, 0).xyz;
-    if any(touches_inside(cell, textureDimensions(velocity))) {
-        let below = vec3u(max(vec3i(cell) - 1, vec3i(0)));
-        let low = vec3f(
-            textureLoad(pressure, vec3u(below.x, cell.yz), 0).x,
-            textureLoad(pressure, vec3u(cell.x, below.y, cell.z), 0).x,
-            textureLoad(pressure, vec3u(cell.xy, below.z), 0).x,
-        );
-        let gradient = face_gradient_3d(textureLoad(pressure, cell, 0).x, low, vec3f(scene.spacing));
-        air = gas_release(air, gradient, textureLoad(walls, cell, 0).xyz);
-    }
-    textureStore(velocity_out, cell, vec4f(air, 0.0));
 }

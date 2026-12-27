@@ -9,7 +9,7 @@ name = "gale_physics"
 [packages]
 nibe_gpu = { cargo = "nibe_gpu" }
 workgroup = { cargo = "workgroup" }
-# Use `demo::smoke_scene` and other `demo::` imports in shader tests.
+# Import example shaders in tests with paths such as `demo::gas_grid`.
 demo = "examples/shaders"
 
 [tests]

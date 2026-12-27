@@ -109,6 +109,9 @@ from the old window into the new one.
 The [snow example](https://github.com/phayes/gale/tree/master/examples/shaders/snow.wesl)
 puts this together.
 
+Mist in a 3D texture moves another way, because texture filters would blend opposite sides of
+the window. See [`effects::mist`](reference/effects/mist.md).
+
 ## Let other effects use the surface
 
 Leaves can land on snow and float on water. Blend the heights of the four cells around a

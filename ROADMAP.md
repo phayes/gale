@@ -63,10 +63,12 @@ Also done, with a 3D grid solver:
 
 - Smoke that billows, swirls and curls around moving objects.
 - A demo of a smoke column with a ball to drag through it.
+- Ground mist that parts around moving objects, in a grid that follows the player.
+- A demo of mist at sunrise with a figure to drag through it.
 
-Next, use the solver for ground mist that swirls behind moving objects, and extend it to
-fireballs and large fires. See the
-[design](docs/design/smoke_solver.md),
+Next, extend the solver to fireballs and large fires. Sharper curls behind slow objects need
+a solver that blurs less. See the designs of the [solver](docs/design/smoke_solver.md) and
+[mist](docs/design/ground_mist.md),
 [issue 1](https://github.com/phayes/gale/issues/1) for smoke and [issue 2](https://github.com/phayes/gale/issues/2) for fire.
 
 ## 5. Open sea

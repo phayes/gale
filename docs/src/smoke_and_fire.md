@@ -169,11 +169,55 @@ takes about 0.9 ms on an Apple M1 Max.
 These example shaders make up the demo:
 
 - [`smoke_step`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_step.wesl)
-  advances the smoke by one step.
+  moves the smoke and pushes the air.
+- [`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl)
+  balances the flow at the end of each step.
 - [`smoke_light`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_light.wesl)
   works out how much light reaches each part of the smoke.
 - [`smoke_draw`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_draw.wesl)
   draws the smoke at half resolution and adds small curls that the grid can't hold.
+
+## Add ground mist
+
+<figure class="gale-demo">
+<iframe src="demo/mist.html?embed" title="Gale demo: low mist at sunrise that parts around a moving figure" loading="lazy"></iframe>
+<figcaption>
+
+Drag the figure through the mist.
+[Open the demo fullscreen](demo/mist.html). It needs a browser with WebGPU.
+
+</figcaption>
+</figure>
+
+Low mist can cover a whole landscape, but only the part near the player needs a simulation.
+[`effects::mist`](reference/effects/mist.md) gives the density of mist that nothing has disturbed,
+at any place and time. Draw that everywhere. Around the player, let
+[`solvers::gas`](reference/solvers/gas.md) carry the mist through a wide, low grid, so that it parts
+around moving objects and slowly closes behind them.
+
+- **Move the grid with the player,** by whole cells. The introduction of
+  [`effects::mist`](reference/effects/mist.md) explains how.
+- **Push only disturbed mist.** Give `gas_lift` the difference from the normal density. With the
+  whole density, the layer pours out through the sides of the grid.
+- **Go easy on the swirl.** In calm air, `gas_swirl` turns rounding errors into ripples that spread
+  through the whole layer. The demo uses it only where the air turns faster than once a second.
+- **Let the mist glow towards the sun.** Multiply sunlight by `henyey_greenstein` from
+  `nibe_gpu::light::medium`. A low sun also throws long shadows through the mist, which shows
+  its shape.
+
+The demo's grid holds 128 × 16 × 128 cells of 1/8 m. Objects stir the mist up to about 7 m from
+the centre. The ground should stay within about half a metre of level across the grid.
+
+These example shaders make up the demo, together with
+[`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl), which it
+shares with the smoke:
+
+- [`mist_step`](https://github.com/phayes/gale/tree/master/examples/shaders/mist_step.wesl)
+  moves the grid and advances the mist by one step.
+- [`mist_light`](https://github.com/phayes/gale/tree/master/examples/shaders/mist_light.wesl)
+  works out how much sunlight reaches each part of the mist.
+- [`mist_draw`](https://github.com/phayes/gale/tree/master/examples/shaders/mist_draw.wesl)
+  draws the mist at half resolution.
 
 ## What the simple effects can't do
 

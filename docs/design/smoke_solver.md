@@ -255,13 +255,13 @@ What follows:
 
 ## Next
 
-Not designed here: ground mist in a shallow grid that follows the camera, then fuel and
-expansion for fire.
+[Ground mist](ground_mist.md) in a low grid that follows the player is built. Fuel and
+expansion for fire aren't designed yet.
 
 ## Risks
 
 - **Speed is only known on one GPU.** The RTX 3050 is limited to light use for now.
-- **The demo's own passes aren't tested.** `smoke_scene.test.wesl` runs moving, pushing and pressure
+- **The demo's own passes aren't tested.** `gas_grid.test.wesl` runs moving, pushing and pressure
   on a small grid with the demo's edge rules, and fails if air entering a high side runs away. It
   leaves out smoke, heat, swirl and solid objects, and repeats the passes instead of running
   `smoke_step.wesl`, because niffer can't bind uniforms or run a shader's own entry points.

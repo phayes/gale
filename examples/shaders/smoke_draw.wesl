@@ -5,16 +5,17 @@
 import nibe_gpu::colour::tone_map::tone_map_aces_narkowicz_vec3f;
 import nibe_gpu::filtering::dither::bayer_threshold;
 import nibe_gpu::geom::sphere::sphere_ray_interval;
-import nibe_gpu::light::medium::beer_lambert;
+import nibe_gpu::light::medium::{beer_lambert, henyey_greenstein};
 import nibe_gpu::noise::gradient::gradient_noise_2d;
 import package::smoke_scene::{SmokeView, ball_shadow, grid_span, grid_uv, smoke_density, sun};
+import package::upsample::enlarge;
 
 @group(0) @binding(0) var<uniform> view: SmokeView;
 @group(0) @binding(1) var smooth_sampler: sampler;
 @group(0) @binding(2) var gas: texture_3d<f32>;
 // Read the fractions of sunlight and skylight from red and green in `light_smoke`'s output.
 @group(0) @binding(3) var light: texture_3d<f32>;
-// Sample the curl pattern from `bake_detail` with linear filtering and repeat on all axes.
+// Sample the curl pattern from `bake_curls` with linear filtering and repeat on all axes.
 @group(0) @binding(4) var detail: texture_3d<f32>;
 @group(0) @binding(5) var repeating_sampler: sampler;
 // Bind the colour and depth outputs of `march` here for `paint`.
@@ -100,9 +101,10 @@ fn collect(ray: vec3f, near: f32, far: f32, pixel: vec2u) -> vec4f {
     let stride = (far - near) / steps;
     let start = bayer_threshold(pixel, 4u);
 
-    // Brighten backlit smoke when looking towards the sun.
-    let towards_sun = max(dot(ray, sun) / ray_length, 0.0);
-    let phase = 0.75 + 0.9 * pow(towards_sun, 6.0);
+    // Smoke looks brighter towards the sun. Give that directional glow a 20% share and
+    // scatter the remaining 80% evenly to mimic light bouncing many times. Multiplying
+    // by 4π gives even scattering a brightness of 1.
+    let phase = 0.8 + 0.2 * 12.566371 * henyey_greenstein(dot(ray, sun) / ray_length, 0.5);
 
     var colour = vec3f(0.0);
     var clear = 1.0;
@@ -158,26 +160,11 @@ fn through_smoke(behind: vec3f, ray: vec3f, hit: f32, span: vec2f, pixel: vec2f)
     // Give more weight to nearby samples that stopped at a similar depth. This keeps
     // smoke behind the ball from spilling over its outline.
     let stop = min(hit, span.y);
-    let place = pixel * 0.5 - 0.5;
-    let share = fract(place);
-    let last = vec2i(textureDimensions(smoke_colour)) - 1;
-    var sum = vec4f(0.0);
-    var total = 0.0;
-    var is_matched = false;
-    for (var i = 0u; i < 4u; i++) {
-        let corner = vec2u(i & 1u, i >> 1u);
-        let block = clamp(vec2i(floor(place)) + vec2i(corner), vec2i(0), last);
-        let sides = mix(1.0 - share, share, vec2f(corner));
-        let apart = abs(textureLoad(smoke_stop, block, 0).x - stop) + 0.01 * stop;
-        let weight = (sides.x * sides.y + 1e-3) / (apart * apart);
-        sum += weight * textureLoad(smoke_colour, block, 0);
-        total += weight;
-        is_matched |= apart < 0.06 * stop;
-    }
+    let enlarged = enlarge(smoke_colour, smoke_stop, pixel, stop);
 
     // Sample this pixel directly if all four neighbours stopped too far from its depth.
-    var smoke = sum / total;
-    if !is_matched {
+    var smoke = enlarged.colour;
+    if !enlarged.is_matched {
         smoke = collect(ray, span.x, stop, vec2u(pixel));
     }
     return smoke.rgb + smoke.a * behind;

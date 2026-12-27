@@ -7,12 +7,11 @@ use std::{error::Error, fs, path::Path};
 
 use workgroup::config::WorkgroupConfig;
 
-// Build the shaders used by the demo pages and benchmarks. The main demo bakes the rock
-// and wind at startup, draws the scene with `draw` and adds flames with `volume`.
-// The ship page shares `bake_wind` and some `ocean_` shaders with the other demos.
-// The smoke page uses `smoke_step`, `smoke_light` and `smoke_draw`. The benchmark times
-// the first two and has its own `benchmark_water` and `benchmark_ground` shaders.
-const SHADERS: [&str; 41] = [
+// Each name produces a shader for the demo or benchmark pages. Smoke and mist share
+// `gas_passes` for air flow and `bake_curls` for fine detail. Look under `smoke_` and
+// `mist_` for the passes specific to each scene. The benchmark uses both simulations
+// alongside `benchmark_water` and `benchmark_ground`.
+const SHADERS: [&str; 46] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -51,9 +50,14 @@ const SHADERS: [&str; 41] = [
     "ship_mesh",
     "ship_cloth",
     "ship_lines",
+    "gas_passes",
+    "bake_curls",
     "smoke_step",
     "smoke_light",
     "smoke_draw",
+    "mist_step",
+    "mist_light",
+    "mist_draw",
 ];
 
 // Each entry gives the shader name, invocations per workgroup and shared memory in 32-bit

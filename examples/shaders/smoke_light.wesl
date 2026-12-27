@@ -1,9 +1,8 @@
-//! Prepare the fine curls and shadows used to draw the smoke. Run `bake_detail`
-//! once at startup. After the last simulation step of each frame, run `light_smoke`
-//! with one invocation per cell of the lighting texture.
+//! Estimate how much sunlight and skylight reach each part of the smoke. Run
+//! `light_smoke` once per frame after the final simulation step, with one invocation per
+//! lighting texel.
 
 import nibe_gpu::light::medium::beer_lambert;
-import nibe_gpu::noise::curl::curl_noise_periodic_3d;
 import package::smoke_scene::{SmokeView, ball_shadow, grid_span, grid_uv, smoke_density, sun};
 
 @group(0) @binding(0) var<uniform> view: SmokeView;
@@ -12,7 +11,6 @@ import package::smoke_scene::{SmokeView, ball_shadow, grid_span, grid_uv, smoke_
 @group(0) @binding(2) var gas: texture_3d<f32>;
 // Red and green store the fractions of sunlight and skylight that reach each point.
 @group(0) @binding(3) var light_out: texture_storage_3d<rgba16float, write>;
-@group(0) @binding(4) var detail_out: texture_storage_3d<rgba16float, write>;
 
 // Trace more samples towards the sun than straight up to keep shadows sharp.
 const sun_steps = 24u;
@@ -48,13 +46,4 @@ fn light_smoke(@builtin(global_invocation_id) texel: vec3u) {
     let sunlight = 0.75 * direct + 0.25 * scattered;
     let skylight = beer_lambert(0.35 * smoke_ahead(point, vec3f(0.0, 1.0, 0.0), sky_steps)).transmittance;
     textureStore(light_out, texel, vec4f(sunlight, skylight, 0.0, 0.0));
-}
-
-// Build a seamless 3D pattern of large and small curls for the drawing pass.
-@compute @workgroup_size(4, 4, 4)
-fn bake_detail(@builtin(global_invocation_id) texel: vec3u) {
-    let place = (vec3f(texel) + 0.5) / vec3f(textureDimensions(detail_out));
-    let large = curl_noise_periodic_3d(6.0 * place, vec3i(6), 1u);
-    let small = curl_noise_periodic_3d(13.0 * place, vec3i(13), 2u);
-    textureStore(detail_out, texel, vec4f(large + 0.5 * small, 0.0));
 }

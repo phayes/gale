@@ -440,7 +440,7 @@ dependencies = [
 [[package]]
 name = "nibe_gpu"
 version = "0.2.0"
-source = "git+https://github.com/phayes/nibe?rev=947f334d29c5519b3ea3c7cc48c806340046293f#947f334d29c5519b3ea3c7cc48c806340046293f"
+source = "git+https://github.com/phayes/nibe?rev=ffebea8e4b20f0e4fc906f92f5a28cc836d14d7f#ffebea8e4b20f0e4fc906f92f5a28cc836d14d7f"
 dependencies = [
  "wesl",
  "wesl-core",

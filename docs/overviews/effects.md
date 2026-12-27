@@ -34,6 +34,7 @@ fit in one workgroup.
 - flame
 - ember
 - smoke
+- mist
 
 ## Colour a flame
 

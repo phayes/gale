@@ -36,6 +36,7 @@
   - [flame](reference/effects/flame.md)
   - [floating](reference/effects/floating.md)
   - [grass](reference/effects/grass.md)
+  - [mist](reference/effects/mist.md)
   - [ocean](reference/effects/ocean.md)
   - [plant](reference/effects/plant.md)
   - [rigged_tree](reference/effects/rigged_tree.md)

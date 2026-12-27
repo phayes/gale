@@ -159,6 +159,17 @@ fn test_swirl_strengthens_an_eddy() -> vec2<bool> {
     );
 }
 
+// A density deficit of 0.75 gives upward acceleration -2 × (-0.75) = 1.5. Warming the
+// gas from 300 K to 600 K adds 9.8 × 300 / 600 = 4.9, for a total of 6.4 length units
+// per second squared.
+@expects(vec2(true))
+fn test_lift_of_thin_mist() -> vec2<bool> {
+    return vec2(
+        gas_lift(-0.75, 0.0, material) == 1.5,
+        abs(gas_lift(-0.75, 300.0, material) - 6.4) < 1e-5,
+    );
+}
+
 // In 0.5 s the density falls to 2 * exp(-0.25) and heating to 100 * exp(-1) K.
 // Two steps of 0.25 s should leave the same amounts as one step of 0.5 s.
 @expects(vec2(true))

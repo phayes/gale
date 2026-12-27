@@ -8,7 +8,8 @@
 // The capsule, wind pattern and balls stay fixed between updates. A moving scene may take
 // longer if more objects collide.
 
-import { VIEW_BYTES, createSmokeBox } from './smoke_box.js';
+import { VIEW_BYTES as MIST_VIEW_BYTES, WINDOW_SHADERS, createMistWindow, layerFloats } from './mist_window.js';
+import { BOX_SHADERS, VIEW_BYTES, createSmokeBox } from './smoke_box.js';
 import { bakeWind } from './wind.js';
 
 const SAMPLES = 25;
@@ -48,15 +49,21 @@ const GRIDS = [128, 256].flatMap((size) => [
   { name: `Soft ground, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 20, size },
 ]);
 
-// Compare full simulation steps at three resolutions of the same 4 m × 6 m × 4 m box.
-// At the demo resolution, also time each stage separately. Lighting runs once per frame
-// and is excluded from the step time.
+// Compare full smoke steps at three resolutions of the same 4 m × 6 m × 4 m box. At demo
+// resolution, also measure each stage separately. Lighting runs once per frame and is
+// timed separately from a simulation step.
+const GAS_STAGES = ['step', 'move', 'spin', 'push', 'measure', 'relax', 'release', 'light'];
 const SMOKE = [
-  { cells: [64, 96, 64], passes: ['step', 'move', 'spin', 'push', 'measure', 'relax', 'release', 'light'] },
+  { cells: [64, 96, 64], passes: GAS_STAGES },
   { cells: [48, 72, 48], passes: ['step'] },
   { cells: [96, 144, 96], passes: ['step'] },
 ];
-const SMOKE_STEPS = 240;
+
+// Measure a full step and individual stages on the demo's 16 m × 2 m × 16 m mist grid.
+const MIST = [{ cells: [128, 16, 128], passes: GAS_STAGES }];
+
+// Warm up each simulation in batches of four steps. Use a multiple of 4.
+const GAS_STEPS = 240;
 
 async function loadText(path) {
   const response = await fetch(path);
@@ -212,7 +219,7 @@ class Benchmark {
   // Give the plume 240 steps to rise around a stationary ball before timing the requested stages.
   async smoke({ cells, passes }, report) {
     const viewBuffer = this.buffer(VIEW_BYTES, GPUBufferUsage.UNIFORM);
-    const shaders = await Promise.all(['smoke_step', 'smoke_light'].map((name) => this.module(name)));
+    const shaders = await Promise.all(BOX_SHADERS.map((name) => this.module(name)));
     const box = await createSmokeBox(this.device, shaders, viewBuffer, { cells, spacing: 4 / cells[0] });
     const ball = [0.3, 1.8, 0];
     this.device.queue.writeBuffer(viewBuffer, 0, new Float32Array([
@@ -230,15 +237,56 @@ class Benchmark {
       heating: 200,
       material: { ambient: 290, gravity: 9.8, weight: 0.2, swirl: 4, fade: 0.12, cooling: 0.35 },
     });
-    for (let i = 0; i < SMOKE_STEPS; i += 4) await this.time((pass) => box.step(pass), 4);
+    await this.stages('Smoke', box, passes, report);
+    [box, viewBuffer].forEach((resource) => resource.destroy());
+  }
 
+  // Keep the grid and walker positions fixed while assigning the walker a velocity of 2
+  // m/s along x. This pushes the mist without shifting the grid during timing.
+  async mist({ cells, passes }, report) {
+    const viewBuffer = this.buffer(MIST_VIEW_BYTES, GPUBufferUsage.UNIFORM);
+    const shaders = await Promise.all(WINDOW_SHADERS.map((name) => this.module(name)));
+    const grid = await createMistWindow(this.device, shaders, viewBuffer, { cells, spacing: 1 / 8 });
+    const layer = { density: 1, depth: 0.4, patchiness: 0.3, patchSize: 3, refill: 0.1 };
+    const settings = {
+      feet: [0, 0.1, 0],
+      ground: 0.1,
+      walkerRadius: 0.35,
+      walkerHeight: 1.75,
+      walkerVelocity: [2, 0, 0],
+      wind: [0.3, 0, 0.1],
+      drift: [0, 0],
+      material: { ambient: 290, gravity: 9.8, weight: 0.3, swirl: 2, fade: 0, cooling: 0 },
+      layer,
+    };
+
+    // Fill the grid once, then write the same position again to set the shift to zero.
+    grid.writeStep(0, settings);
+    await this.time((pass) => grid.step(pass), 1);
+    grid.writeStep(0, settings);
+    const view = new ArrayBuffer(MIST_VIEW_BYTES);
+    new Float32Array(view).set([0, 3, 9, 0.001, 1, 0, 0, 0, 0, 1, 0, 1.2, 0, 0, -1, 1 / 8], 0);
+    new Int32Array(view).set(grid.corner, 16);
+    new Float32Array(view).set([0, 0, 0.1, 0, 0.35, 0, 0, 1.75], 19);
+    new Float32Array(view).set(layerFloats(layer), 28);
+    this.device.queue.writeBuffer(viewBuffer, 0, view);
+    await this.stages('Mist', grid, passes, report);
+    [grid, viewBuffer].forEach((resource) => resource.destroy());
+  }
+
+  // Run the warm-up steps, then report timings for each requested stage or full step.
+  async stages(title, grid, passes, report) {
+    const { cells } = grid;
+    for (let i = 0; i < GAS_STEPS; i += 4) await this.time((pass) => grid.step(pass), 4);
     for (const name of passes) {
       const isWhole = name === 'step';
-      const title = `Smoke, ${cells.join(' × ')}, ${isWhole ? 'whole step' : name}`;
-      const result = await this.measure((pass) => (isWhole ? box.step(pass) : box.repeat(pass, name)));
-      report({ name: title, count: cells[0] * cells[1] * cells[2], ...result });
+      const result = await this.measure((pass) => (isWhole ? grid.step(pass) : grid.repeat(pass, name)));
+      report({
+        name: `${title}, ${cells.join(' × ')}, ${isWhole ? 'whole step' : name}`,
+        count: cells[0] * cells[1] * cells[2],
+        ...result,
+      });
     }
-    [box, viewBuffer].forEach((resource) => resource.destroy());
   }
 
   // Compute distances to the rock once, outside the timed grass updates.
@@ -299,9 +347,10 @@ async function measureAll(adapter, device) {
     results.push(result);
     addRow(result);
   }
-  for (const entry of SMOKE) {
-    status.textContent = `Measuring on ${gpu}: smoke, ${entry.cells.join(' × ')}`;
-    await benchmark.smoke(entry, (result) => {
+  const gases = [...SMOKE.map((entry) => ['smoke', entry]), ...MIST.map((entry) => ['mist', entry])];
+  for (const [kind, entry] of gases) {
+    status.textContent = `Measuring on ${gpu}: ${kind}, ${entry.cells.join(' × ')}`;
+    await benchmark[kind](entry, (result) => {
       if (failure) throw new Error(`${result.name}: ${failure}`);
       results.push(result);
       addRow(result);

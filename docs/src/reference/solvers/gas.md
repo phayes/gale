@@ -201,9 +201,13 @@ public fn gas_lift(smoke: f32, heating: f32, material: GasMaterial) -> f32
 Returns the upward acceleration in length units per second squared. Heat makes
 the gas rise. Cold air or heavy smoke can give a negative result.
 
-Pass a nonnegative density as `smoke`. Set `heating` to the gas temperature minus
-the surrounding air temperature, in kelvin. It may be negative but must exceed
-`-material.ambient`. Heat alone adds at most `material.gravity` of upward acceleration.
+For smoke, pass its density as `smoke`. For ground mist, pass the current density
+minus the undisturbed density at the same point. A cleared track then has a negative
+difference and the air there rises.
+
+Set `heating` to the gas temperature minus the surrounding air temperature in kelvin.
+Negative values are allowed above `-material.ambient`. Heating alone adds at most
+`material.gravity` of upward acceleration.
 
 For the low y face, average `smoke` and `heating` separately over this cell and the one below.
 
@@ -228,6 +232,10 @@ two cells that share it.
 six neighbouring cells. `spin_growth` is the gradient of the length of `spin`,
 in inverse seconds per length unit. It points towards stronger rotation.
 If its length is below about 4.4e-16, the result is zero.
+
+In still air, strengthening tiny rotations caused by rounding can spread ripples
+across the grid. Apply the acceleration only where `length(spin)` exceeds the values
+seen in calm air. For mist around a walker, try a threshold of 1 per second.
 
 `spacing` is the cell width in length units and must be positive. Keep the
 product of `material.swirl`, `spacing` and the length of `spin` below 2^120.

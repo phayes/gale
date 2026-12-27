@@ -1,7 +1,7 @@
 # Solvers
 
 A solver works out how many parts move together. Use `xpbd` to keep the parts
-of an object connected, and `gas` for smoke that billows and flows around
+of an object connected, and `gas` for smoke or mist that flows around
 objects in a box of cells.
 
 ## Modules

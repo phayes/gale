@@ -1,4 +1,4 @@
-import demo::smoke_scene::{is_outer, touches_inside};
+import demo::gas_grid::{is_outer, step_along, touches_inside};
 import gale_physics::solvers::gas::{gas_move_velocity, gas_release};
 import nibe_gpu::diff::stencil::{face_divergence_3d, face_gradient_3d};
 import nibe_gpu::numerics::poisson::relax_poisson_3d;
@@ -29,11 +29,6 @@ fn index(cell: vec3u) -> u32 {
 
 fn cell_at(i: u32) -> vec3u {
     return vec3u(i % side, (i / side) % side, i / (side * side));
-}
-
-// Returns the offset to the next cell in the positive x (0), y (1) or z (2) direction.
-fn step_along(axis: u32) -> vec3u {
-    return vec3u(vec3(0u, 1u, 2u) == vec3u(axis));
 }
 
 // The incoming wind blows at 1 metre per second. Each step adds this

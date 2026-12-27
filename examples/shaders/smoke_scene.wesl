@@ -70,28 +70,6 @@ public struct SmokeView {
 /// Unit vector pointing from the scene towards the sun.
 public const sun = vec3f(0.6, 0.64, -0.48);
 
-/// Returns true if `cell` lies in a layer reserved for outside air.
-/// `dims` gives the number of cells along each axis. The first layer and
-/// the last two are outside, so each axis needs at least four cells to
-/// leave room for smoke.
-@must_use
-public fn is_outer(cell: vec3u, dims: vec3u) -> bool {
-    return any(cell == vec3u(0)) || any(cell + 2 >= dims);
-}
-
-/// Returns three flags for the faces of `cell` that point towards decreasing
-/// x, y and z, in that order. A flag is true if at least one cell sharing
-/// that face is inside the box (`is_outer` returns false for that cell).
-///
-/// An outside cell can still store the velocity on a boundary face.
-/// Reset only the faces marked false to the wind velocity each step.
-@must_use
-public fn touches_inside(cell: vec3u, dims: vec3u) -> vec3<bool> {
-    let within = (cell >= vec3u(1)) & (cell + 2 < dims);
-    let along = (cell >= vec3u(1)) & (cell + 1 < dims);
-    return along & vec3(within.y && within.z, within.x && within.z, within.x && within.y);
-}
-
 /// Returns the signed distance in metres, outward normal and velocity in metres
 /// per second of the ground or ball at `point`. The smaller signed distance wins.
 /// A negative distance places the point inside a solid.
