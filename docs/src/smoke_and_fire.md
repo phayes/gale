@@ -149,13 +149,35 @@ and capsule directly.
 - **Skip pixels that miss.** Most view rays never enter the box around a small fire.
 - **Use fewer samples far away.** A distant fire covers few pixels and needs little detail.
 
-## What this can't do
+## Make smoke billow
 
-These effects miss the rolling motion of billowing smoke, fireballs and flames taller
+<figure class="gale-demo">
+<iframe src="demo/smoke.html?embed" title="Gale demo: a column of smoke that curls around a moving ball" loading="lazy"></iframe>
+<figcaption>
+
+Drag the ball through the smoke.
+[Open the demo fullscreen](demo/smoke.html). It needs a browser with WebGPU.
+
+</figcaption>
+</figure>
+
+For smoke that billows and swirls, use [`solvers::gas`](reference/solvers/gas.md). It moves
+smoke and heat through a box of 3D textures, in several passes per step. This costs far more
+than a trail of puffs. The demo's box holds 64 × 96 × 64 cells and takes about 22 MB. One step
+takes about 0.9 ms on an Apple M1 Max.
+
+These example shaders make up the demo:
+
+- [`smoke_step`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_step.wesl)
+  advances the smoke by one step.
+- [`smoke_light`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_light.wesl)
+  works out how much light reaches each part of the smoke.
+- [`smoke_draw`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_draw.wesl)
+  draws the smoke at half resolution and adds small curls that the grid can't hold.
+
+## What the simple effects can't do
+
+The flames, puffs and rising air at the start of this page miss the rolling motion of billowing smoke, fireballs and flames taller
 than about 2 metres. Fire doesn't spread or burn objects. You can part flames with
 `flame_part` and slide smoke puffs along surfaces with `contact_project_3d`, but the
 air behind an object doesn't swirl.
-
-For smoke that billows and swirls, use [`solvers::gas`](reference/solvers/gas.md). It
-needs a box of 3D textures and several passes per step, so it costs far more than a trail
-of puffs.

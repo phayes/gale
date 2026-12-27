@@ -15,8 +15,9 @@ Effects react to gameplay objects, but never push back on them. If you need
 gameplay physics, use an engine such as Rapier or Jolt.
 
 **[Explore a windy meadow](https://phayes.github.io/gale/demo/)**,
-**[steer a boat through a storm](https://phayes.github.io/gale/demo/ocean.html)** or
-**[sail a tall ship, or wreck her](https://phayes.github.io/gale/demo/ship.html)** in a
+**[steer a boat through a storm](https://phayes.github.io/gale/demo/ocean.html)**,
+**[sail a tall ship, or wreck her](https://phayes.github.io/gale/demo/ship.html)** or
+**[stir a column of smoke](https://phayes.github.io/gale/demo/smoke.html)** in a
 browser with WebGPU.
 
 **Status:** early development. Expect breaking changes.
@@ -73,9 +74,11 @@ not tested.
 leaves, rain, hair, ferns, a tree with a rope swing, a flag, a pond, snow, a rock and a
 campfire that share a scene with one moving shape. Another set, whose names start with
 `ocean_`, makes open sea with a boat and barrels. Those that start with `ship_` sail a tall
-ship on the same sea. The [meadow](https://phayes.github.io/gale/demo/),
-[ocean](https://phayes.github.io/gale/demo/ocean.html) and
-[tall ship](https://phayes.github.io/gale/demo/ship.html) demos run them in a browser
+ship on the same sea. `smoke_step`, `smoke_light` and `smoke_draw` make a column of
+billowing smoke. The [meadow](https://phayes.github.io/gale/demo/),
+[ocean](https://phayes.github.io/gale/demo/ocean.html),
+[tall ship](https://phayes.github.io/gale/demo/ship.html) and
+[smoke](https://phayes.github.io/gale/demo/smoke.html) demos run them in a browser
 that supports WebGPU. To run them from your own checkout:
 
 ```sh
@@ -83,8 +86,8 @@ cargo run --example link_demo
 python3 -m http.server 4180 --bind 127.0.0.1 --directory demo
 ```
 
-Then open <http://localhost:4180>, <http://localhost:4180/ocean.html> or
-<http://localhost:4180/ship.html>. To time the effects on your GPU, open
+Then open <http://localhost:4180>, <http://localhost:4180/ocean.html>,
+<http://localhost:4180/ship.html> or <http://localhost:4180/smoke.html>. To time the effects on your GPU, open
 <http://localhost:4180/benchmark.html> while nothing else is using it.
 
 ## Develop

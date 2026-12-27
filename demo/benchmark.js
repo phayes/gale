@@ -8,6 +8,7 @@
 // The capsule, wind pattern and balls stay fixed between updates. A moving scene may take
 // longer if more objects collide.
 
+import { VIEW_BYTES, createSmokeBox } from './smoke_box.js';
 import { bakeWind } from './wind.js';
 
 const SAMPLES = 25;
@@ -46,6 +47,16 @@ const GRIDS = [128, 256].flatMap((size) => [
   { name: `Water, ${size} × ${size}`, shader: 'benchmark_water', passes: ['step_water'], stride: 12, size },
   { name: `Soft ground, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 20, size },
 ]);
+
+// Compare full simulation steps at three resolutions of the same 4 m × 6 m × 4 m box.
+// At the demo resolution, also time each stage separately. Lighting runs once per frame
+// and is excluded from the step time.
+const SMOKE = [
+  { cells: [64, 96, 64], passes: ['step', 'move', 'spin', 'push', 'measure', 'relax', 'release', 'light'] },
+  { cells: [48, 72, 48], passes: ['step'] },
+  { cells: [96, 144, 96], passes: ['step'] },
+];
+const SMOKE_STEPS = 240;
 
 async function loadText(path) {
   const response = await fetch(path);
@@ -198,6 +209,38 @@ class Benchmark {
     return result;
   }
 
+  // Give the plume 240 steps to rise around a stationary ball before timing the requested stages.
+  async smoke({ cells, passes }, report) {
+    const viewBuffer = this.buffer(VIEW_BYTES, GPUBufferUsage.UNIFORM);
+    const shaders = await Promise.all(['smoke_step', 'smoke_light'].map((name) => this.module(name)));
+    const box = await createSmokeBox(this.device, shaders, viewBuffer, { cells, spacing: 4 / cells[0] });
+    const ball = [0.3, 1.8, 0];
+    this.device.queue.writeBuffer(viewBuffer, 0, new Float32Array([
+      0, 2.5, 8, 0.001, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, box.spacing, ...box.origin, 0.35, ...ball, 10,
+    ]));
+    box.writeStep(0, {
+      ball,
+      ballRadius: 0.35,
+      ballVelocity: [0, 0, 0],
+      wind: [0.3, 0, 0.1],
+      time: 0,
+      source: [0, 0.25, 0],
+      sourceRadius: 0.32,
+      smoke: 1,
+      heating: 200,
+      material: { ambient: 290, gravity: 9.8, weight: 0.2, swirl: 4, fade: 0.12, cooling: 0.35 },
+    });
+    for (let i = 0; i < SMOKE_STEPS; i += 4) await this.time((pass) => box.step(pass), 4);
+
+    for (const name of passes) {
+      const isWhole = name === 'step';
+      const title = `Smoke, ${cells.join(' × ')}, ${isWhole ? 'whole step' : name}`;
+      const result = await this.measure((pass) => (isWhole ? box.step(pass) : box.repeat(pass, name)));
+      report({ name: title, count: cells[0] * cells[1] * cells[2], ...result });
+    }
+    [box, viewBuffer].forEach((resource) => resource.destroy());
+  }
+
   // Compute distances to the rock once, outside the timed grass updates.
   async bakeRock() {
     const pipeline = await this.pipeline('bake_rock', 'bake_rock');
@@ -255,6 +298,14 @@ async function measureAll(adapter, device) {
     if (failure) throw new Error(`${entry.name}: ${failure}`);
     results.push(result);
     addRow(result);
+  }
+  for (const entry of SMOKE) {
+    status.textContent = `Measuring on ${gpu}: smoke, ${entry.cells.join(' × ')}`;
+    await benchmark.smoke(entry, (result) => {
+      if (failure) throw new Error(`${result.name}: ${failure}`);
+      results.push(result);
+      addRow(result);
+    });
   }
   status.textContent = `Finished on ${gpu}.`;
   console.log(`BENCHMARK ${JSON.stringify({ gpu, results })}`);

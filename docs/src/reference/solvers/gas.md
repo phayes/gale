@@ -46,10 +46,14 @@ holds three signed velocities, one for each face on the low side of the cell.
 For example, x is the velocity through the face at x = i. The face at x = i + 1
 belongs to the next cell, so read its velocity from texel `(i + 1, j, k)`.
 
-Reserve the outermost layer of cells for outside air. Set smoke, heating and
-pressure there to zero every step so smoke can leave the box. Set the velocity
-to the wind except on faces shared with inner cells. Update those faces as usual,
-including the ones stored in outer cells on the high sides of the box.
+Leave room for outside air along each axis. Reserve one layer at the low end
+and two at the high end. Keep smoke, heating and pressure at zero in these
+cells so smoke can escape. Set face velocities to the wind, except where a
+face borders an inner cell. Update those shared faces as usual.
+
+At the high end, the first outside layer stores the shared faces. The second
+supplies the wind speed for incoming air. Without it, air entering the box
+can keep accelerating.
 
 ### Advance one time step
 
@@ -67,7 +71,9 @@ units per second.
 4. Adjust pressure to balance the flow with `nibe_gpu::numerics::poisson::relax_poisson_3d`.
    Pass the net outflow as `source` and the open fraction of each face as its weight.
    Update cells whose coordinates add up to an even number, then those with an odd sum.
-   Run about 8 such pairs of passes with a relaxation of 1.7.
+   Start with 8 even-odd pairs per step and a relaxation of 1.7. If you need
+   faster steps, keep at least 4 pairs. With only 2, pressure errors can build
+   up from step to step until the plume breaks apart.
 5. Compute the pressure gradient across each face with
    `nibe_gpu::diff::stencil::face_gradient_3d`. Pass it to `gas_release` to correct
    the velocities.

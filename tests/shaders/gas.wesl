@@ -68,18 +68,19 @@ override parity: u32 = 0;
 @group(1) @binding(4) var divergence_out: texture_storage_3d<r32float, write>;
 @group(1) @binding(5) var pressure_in_place: texture_storage_3d<r32float, read_write>;
 
-// The outermost layer represents the air outside the box.
+// Treat the first layer and the last two layers along each axis as outside air.
+// The last layer supplies wind beyond the faces shared with the interior.
 fn is_outer(cell: vec3u) -> bool {
-    return any(cell == vec3u(0)) || any(cell + 1 >= textureDimensions(velocity));
+    return any(cell == vec3u(0)) || any(cell + 2 >= textureDimensions(velocity));
 }
 
-// For each low face, check whether either cell beside it is an inner cell.
-// On the high side of the box, an outer cell stores the shared face.
+// Return one flag per low face (x, y, z). Include a face stored in an outer cell
+// when the cell across it lies inside the box.
 fn touches_inside(cell: vec3u) -> vec3<bool> {
-    let above_low = cell >= vec3u(1);
-    let below_high = cell + 1 < textureDimensions(velocity);
-    let within = above_low & below_high;
-    return above_low & vec3(within.y && within.z, within.x && within.z, within.x && within.y);
+    let dims = textureDimensions(velocity);
+    let within = (cell >= vec3u(1)) & (cell + 2 < dims);
+    let along = (cell >= vec3u(1)) & (cell + 1 < dims);
+    return along & vec3(within.y && within.z, within.x && within.z, within.x && within.y);
 }
 
 // Move one cell in the positive x, y or z direction for axis 0, 1 or 2.
@@ -225,8 +226,7 @@ fn measure_outflow(@builtin(global_invocation_id) cell: vec3u) {
 // during this dispatch. Leave the outer layer at zero.
 @compute @workgroup_size(4, 4, 4)
 fn relax(@builtin(global_invocation_id) cell: vec3u) {
-    let dims = textureDimensions(pressure_in_place);
-    let is_inside = all(cell >= vec3u(1)) && all(cell + 1 < dims);
+    let is_inside = all(cell >= vec3u(1)) && all(cell + 2 < textureDimensions(pressure_in_place));
     if !is_inside || (cell.x + cell.y + cell.z) % 2u != parity {
         return;
     }

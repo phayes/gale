@@ -1,6 +1,7 @@
 # Design: a 3D solver for billowing smoke
 
-Status: the Nibe functions and `solvers::gas` are written. The demo is next. It covers smoke from
+Status: the Nibe functions, `solvers::gas` and the [demo](https://phayes.github.io/gale/demo/smoke.html)
+are written, and [measured](#measurements). It covers smoke from
 [issue 1](https://github.com/phayes/gale/issues/1), and leaves room for ground mist and for
 the large fires in [issue 2](https://github.com/phayes/gale/issues/2).
 
@@ -31,10 +32,15 @@ centre of a cell face. Texel `(i, j, k)` holds the x velocity on that cell's low
 y velocity on its low y face and the z velocity on its low z face. This avoids the
 checkerboard errors that appear when velocity and pressure share the same points.
 
-The outermost layer of cells stands for the air outside. It has zero pressure, the velocity of
-the surrounding wind and no smoke. Air can leave or enter through it. Faces it shares with inner
-cells move like any other face. The ground is an
+One layer of cells on each low side and two on each high side stand for the air outside. They
+have zero pressure, the velocity of the surrounding wind and no smoke. Air can leave or enter
+through them. Faces they share with inner cells move like any other face. The ground is an
 ordinary obstacle.
+
+The high sides need two layers because each cell stores its low faces, so the first outer layer
+there holds the shared faces. With nothing beyond them, air blowing in reads back its own old
+velocity and speeds up without limit. The first version had one layer, and strong swirl drove
+its air past 300 m/s. With two layers it stays near 5 m/s.
 
 ### Textures
 
@@ -89,8 +95,7 @@ stable at any speed. It also blurs detail, which the swirl force and noise in th
 Each velocity component sits on a different face, so its trace starts from a different point.
 A cell needs nine blended reads for velocity and two for gas.
 
-Start with linear filtering. If smoke blurs too fast, read `gas` with Nibe's
-`sample_catmull_rom_3d` and clamp negative results to zero. That needs no extra pass or texture.
+Use linear filtering. A sharper filter [looked worse](#measurements).
 
 ### Push
 
@@ -140,8 +145,7 @@ it while a ball crossed at 1.5 m/s, for 40 steps. The test left out `move`.
 | 8 | 1.7 | No | 2.2% | 58% |
 | 20 | 1 | No | 5.3% | 38% |
 
-Starting from the last pressure matters most. This is one scene, so check the result again in the
-demo, where the flow changes faster. Consider multigrid only if plumes visibly rise too slowly.
+Starting from the last pressure matters most. The [demo's measurements](#measurements) agree.
 
 ## Functions
 
@@ -206,25 +210,57 @@ niffer can now run tests with 3D textures, so the real formats and samplers are 
 | Fade | Two half steps match one full step |
 | Swirl | Zero for uniform wind, and turns a single vortex in its own direction |
 
-The demo also reports the largest remaining divergence and the time of each pass.
+The demo also reports the largest remaining divergence. The benchmark page times each pass.
 
-## Order of work
+## Measurements
 
-1. **Nibe:** the three functions above.
-2. **Gale:** `solvers::gas` with its tests, and the change to the contributor guide.
-3. **Demo:** a smoke column with a ball passing through it, shaded by the `light` texture and drawn
-   at half resolution, as the campfire's flames are. Add fine detail with Nibe's curl noise.
-4. **Decide from measurements:** sweep count, grid size and whether smoke needs the sharper filter.
+Measured on 2026-12-26 in Chrome on an Apple M1 Max, with the demo's default settings. These are
+medians from the benchmark page.
 
-Later, and not designed here: ground mist in a shallow grid that follows the camera, then fuel
-and expansion for fire.
+| Pass | Time |
+|---|---|
+| `move` | 0.08 ms |
+| `spin` | 0.04 ms |
+| `push` | 0.10 ms |
+| `measure` | 0.01 ms |
+| `relax`, 16 dispatches | 0.66 ms |
+| `release` | 0.02 ms |
+| **Whole step** | **0.92 ms** |
+| `light`, once per frame | 0.12 ms |
+
+A whole step takes 0.43 ms with 48 × 72 × 48 cells and 3.2 ms with 96 × 144 × 96.
+
+The next table compares sweep counts over the first four seconds. The worst cell is the largest
+remaining net outflow, as a share of the cell's volume per step. Smoke height is the average
+height of the smoke above the bottom of the grid after four seconds.
+
+| Sweeps | Worst cell | Smoke height |
+|---|---|---|
+| 2 | over 500% | 0.57 m |
+| 4 | 1.6% | 1.78 m |
+| 6 | 0.7% | 1.78 m |
+| **8** | **0.3%** | **1.78 m** |
+| 16 | 0.1% | 1.78 m |
+| 64 | 0.1% | 1.78 m |
+
+What follows:
+
+- **Keep eight sweeps.** Four already carry the smoke just as high, but two make the flow blow
+  up, so eight leaves a margin. Multigrid isn't needed.
+- **Keep 64 × 96 × 64 cells.**
+- **Keep the linear filter.** Reading `gas` with `sample_catmull_rom_3d` kept edges sharper, but
+  combed the smoke into vertical streaks and took `move` from 0.08 to 0.18 ms. Curl noise in the
+  drawing adds the fine detail instead.
+
+## Next
+
+Not designed here: ground mist in a shallow grid that follows the camera, then fuel and
+expansion for fire.
 
 ## Risks
 
-- **Speed is unknown.** Nothing has run on a GPU yet. The relaxation dispatches and the light pass
-  are likely to cost the most. The RTX 3050 is limited to light use for now, so measure on
-  Apple Silicon first.
-- **Look is unknown.** A coarse grid can look soft. The sharper filter and the noise are the two
-  remedies, in that order.
+- **Speed is only known on one GPU.** The RTX 3050 is limited to light use for now.
+- **Nothing tests a whole step automatically.** The unit tests cover single functions. The
+  runaway air at the high sides only showed up in the demo.
 - **Wind changes arrive slowly.** Wind enters only through the outer layer, so a gust takes time to
   cross the box.

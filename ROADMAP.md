@@ -59,10 +59,13 @@ Done, without a fluid solver:
 - Thin trails of smoke.
 - A demo of a campfire that lights the scene at night and casts soft shadows.
 
-Also done: the math for one cell of a 3D grid solver.
+Also done, with a 3D grid solver:
 
-Next, build a demo of billowing smoke with it and measure its speed. Then use it for ground
-mist that swirls behind moving objects, and extend it to fireballs and large fires. See the
+- Smoke that billows, swirls and curls around moving objects.
+- A demo of a smoke column with a ball to drag through it.
+
+Next, use the solver for ground mist that swirls behind moving objects, and extend it to
+fireballs and large fires. See the
 [design](docs/design/smoke_solver.md),
 [issue 1](https://github.com/phayes/gale/issues/1) for smoke and [issue 2](https://github.com/phayes/gale/issues/2) for fire.
 
