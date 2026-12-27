@@ -25,9 +25,12 @@ override relaxation = 1.7;
 @group(0) @binding(1) var smooth_sampler: sampler;
 // Signed air speeds in m/s across the low x, y and z faces, in that order.
 @group(0) @binding(2) var velocity: texture_3d<f32>;
-// Open share of each low face, from 0 for a solid wall to 1 for free passage.
+// RGB gives the open fraction of the low x, y and z faces. A solid wall gives 0 and a
+// fully open face gives 1. Alpha gives the gas expansion rate in cell volumes per second.
+// Set it to zero for smoke and mist.
 @group(0) @binding(5) var walls: texture_3d<f32>;
-// Net outflow in cell volumes per second. A negative value means air is accumulating.
+// Net flow out of the cell minus the flow needed for expansion, in cell volumes per
+// second. A negative value means air is building up in the cell.
 @group(0) @binding(6) var outflow: texture_3d<f32>;
 @group(0) @binding(7) var pressure: texture_3d<f32>;
 
@@ -55,8 +58,8 @@ fn measure_spin(@builtin(global_invocation_id) cell: vec3u) {
     textureStore(spin_out, cell, vec4f(curl, length(curl)));
 }
 
-// Subtract incoming flow from outgoing flow in each inner cell before adjusting
-// pressure.
+// Find how much flow the pressure needs to correct in each inner cell. Subtract incoming
+// flow from outgoing flow, then subtract expansion so the gas still has room to grow.
 @compute @workgroup_size(4, 4, 4)
 fn measure_outflow(@builtin(global_invocation_id) cell: vec3u) {
     if is_outer(cell, textureDimensions(velocity)) {
@@ -68,7 +71,8 @@ fn measure_outflow(@builtin(global_invocation_id) cell: vec3u) {
         textureLoad(velocity, cell + step_along(2), 0).z,
     );
     let net = face_divergence_3d(textureLoad(velocity, cell, 0).xyz, high, vec3f(spacing));
-    textureStore(outflow_out, cell, vec4f(net, 0.0, 0.0, 0.0));
+    let swelling = textureLoad(walls, cell, 0).w;
+    textureStore(outflow_out, cell, vec4f(net - swelling, 0.0, 0.0, 0.0));
 }
 
 // Update pressure in alternating cells so each neighbour's pressure stays fixed

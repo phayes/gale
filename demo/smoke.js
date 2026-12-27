@@ -1,10 +1,11 @@
 // Run the interactive smoke demo. Before serving `demo/`, run `cargo run --example link_demo`
 // from the repository root to build the WebGPU shaders.
 
-import { GpuTimer, limit, loadShader, openDevice, orbit, runFrames, showFailure } from './common.js';
+import { GpuTimer, loadShader, openDevice, orbit, runFrames, showFailure } from './common.js';
+import { createBall } from './dragged_ball.js';
 import { MOST_STEPS, STEP, createCurls, flowReport } from './gas_grid.js';
 import { BOX_SHADERS, VIEW_BYTES, createSmokeBox } from './smoke_box.js';
-import { add, aim, createPainter, dot, pointerRay, stepCounter } from './volume_view.js';
+import { aim, createPainter, stepCounter } from './volume_view.js';
 
 const canvas = document.querySelector('#view');
 const controls = document.querySelector('#controls');
@@ -46,64 +47,23 @@ async function main() {
   const look = { yaw: 0.35, pitch: 0.06, distance: 8.5 };
   const camera = () => aim(canvas, look, LOOK_AT, () => 0.2);
 
-  // Keep the ball at its original depth while dragging. Handle ball drags before `orbit`
-  // so dragging elsewhere still rotates the camera.
-  const ball = { position: [1.4, 1.6, 0], velocity: [0, 0, 0], held: null, target: null, idleSeconds: Infinity };
-  canvas.addEventListener('pointerdown', (event) => {
-    const view = camera();
-    const ray = pointerRay(canvas, view, event);
-    const offset = add(ball.position, view.eye, -1);
-    const nearest = dot(offset, ray) / dot(ray, ray);
-    const gap = Math.hypot(...add(offset, ray, -nearest));
-    if (!controls.ball.checked || nearest <= 0 || gap > 1.3 * BALL_RADIUS) return;
-    event.stopImmediatePropagation();
-    canvas.setPointerCapture(event.pointerId);
-    ball.held = { pointer: event.pointerId, depth: dot(offset, view.forward) };
-    ball.target = ball.position;
+  // The ball moves through the rising smoke on its own until you grab it. Release it to
+  // let it resume after a pause.
+  const ball = createBall(canvas, {
+    camera,
+    isShown: () => controls.ball.checked,
+    position: [1.4, 1.6, 0],
+    radius: BALL_RADIUS,
+    fastest: FASTEST_BALL,
+    size: box.size,
+    wander: (time) => [1.45 * Math.cos(0.9 * time), 1.7 + 0.5 * Math.sin(0.37 * time), 0.35 * Math.sin(0.61 * time)],
   });
-  canvas.addEventListener('pointermove', (event) => {
-    if (ball.held?.pointer !== event.pointerId) return;
-    event.stopImmediatePropagation();
-    const view = camera();
-    ball.target = add(view.eye, pointerRay(canvas, view, event), ball.held.depth);
-  });
-  for (const name of ['pointerup', 'pointercancel']) {
-    canvas.addEventListener(name, (event) => {
-      if (ball.held?.pointer !== event.pointerId) return;
-      ball.held = null;
-      ball.idleSeconds = 0;
-    });
-  }
   orbit(canvas, look, { nearest: 3, furthest: 20, lowest: -0.2 });
 
-  // Follow the drag target. Two seconds after release, resume sweeping through the plume.
   let time = 0;
-  function moveBall() {
-    ball.idleSeconds += STEP;
-    if (!ball.held && ball.idleSeconds > 2) {
-      ball.target = [1.45 * Math.cos(0.9 * time), 1.7 + 0.5 * Math.sin(0.37 * time), 0.35 * Math.sin(0.61 * time)];
-    }
-
-    // Leave room for the ball's radius when limiting the target near the ground and grid edges.
-    const room = 0.15 + BALL_RADIUS;
-    const [width, height, depth] = box.size;
-    const goal = [
-      limit(ball.target[0], room - width / 2, width / 2 - room),
-      limit(ball.target[1], BALL_RADIUS + 0.01, height - 2 * room),
-      limit(ball.target[2], room - depth / 2, depth / 2 - room),
-    ];
-
-    // Limit speed in metres per second and smooth changes in direction.
-    let wanted = add(goal, ball.position, -1).map((gap) => 10 * gap);
-    const speed = Math.hypot(...wanted);
-    if (speed > FASTEST_BALL) wanted = wanted.map((value) => (value * FASTEST_BALL) / speed);
-    ball.velocity = add(ball.velocity.map((value) => 0.75 * value), wanted, 0.25);
-    ball.position = add(ball.position, ball.velocity, STEP);
-  }
-
   function writeStep(index) {
     time += STEP;
-    moveBall();
+    ball.move(time);
     const wind = Number(controls.wind.value);
     box.writeStep(index, {
       ball: ball.position,

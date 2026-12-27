@@ -7,11 +7,11 @@ use std::{error::Error, fs, path::Path};
 
 use workgroup::config::WorkgroupConfig;
 
-// Each name produces a shader for the demo or benchmark pages. Smoke and mist share
-// `gas_passes` for air flow and `bake_curls` for fine detail. Look under `smoke_` and
-// `mist_` for the passes specific to each scene. The benchmark uses both simulations
-// alongside `benchmark_water` and `benchmark_ground`.
-const SHADERS: [&str; 48] = [
+// Build one shader per name for the demos and benchmarks. Smoke, fire and mist share
+// `gas_passes` for air flow and `bake_curls` for fine detail. Each scene has its own
+// passes under `smoke_`, `fire_` or `mist_`. The benchmark runs all three simulations as
+// well as `benchmark_water` and `benchmark_ground`.
+const SHADERS: [&str; 51] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -55,6 +55,9 @@ const SHADERS: [&str; 48] = [
     "smoke_step",
     "smoke_light",
     "smoke_draw",
+    "fire_step",
+    "fire_light",
+    "fire_draw",
     "mist_step",
     "mist_light",
     "mist_draw",

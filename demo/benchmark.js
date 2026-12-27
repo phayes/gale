@@ -9,6 +9,7 @@
 // longer if more objects collide.
 
 import { VIEW_BYTES as MIST_VIEW_BYTES, WINDOW_SHADERS, createMistWindow, layerFloats } from './mist_window.js';
+import { FIRE_SHADERS, createFireBox } from './fire_box.js';
 import { BOX_SHADERS, VIEW_BYTES, createSmokeBox } from './smoke_box.js';
 import { bakeWind } from './wind.js';
 
@@ -58,6 +59,10 @@ const SMOKE = [
   { cells: [48, 72, 48], passes: ['step'] },
   { cells: [96, 144, 96], passes: ['step'] },
 ];
+
+// Use the fire demo's grid. Each step runs three times as many pressure passes as a smoke
+// step.
+const FIRE = [{ cells: [64, 96, 64], passes: GAS_STAGES }];
 
 // Compare full steps on the demo's 16 m × 2 m × 16 m grid with sharpening off,
 // with only air sharpened and with both air and mist sharpened. For the last
@@ -247,6 +252,36 @@ class Benchmark {
     [box, viewBuffer].forEach((resource) => resource.destroy());
   }
 
+  // Allow 240 steps for the fire to develop beside a stationary ball. Then time the
+  // selected stages.
+  async fire({ cells, passes }, report) {
+    const viewBuffer = this.buffer(VIEW_BYTES, GPUBufferUsage.UNIFORM);
+    const shaders = await Promise.all(FIRE_SHADERS.map((name) => this.module(name)));
+    const box = await createFireBox(this.device, shaders, viewBuffer, { cells, spacing: 0.18 });
+    const ball = [0.6, 3, 0];
+    this.device.queue.writeBuffer(viewBuffer, 0, new Float32Array([
+      0, 6, 20, 0.001, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, box.spacing, ...box.origin, 0.7, ...ball, 5,
+    ]));
+    box.writeStep(0, {
+      ball,
+      ballRadius: 0.7,
+      ballVelocity: [0, 0, 0],
+      wind: [0.5, 0, 0.1],
+      time: 0,
+      source: [0, 0.1, 0],
+      sourceRadius: 1,
+      heating: 450,
+      material: { ambient: 285, gravity: 16, weight: 0, swirl: 4, fade: 0.15, cooling: 0 },
+      puff: [0, 0, 0],
+      puffRadius: 0,
+      fuel: 7,
+      usedAir: 0.2,
+      fire: { ignition: 700, burnRate: 8, heat: 1900, soot: 2.5, cooling: 0.08 },
+    });
+    await this.stages('Fire', box, passes, report);
+    [box, viewBuffer].forEach((resource) => resource.destroy());
+  }
+
   // Keep the grid and walker positions fixed while assigning the walker a velocity of 2
   // m/s along x. This pushes the mist without shifting the grid during timing.
   async mist({ cells, sharpen, passes }, report) {
@@ -355,7 +390,7 @@ async function measureAll(adapter, device) {
     results.push(result);
     addRow(result);
   }
-  const gases = [...SMOKE.map((entry) => ['smoke', entry]), ...MIST.map((entry) => ['mist', entry])];
+  const gases = [...SMOKE.map((entry) => ['smoke', entry]), ...FIRE.map((entry) => ['fire', entry]),...MIST.map((entry) => ['mist', entry])];
   for (const [kind, entry] of gases) {
     status.textContent = `Measuring on ${gpu}: ${kind}, ${entry.cells.join(' × ')}`;
     await benchmark[kind](entry, (result) => {

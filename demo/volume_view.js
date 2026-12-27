@@ -38,13 +38,13 @@ export function pointerRay(canvas, { forward, right, up }, event) {
   return add(add(forward, right, x), up, y);
 }
 
-// Prepare two drawing passes using `screen_vertex`. The shader's `march` pass draws
-// smoke or mist at half width and height. Its `paint` pass combines that image with the
-// full scene.
+// Draw smoke, fire or mist in two passes with `screen_vertex`. First, `march` draws the
+// gas at half the canvas width and height. Then `paint` combines it with the scene at
+// full size.
 //
-// List `shared` resources in binding order for both passes. The colour and depth from
-// `march` follow them in `paint`.
-export async function createPainter(device, canvas, shader, shared) {
+// Pass `shared` in binding order for both passes. For `paint`, bind `extra` next,
+// followed by the colour and depth from `march`.
+export async function createPainter(device, canvas, shader, shared, extra = []) {
   const context = canvas.getContext('webgpu');
   const format = navigator.gpu.getPreferredCanvasFormat();
   const linearFormat = `${format}-srgb`;
@@ -78,7 +78,7 @@ export async function createPainter(device, canvas, shader, shared) {
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
       }));
       const views = textures.map((texture) => texture.createView());
-      targets = { textures, views, group: bindGroup(device, paint.getBindGroupLayout(0), [...shared, ...views]) };
+      targets = { textures, views, group: bindGroup(device, paint.getBindGroupLayout(0), [...shared, ...extra, ...views]) };
     },
 
     // Call `fitCanvas` before recording the two passes. An optional `clock` measures

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gale fire demo</title>
+<link rel="stylesheet" href="page.css">
+<script>
+  if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
+</script>
+</head>
+<body>
+<canvas id="view" role="img" aria-label="A large fire burns on open ground at dusk and lights it. Fireballs roll up through its smoke. Drag the ball through the flames, or drag elsewhere to look around."></canvas>
+<div id="loading" role="status"><span>Loading</span></div>
+<form id="controls">
+  <h1>Gale fire</h1>
+  <p id="message" role="alert"></p>
+  <p id="notice"></p>
+  <label>Wind <input type="range" name="wind" min="0" max="4" step="0.1" value="0.5"><output name="speed"></output></label>
+  <label title="Radius of the burning pool on the ground. Zero puts it out">Fire size <input type="range" name="pool" min="0" max="1.6" step="0.2" value="1"><output name="size"></output></label>
+  <label title="Fuel in the gas that feeds the fire. Above 1 there is more fuel than air can burn at once, so it keeps burning as it rises">Fuel <input type="range" name="fuel" min="0.5" max="10" step="0.5" value="7"><output name="richness"></output></label>
+  <label title="Strengthens small eddies that the grid blurs away">Swirl <input type="range" name="swirl" min="0" max="12" step="0.5" value="4"><output name="eddies"></output></label>
+  <label title="Adds curls while drawing that are too small for the grid">Fine curls <input type="range" name="detail" min="0" max="3" step="0.1" value="1"><output name="curls"></output></label>
+  <label>Ball <input type="checkbox" name="ball" checked></label>
+  <button name="burst" type="button">Fireball</button>
+  <dl>
+    <dt>Frames per second</dt><dd id="fps">–</dd>
+    <dt>Physics on the GPU</dt><dd id="physics">–</dd>
+    <dt>Drawing on the GPU</dt><dd id="drawing">–</dd>
+    <dt title="Air should flow without piling up, except where hot gas swells. This is the share of the error that remains after each step">Pile-up left</dt><dd id="left">–</dd>
+    <dt title="How fast air still piles up in the worst cell, as a share of the cell per step">Worst cell</dt><dd id="worst">–</dd>
+  </dl>
+  <p>Press Fireball to set one off. Drag the ball through the flames, or drag elsewhere to look around.<span class="wide"> Scroll to move closer or further away.</span></p>
+</form>
+<script type="module" src="fire.js"></script>
+</body>
+</html>

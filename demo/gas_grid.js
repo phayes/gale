@@ -99,13 +99,13 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
       ],
       spin: [pass(spin, { 1: smooth, 2: air, 11: spins })],
       push: [pass(push, { 0: settings, 2: air, 3: gas, 4: spins, 8: old, 9: gas0, 10: walls })],
-      measure: [pass(measure, { 2: old, 12: outflow })],
+      measure: [pass(measure, { 2: old, 5: walls, 12: outflow })],
       relax: Array.from({ length: sweeps }, () => relax).flat(),
       release: [pass(release, { 2: old, 5: walls, 7: pressure, 8: next })],
     };
   }));
   let passes = passesWith({ air: false, gas: false });
-  const check = velocity.map((now) => pass(measure, { 2: now, 12: left }));
+  const check = velocity.map((now) => pass(measure, { 2: now, 5: walls, 12: left }));
   let now = 0;
 
   return {
