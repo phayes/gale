@@ -201,12 +201,17 @@ around moving objects and slowly closes behind them.
   whole density, the layer pours out through the sides of the grid.
 - **Go easy on the swirl.** In calm air, `gas_swirl` turns rounding errors into ripples that spread
   through the whole layer. The demo uses it only where the air turns faster than once a second.
+- **Undo the blur of moving the air.** Each step blurs the air and the mist a little, which smooths
+  out curls. The demo estimates that blur and removes most of it, so the wake breaks into wisps. This
+  is not in the library yet. See `sharpen_cell` and `sharpen_density` in
+  [`mist_scene`](https://github.com/phayes/gale/tree/master/examples/shaders/mist_scene.wesl).
 - **Let the mist glow towards the sun.** Multiply sunlight by `henyey_greenstein` from
   `nibe_gpu::light::medium`. A low sun also throws long shadows through the mist, which shows
   its shape.
 
 The demo's grid holds 128 × 16 × 128 cells of 1/8 m. Objects stir the mist up to about 7 m from
-the centre. The ground should stay within about half a metre of level across the grid.
+the centre. One step takes about 0.5 ms on an Apple M1 Max. The ground should stay within about half
+a metre of level across the grid.
 
 These example shaders make up the demo, together with
 [`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl), which it

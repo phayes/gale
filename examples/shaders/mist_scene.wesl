@@ -8,7 +8,7 @@ import gale_physics::collision::surface::{
     surface_nearest_3d,
 };
 import gale_physics::effects::mist::{MistLayer, mist_density, mist_refill};
-import gale_physics::solvers::gas::{GasMaterial, gas_departure, gas_lift, gas_move_velocity, gas_open};
+import gale_physics::solvers::gas::{GasMaterial, gas_departure, gas_lift, gas_move_velocity, gas_open, gas_velocity};
 import nibe_gpu::memory::moving_grid::moving_grid_contains_3d;
 import nibe_gpu::sdf::gradient::sdf_capsule_grad_3d;
 import package::gas_grid::{is_outer, touches_inside};
@@ -170,11 +170,158 @@ public fn move_cell(
 
     // Keep a face velocity only if it bordered the interior in both grids. Otherwise a
     // grid following the wind can accelerate the same air repeatedly at its edge.
-    let is_kept = touches_inside(cell, dims) & touches_inside(from_cell, dims);
+    let is_kept = was_carried(step, vec3i(cell), dims);
     return MovedCell(
         select(fresh.air, air, is_kept),
         select(density, fresh.density, is_outer(cell, dims)),
     );
+}
+
+/// Returns the air velocity at `cell` after reducing the blur from `move_cell`.
+/// This helps small curls persist behind a slow walker.
+///
+/// Use the same `step`, `velocity`, linear clamp-to-edge sampler and `cell` as
+/// for `move_cell`. Supply a matching texture `moved` with the resulting x, y
+/// and z face speeds in RGB, in m/s.
+///
+/// Each corrected speed stays within the range of nearby speeds on the same
+/// axis before the move. Faces set to the wind keep their wind speed.
+@must_use
+public fn sharpen_cell(
+    step: MistStep,
+    velocity: texture_3d<f32>,
+    moved: texture_3d<f32>,
+    smooth_sampler: sampler,
+    cell: vec3u,
+) -> vec3f {
+    // Skip cells where all three faces got fresh wind.
+    let dims = textureDimensions(velocity);
+    let plain = textureLoad(moved, cell, 0).xyz;
+    var is_sharp = was_carried(step, vec3i(cell), dims);
+    if !any(is_sharp) {
+        return plain;
+    }
+
+    let from_cell = vec3u(vec3i(cell) + step.shift);
+    let own = textureLoad(velocity, from_cell, 0).xyz;
+    var sharp = plain;
+    for (var axis = 0u; axis < 3u; axis++) {
+        // Each speed belongs to a different face. Sample the other two speeds
+        // at this face to find how far the air travels in cells.
+        var start = vec3f(from_cell) + 0.5;
+        start[axis] -= 0.5;
+        let next = (axis + 1u) % 3u;
+        let last = (axis + 2u) % 3u;
+        var air = own;
+        air[next] = blended(velocity, smooth_sampler, face_texel(start, next), next);
+        air[last] = blended(velocity, smooth_sampler, face_texel(start, last), last);
+        let travel = air * (step.dt / step.spacing);
+
+        // Sample where the air would arrive to estimate the speed back at
+        // the start. The trip there and back blurs the speed twice, so add
+        // half the difference to correct for one move.
+        let ahead = face_texel(start + travel - vec3f(step.shift), axis);
+        let restored = blended(moved, smooth_sampler, ahead, axis);
+        let range = blended_range(velocity, face_texel(start - travel, axis), axis);
+        sharp[axis] = clamp(plain[axis] + 0.5 * (own[axis] - restored), range.x, range.y);
+
+        // Skip the correction if the sample includes fresh wind. A drop in
+        // speed at the grid edge could otherwise look like blur.
+        let low = lowest_blended(ahead);
+        is_sharp[axis] &= was_carried(step, low, dims)[axis] && was_carried(step, low + 1, dims)[axis];
+    }
+    return select(plain, sharp, is_sharp);
+}
+
+// Returns a flag for each low face of `cell` in x, y, z order. Only faces that
+// border the interior in both grids carry air over from the previous step.
+// A position outside either grid gives three false flags.
+fn was_carried(step: MistStep, cell: vec3i, dims: vec3u) -> vec3<bool> {
+    let old_cell = cell + step.shift;
+    if !moving_grid_contains_3d(cell, vec3i(0), dims) || !moving_grid_contains_3d(old_cell, vec3i(0), dims) {
+        return vec3(false);
+    }
+    return touches_inside(vec3u(cell), dims) & touches_inside(vec3u(old_cell), dims);
+}
+
+/// Returns the mist density at `cell` after reducing the blur from `move_cell`.
+/// This keeps the edges of the walker's wake distinct.
+///
+/// Reuse the inputs to `move_cell`, including the linear clamp-to-edge sampler.
+/// Supply a matching texture `moved` with the resulting density in red.
+///
+/// The corrected density stays within the range of nearby densities before
+/// the move. Cells filled with undisturbed mist keep that density.
+@must_use
+public fn sharpen_density(
+    step: MistStep,
+    velocity: texture_3d<f32>,
+    mist: texture_3d<f32>,
+    moved: texture_3d<f32>,
+    smooth_sampler: sampler,
+    cell: vec3u,
+) -> f32 {
+    // Follow the air from the old cell centre. Skip sharpening if either
+    // the cell or the sample ahead includes freshly supplied mist.
+    let dims = textureDimensions(mist);
+    let plain = textureLoad(moved, cell, 0).x;
+    let old_centre = vec3f(vec3i(cell) + step.shift) + 0.5;
+    let travel = gas_velocity(velocity, smooth_sampler, old_centre) * (step.dt / step.spacing);
+    let ahead = old_centre + travel - vec3f(step.shift);
+    let low = lowest_blended(ahead);
+    if !was_density_carried(step, vec3i(cell), dims)
+        || !was_density_carried(step, low, dims)
+        || !was_density_carried(step, low + 1, dims)
+    {
+        return plain;
+    }
+
+    let own = textureLoad(mist, vec3u(vec3i(cell) + step.shift), 0).x;
+    let restored = blended(moved, smooth_sampler, ahead, 0u);
+    let range = blended_range(mist, old_centre - travel, 0u);
+    return clamp(plain + 0.5 * (own - restored), range.x, range.y);
+}
+
+// Returns true if `move_cell` carried mist into this cell. New cells, outer
+// cells and positions outside the grid return false.
+fn was_density_carried(step: MistStep, cell: vec3i, dims: vec3u) -> bool {
+    return moving_grid_contains_3d(cell, vec3i(0), dims)
+        && moving_grid_contains_3d(cell + step.shift, vec3i(0), dims)
+        && !is_outer(vec3u(cell), dims);
+}
+
+// Convert a point in cell units to texture coordinates in texel units.
+// The texel centre stores the speed half a cell back along `axis`, so shift
+// the sample forward by half a cell.
+fn face_texel(point: vec3f, axis: u32) -> vec3f {
+    var texel = point;
+    texel[axis] += 0.5;
+    return texel;
+}
+
+// Linearly interpolate one channel at a position measured in texels.
+fn blended(values: texture_3d<f32>, smooth_sampler: sampler, texel: vec3f, channel: u32) -> f32 {
+    return textureSampleLevel(values, smooth_sampler, texel / vec3f(textureDimensions(values)), 0.0)[channel];
+}
+
+// Find the minimum and maximum of the eight samples around `texel`.
+// Repeat edge values just as the clamp-to-edge sampler does.
+fn blended_range(values: texture_3d<f32>, texel: vec3f, channel: u32) -> vec2f {
+    let low = lowest_blended(texel);
+    let largest = vec3i(textureDimensions(values)) - 1;
+    var range = vec2f(1e30, -1e30);
+    for (var i = 0; i < 8; i++) {
+        let corner = clamp(low + vec3i(i & 1, (i >> 1u) & 1, i >> 2u), vec3i(0), largest);
+        let value = textureLoad(values, corner, 0)[channel];
+        range = vec2f(min(range.x, value), max(range.y, value));
+    }
+    return range;
+}
+
+// Return the smallest index on each axis among the eight neighbours, before
+// clamping to the grid. Texel centres lie half a cell past integer indices.
+fn lowest_blended(texel: vec3f) -> vec3i {
+    return vec3i(floor(texel - 0.5));
 }
 
 /// Returns the recovered density in x and its signed difference from normal in y. Supply

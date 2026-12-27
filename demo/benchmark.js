@@ -59,8 +59,14 @@ const SMOKE = [
   { cells: [96, 144, 96], passes: ['step'] },
 ];
 
-// Measure a full step and individual stages on the demo's 16 m × 2 m × 16 m mist grid.
-const MIST = [{ cells: [128, 16, 128], passes: GAS_STAGES }];
+// Compare full steps on the demo's 16 m × 2 m × 16 m grid with sharpening off,
+// with only air sharpened and with both air and mist sharpened. For the last
+// case, also time each stage and lighting separately.
+const MIST = [
+  { cells: [128, 16, 128], sharpen: 'air and mist', passes: ['step', 'move', 'sharpen', 'spin', 'push', 'measure', 'relax', 'release', 'light'] },
+  { cells: [128, 16, 128], sharpen: 'air', passes: ['step'] },
+  { cells: [128, 16, 128], sharpen: 'nothing', passes: ['step'] },
+];
 
 // Warm up each simulation in batches of four steps. Use a multiple of 4.
 const GAS_STEPS = 240;
@@ -243,10 +249,12 @@ class Benchmark {
 
   // Keep the grid and walker positions fixed while assigning the walker a velocity of 2
   // m/s along x. This pushes the mist without shifting the grid during timing.
-  async mist({ cells, passes }, report) {
+  async mist({ cells, sharpen, passes }, report) {
     const viewBuffer = this.buffer(MIST_VIEW_BYTES, GPUBufferUsage.UNIFORM);
     const shaders = await Promise.all(WINDOW_SHADERS.map((name) => this.module(name)));
     const grid = await createMistWindow(this.device, shaders, viewBuffer, { cells, spacing: 1 / 8 });
+    const [air, gas] = ['air', 'mist'].map((name) => sharpen.includes(name));
+    grid.setSharpness({ air, gas });
     const layer = { density: 1, depth: 0.4, patchiness: 0.3, patchSize: 3, refill: 0.1 };
     const settings = {
       feet: [0, 0.1, 0],
@@ -256,7 +264,7 @@ class Benchmark {
       walkerVelocity: [2, 0, 0],
       wind: [0.3, 0, 0.1],
       drift: [0, 0],
-      material: { ambient: 290, gravity: 9.8, weight: 0.3, swirl: 2, fade: 0, cooling: 0 },
+      material: { ambient: 290, gravity: 9.8, weight: 0.3, swirl: air ? 0.5 : 2, fade: 0, cooling: 0 },
       layer,
     };
 
@@ -270,7 +278,7 @@ class Benchmark {
     new Float32Array(view).set([0, 0, 0.1, 0, 0.35, 0, 0, 1.75], 19);
     new Float32Array(view).set(layerFloats(layer), 28);
     this.device.queue.writeBuffer(viewBuffer, 0, view);
-    await this.stages('Mist', grid, passes, report);
+    await this.stages(`Mist sharpening ${sharpen}`, grid, passes, report);
     [grid, viewBuffer].forEach((resource) => resource.destroy());
   }
 

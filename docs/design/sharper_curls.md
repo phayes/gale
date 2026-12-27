@@ -1,8 +1,45 @@
 # Design: sharper curls in smoke and mist
 
-Status: proposed. Nothing is built. It extends the
-[3D grid solver](https://github.com/phayes/gale/blob/master/docs/design/smoke_solver.md),
+Status: tried in the mist demo, where it works. Its functions are not in the library yet. It
+extends the [3D grid solver](https://github.com/phayes/gale/blob/master/docs/design/smoke_solver.md),
 `solvers::gas`.
+
+## Result of the trial in 3D
+
+The mist demo now sharpens both the air and the mist. The functions are in its own shaders,
+[`mist_scene`](https://github.com/phayes/gale/blob/master/examples/shaders/mist_scene.wesl) and
+[`mist_step`](https://github.com/phayes/gale/blob/master/examples/shaders/mist_step.wesl). The rest of
+this page is the design from before the trial.
+
+A figure 0.7 m wide walked straight for 30 s at 1.5 m/s. Times are for a whole step on an Apple
+M1 Max, the median of 8 alternating rounds.
+
+| Sharpened | Swirl | Sideways flow | Fastest air | Step | Wake |
+|---|---|---|---|---|---|
+| Nothing | 0 | 0.006 | 1.2 | | Smooth track |
+| Nothing | 2 | 0.07 | 2.1 | 0.38 ms | Narrow track with a few kinks |
+| Air | 0 | 0.06 | 2.3 | | Eddies roll up on both sides |
+| Air | 0.5 | 0.16 | 2.5 | 0.49 ms | Wider and rougher |
+| Air | 2 | 0.43 | 3.2 | | Noise the size of a cell |
+| Air and mist | 0.5 | 0.20 | 2.3 | 0.52 ms | Ragged edges that break into wisps |
+
+The row for air with a swirl of 2 comes from a walk of 8 s.
+
+- **The gain is real but smaller than in 2D.** There is no regular trail of eddies. In 3D they break
+  up sooner.
+- **Sharpen the mist too.** Sharper air alone hardly shows, because each step still blurs the mist that
+  you see. It costs only 0.03 ms more.
+- **Keep a little swirl.** 0.5 worked best. From 1 up, it breaks sharpened air into noise.
+- **It is stable.** Tests covered a minute of wind at 3 m/s, a grid that moves with the wind, calm air and a figure
+  that runs at 4 m/s. The worst cell stayed about the same, and fell from 24% to 6% for the run.
+- **A rule was missing.** The estimate of the blur reads the moved air a little ahead. Where air
+  leaves the grid, it read the wind outside, which was never moved, and sped the air up. In a 1D
+  test the air reached 7.9 m/s where 3.5 is right. Faces that would read such air now keep the plain
+  result, and reach 3.6.
+- **Side effect:** a figure that stands still stirs the mist more, up to 0.3 m/s after a minute instead of 0.1. It
+  clears the mist where it stands, so the air around it keeps rising.
+
+The smoke demo hasn't been tried.
 
 ## Summary
 

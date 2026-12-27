@@ -27,7 +27,7 @@ export const layerFloats = ({ density, depth, patchiness, patchSize, refill }) =
 // Pass the shaders in `WINDOW_SHADERS` order and a `MistView` uniform buffer for
 // lighting. Release the grid with `destroy` when finished.
 export async function createMistWindow(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, sweeps = 4 }) {
-  const settings = { cells, spacing, stepBytes: STEP_BYTES, sweeps, relaxation: 1.5 };
+  const settings = { cells, spacing, stepBytes: STEP_BYTES, sweeps, relaxation: 1.5, canSharpen: true };
   const [grid, light] = await Promise.all([
     createGasGrid(device, [sharedShader, stepShader], settings),
     computeMaker(device)(lightShader, 'light_mist'),

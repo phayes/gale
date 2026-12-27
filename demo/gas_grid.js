@@ -40,10 +40,14 @@ export function runPass(encoder, { pipeline, group }, size) {
 // Supply `gas_passes` first, followed by a shader with `move_gas` and `push_gas` using
 // the bindings in `smoke_step`. Set `stepBytes` to the size of that shader's step
 // uniform buffer in bytes. Call `destroy` to release the grid when finished.
-export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, sweeps, relaxation }) {
+//
+// Set `canSharpen` to true to prepare optional sharpening passes. The step shader
+// must provide both `sharpen_air` and `sharpen_gas`. Sharpening stays off until
+// you enable it with `setSharpness`.
+export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, sweeps, relaxation, canSharpen = false }) {
   const compute = computeMaker(device);
   const shared = (entry, parity = 0) => compute(sharedShader, entry, 'auto', { spacing, relaxation, parity });
-  const [move, spin, push, measure, relaxEven, relaxOdd, release] = await Promise.all([
+  const [move, spin, push, measure, relaxEven, relaxOdd, release, sharpenAir, sharpenGas] = await Promise.all([
     compute(stepShader, 'move_gas'),
     shared('measure_spin'),
     compute(stepShader, 'push_gas'),
@@ -51,6 +55,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     shared('relax', 0),
     shared('relax', 1),
     shared('release'),
+    ...(canSharpen ? ['sharpen_air', 'sharpen_gas'].map((entry) => compute(stepShader, entry)) : []),
   ]);
 
   const volume = (label, format, extra) => volumeTexture(device, label, format, cells, extra);
@@ -65,6 +70,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   const leftTexture = volume('outflow left', 'r32float', GPUTextureUsage.COPY_SRC);
   const textures = [
     ...velocityTextures, ...gasTextures, spinTexture, wallsTexture, pressureTexture, outflowTexture, leftTexture,
+    ...(canSharpen ? ['sharp velocity', 'sharp gas'].map((label) => volume(label, 'rgba16float')) : []),
   ];
   const smooth = device.createSampler(LINEAR);
 
@@ -73,24 +79,32 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     label: `gas step ${i}`, size: stepBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   }));
 
-  const [vel0, vel1, gas0, gas1, spins, walls, pressure, outflow, left] = textures.map((texture) => texture.createView());
+  const [vel0, vel1, gas0, gas1, spins, walls, pressure, outflow, left, sharpAir, sharpGas] = textures.map((texture) => texture.createView());
   const velocity = [vel0, vel1];
   const pass = (pipeline, uses) => gasPass(device, pipeline, uses);
 
-  // Prepare both choices of starting velocity texture. Each step switches velocity
-  // textures and leaves the gas ready to draw in `gas0`.
-  const passes = stepBuffers.map((settings) => [0, 1].map((now) => {
+  // Each step swaps velocity textures and leaves the gas in `gas0` for drawing.
+  // Prepare passes for either starting texture. When enabled, sharpened air
+  // feeds both `spin` and `push`, and sharpened gas feeds `push`.
+  const passesWith = ({ air: isAirSharp, gas: isGasSharp }) => stepBuffers.map((settings) => [0, 1].map((now) => {
     const [old, next] = [velocity[now], velocity[1 - now]];
+    const air = isAirSharp ? sharpAir : next;
+    const gas = isGasSharp ? sharpGas : gas1;
     const relax = [relaxEven, relaxOdd].map((pipeline) => pass(pipeline, { 5: walls, 6: outflow, 13: pressure }));
     return {
       move: [pass(move, { 0: settings, 1: smooth, 2: old, 3: gas0, 8: next, 9: gas1 })],
-      spin: [pass(spin, { 1: smooth, 2: next, 11: spins })],
-      push: [pass(push, { 0: settings, 2: next, 3: gas1, 4: spins, 8: old, 9: gas0, 10: walls })],
+      sharpen: [
+        ...(isAirSharp ? [pass(sharpenAir, { 0: settings, 1: smooth, 2: old, 5: next, 8: sharpAir })] : []),
+        ...(isGasSharp ? [pass(sharpenGas, { 0: settings, 1: smooth, 2: old, 3: gas0, 5: gas1, 9: sharpGas })] : []),
+      ],
+      spin: [pass(spin, { 1: smooth, 2: air, 11: spins })],
+      push: [pass(push, { 0: settings, 2: air, 3: gas, 4: spins, 8: old, 9: gas0, 10: walls })],
       measure: [pass(measure, { 2: old, 12: outflow })],
       relax: Array.from({ length: sweeps }, () => relax).flat(),
       release: [pass(release, { 2: old, 5: walls, 7: pressure, 8: next })],
     };
   }));
+  let passes = passesWith({ air: false, gas: false });
   const check = velocity.map((now) => pass(measure, { 2: now, 12: left }));
   let now = 0;
 
@@ -103,6 +117,13 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     // Upload settings for one step. Number steps from zero within each frame.
     writeStep(index, data) {
       device.queue.writeBuffer(stepBuffers[index], 0, data);
+    },
+
+    // With `canSharpen` enabled, pass `{ air: true, gas: false }` to preserve curls
+    // without sharpening the gas. Set either flag independently. Each call replaces
+    // both settings for subsequent steps, with omitted flags off.
+    setSharpness(chosen) {
+      passes = passesWith(chosen);
     },
 
     // Record all passes for the step saved at `index`.

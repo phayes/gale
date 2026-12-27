@@ -1,6 +1,6 @@
 # Design: ground mist that swirls behind moving objects
 
-Status: built, but its speed isn't benchmarked yet. It builds on the
+Status: built. It builds on the
 [smoke solver](smoke_solver.md) and covers the mist in
 [issue 1](https://github.com/phayes/gale/issues/1). [What building it changed](#what-building-it-changed)
 lists where the result differs from the first design.
@@ -34,9 +34,10 @@ window. Further away the mist drifts with the wind, but nothing disturbs it.
   `gas_swirl` turned rounding errors into ripples that filled the whole layer. The demo
   pushes only air that turns faster than once per second, with a swirl of 2. Beyond about 6,
   even the wake breaks up into noise the size of a cell.
-- **Wakes are smooth tracks, not rows of curls.** Moving the air blurs it about as much as thick syrup
-  would, which stops a slow object from shedding eddies. A less diffusive way to move
-  the air, such as MacCormack advection, could fix that for smoke too.
+- **Wakes were smooth tracks, not rows of curls.** Moving the air blurs it about as much as thick syrup
+  would, which stops a slow object from shedding eddies. The demo now
+  [undoes most of that blur](sharper_curls.md), and its wakes break into wisps. With that, use a swirl of
+  only 0.5. At 1 or more, the wake turns into noise.
 - **Sunlight passes through the simulated mist.** With an even layer's shade, the track hardly
   showed. A pass at half the grid's resolution now follows rays towards the sun, once per frame.
 - **The weight is 0.3,** which keeps the track open for longer than 0.5.
@@ -65,9 +66,10 @@ whole point, and it's mostly vertical. A flat grid could later add wakes beyond 
 | Size | 16 × 2 × 16 m |
 | Usable height above the ground | About 1.5 m, after the outside layers |
 | Step | 1/60 s |
-| Memory | About 15 MB |
+| Memory | About 20 MB, including 4 MB for sharpening |
 
-The textures, outside layers and passes match the smoke solver. Mist uses one channel of `gas`.
+The outside layers match the smoke solver, and so do the textures and passes, except for two more of each
+to sharpen the air and the mist. Mist uses one channel of `gas`.
 Heat stays at zero.
 
 Mist about 0.6 m deep leaves room for an object to throw it up. The formula is close to zero at
@@ -180,10 +182,9 @@ cell stayed at or below 0.4%. In wind of 3 m/s it reached 3%, and the flow staye
 
 ## Cost
 
-Scaled from the smoke demo's times on an Apple M1 Max, a step should take about **0.4 ms** with 4
-sweeps, or 0.6 ms with 8. The demo's own display showed 0.5 to 0.9 ms per frame for the simulation
-with its light, and 2.6 to 5.4 ms for drawing, on a busy machine. Treat these as rough. The
-benchmark page has rows for mist, still to be run on an idle machine.
+A step takes **0.38 ms** on an Apple M1 Max with 4 sweeps, and the light takes 0.06 ms per frame.
+[Sharpening the air and the mist](sharper_curls.md), which the demo now does, brings the step to
+0.52 ms. The demo's own display showed 2.6 to 5.9 ms for drawing. Treat that as rough.
 
 The demo draws at half resolution, and only marches through the low slab that holds mist.
 
@@ -261,7 +262,7 @@ fills the window again, because the mist outside changes at once.
 - **The edge of the window may show.** Densities match there, but disturbed mist that reaches the
   edge fades out. Blending hides it only if wakes have mostly closed by then. It didn't show in the
   demo.
-- **Speed isn't benchmarked,** and has only been seen on one GPU.
+- **Speed was only measured on one GPU.**
 - **The CPU tests are simpler than the real thing.** They left out swirl and patches, and used
   smaller grids, one ball and flat ground.
 

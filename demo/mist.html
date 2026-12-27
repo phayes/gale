@@ -21,6 +21,13 @@
   <label title="How quickly the mist hides things behind it">Thickness <input type="range" name="thickness" min="0.2" max="3" step="0.1" value="1.2"><output name="haze"></output></label>
   <label title="How fast disturbed mist returns to normal. At zero, only the flow of the mist closes a gap">Recovery <input type="range" name="refill" min="0" max="1" step="0.05" value="0.1"><output name="rate"></output></label>
   <label title="Adds curls while drawing that are too small for the grid. Zero shows the simulated mist alone">Fine curls <input type="range" name="detail" min="0" max="2" step="0.1" value="0.4"><output name="curls"></output></label>
+  <label title="Undoes the blur from moving the air or the mist, so curls last longer behind the figure">Sharpen
+    <select name="sharp">
+      <option value="">Nothing</option>
+      <option value="air">Air</option>
+      <option value="air gas" selected>Air and mist</option>
+    </select>
+  </label>
   <label title="Marks the area around the figure where mist is simulated">Show grid edge <input type="checkbox" name="edge"></label>
   <dl>
     <dt>Frames per second</dt><dd id="fps">–</dd>

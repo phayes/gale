@@ -48,6 +48,10 @@ async function main() {
   };
   controls.addEventListener('input', showValues);
   controls.depth.addEventListener('input', () => grid.restart());
+  const isSharp = (name) => controls.sharp.value.includes(name);
+  const setSharpness = () => grid.setSharpness({ air: isSharp('air'), gas: isSharp('gas') });
+  controls.sharp.addEventListener('change', setSharpness);
+  setSharpness();
   showValues();
   const layer = () => ({ density: 1, depth: value('depth'), patchiness: 0.3, patchSize: 3, refill: value('refill') });
 
@@ -126,7 +130,10 @@ async function main() {
       walkerVelocity: walker.velocity,
       wind,
       drift,
-      material: { ambient: 290, gravity: 9.8, weight: 0.3, swirl: 2, fade: 0, cooling: 0 },
+
+      // Sharpening helps curls last longer. Reduce the extra swirl so small
+      // ripples don't grow into visible noise.
+      material: { ambient: 290, gravity: 9.8, weight: 0.3, swirl: isSharp('air') ? 0.5 : 2, fade: 0, cooling: 0 },
       layer: layer(),
     });
   }

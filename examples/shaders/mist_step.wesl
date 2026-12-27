@@ -1,13 +1,27 @@
-//! Advance ground mist by one fixed step on a grid that follows the walker. Use the same
-//! bindings as `smoke_step`. On the first step, set `shift` larger than the grid to
-//! start with undisturbed mist.
+//! Advance ground mist one step on a grid that follows the walker. Use the
+//! bindings from `smoke_step` for the basic passes. On the first step, set
+//! `shift` larger than the grid to fill it with undisturbed mist.
 //!
-//! Run `move_gas`, `measure_spin` and `push_gas` in order, then balance the flow. The
-//! shared `gas_passes` shader measures rotation and handles the flow correction.
+//! Run `move_gas` first. To keep curls in the air or sharpen the edges of the
+//! mist, run `sharpen_air`, `sharpen_gas` or both next. Both passes need the
+//! original velocity from before the move.
+//!
+//! Use the sharpened results where available for `measure_spin` and then
+//! `push_gas`. Finish by balancing the flow. The shared `gas_passes` shader
+//! measures rotation and balances the flow.
 
 import gale_physics::solvers::gas::{gas_open, gas_wall};
 import package::gas_grid::{step_along, swirl_push, touches_inside};
-import package::mist_scene::{MistStep, move_cell, settle_cell, settling_lift, solid_surface, world_position};
+import package::mist_scene::{
+    MistStep,
+    move_cell,
+    settle_cell,
+    settling_lift,
+    sharpen_cell,
+    sharpen_density,
+    solid_surface,
+    world_position
+};
 
 @group(0) @binding(0) var<uniform> scene: MistStep;
 @group(0) @binding(1) var smooth_sampler: sampler;
@@ -17,6 +31,9 @@ import package::mist_scene::{MistStep, move_cell, settle_cell, settling_lift, so
 @group(0) @binding(3) var gas: texture_3d<f32>;
 // Local rotation and its strength from `measure_spin`.
 @group(0) @binding(4) var spin: texture_3d<f32>;
+// Bind the velocity output of `move_gas` here for `sharpen_air` and its density
+// output for `sharpen_gas`.
+@group(0) @binding(5) var moved: texture_3d<f32>;
 
 @group(0) @binding(8) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(9) var gas_out: texture_storage_3d<rgba16float, write>;
@@ -33,6 +50,19 @@ fn move_gas(@builtin(global_invocation_id) cell: vec3u) {
     let moved = move_cell(scene, velocity, gas, smooth_sampler, cell);
     textureStore(velocity_out, cell, vec4f(moved.air, 0.0));
     textureStore(gas_out, cell, vec4f(moved.density, 0.0, 0.0, 0.0));
+}
+
+// Preserve small curls by correcting the air speeds before measuring rotation.
+@compute @workgroup_size(4, 4, 4)
+fn sharpen_air(@builtin(global_invocation_id) cell: vec3u) {
+    textureStore(velocity_out, cell, vec4f(sharpen_cell(scene, velocity, moved, smooth_sampler, cell), 0.0));
+}
+
+// Restore detail along the walker's wake before `push_gas` updates the density.
+@compute @workgroup_size(4, 4, 4)
+fn sharpen_gas(@builtin(global_invocation_id) cell: vec3u) {
+    let density = sharpen_density(scene, velocity, gas, moved, smooth_sampler, cell);
+    textureStore(gas_out, cell, vec4f(density, 0.0, 0.0, 0.0));
 }
 
 // Update the density and let the walker, swirling air and excess mist change the flow.
