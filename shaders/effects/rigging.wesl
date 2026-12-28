@@ -412,19 +412,31 @@ public fn rigging_move(
 @must_use
 public fn rigging_relax_joint(rigging: Rigging, joint: RiggingJoint, dt: f32) -> RiggingHold {
     // Correct the angles before measuring the gap between attachment points.
-    var a = load_end(rigging, joint.a, joint.a_point);
-    var b = load_end(rigging, joint.b, joint.b_point);
+    var a_state = rigging_load(rigging, joint.a);
+    var b_state = rigging_load(rigging, joint.b);
+    var a = JointEnd_3d(a_state.pose, load_mass(rigging, joint.a), joint.a_point);
+    var b = JointEnd_3d(b_state.pose, load_mass(rigging, joint.b), joint.b_point);
     let twist = joint_twist_3d(a, b, joint.settings, dt);
-    var a_state = shift_body(rigging, joint.a, a.body, RigidLoad_3d(vec3f(0.0), twist), dt);
-    var b_state = shift_body(rigging, joint.b, b.body, RigidLoad_3d(vec3f(0.0), -twist), dt);
+    if a.body.inverse_mass > 0.0 {
+        a_state = rigid_shift_3d(a_state, a.body, RigidLoad_3d(vec3f(0.0), twist), dt);
+    }
+    if b.body.inverse_mass > 0.0 {
+        b_state = rigid_shift_3d(b_state, b.body, RigidLoad_3d(vec3f(0.0), -twist), dt);
+    }
     a.pose = a_state.pose;
     b.pose = b_state.pose;
 
     let push = joint_push_3d(a, b, joint.settings.compliance, dt);
     let a_arm = quat_rotate(a.pose.orientation, a.point);
     let b_arm = quat_rotate(b.pose.orientation, b.point);
-    a_state = shift_body(rigging, joint.a, a.body, rigid_force_at_3d(a_arm, push), dt);
-    b_state = shift_body(rigging, joint.b, b.body, rigid_force_at_3d(b_arm, -push), dt);
+
+    // Avoid writes to fixed bodies because several calls can share the frame in one pass.
+    if a.body.inverse_mass > 0.0 {
+        store_state(rigging, joint.a, rigid_shift_3d(a_state, a.body, rigid_force_at_3d(a_arm, push), dt));
+    }
+    if b.body.inverse_mass > 0.0 {
+        store_state(rigging, joint.b, rigid_shift_3d(b_state, b.body, rigid_force_at_3d(b_arm, -push), dt));
+    }
 
     // Include each fixed end's push and twist in the frame load.
     var load = RigidLoad_3d();
@@ -536,7 +548,7 @@ public fn rigging_relax_tether(rigging: Rigging, tether: RiggingTether, dt: f32)
             frame_load = rigid_load_add_3d(frame_load, rigid_force_at_3d(path.points[i], pull.directions[i]));
         } else if is_first_visit(tether, i) {
             let correction = RigidLoad_3d(tension * loads[i].force, tension * loads[i].torque);
-            _ = shift_body(rigging, points[i].body, mass, correction, dt);
+            shift_body(rigging, points[i].body, mass, correction, dt);
         }
     }
     let force = tension / (dt * dt);
@@ -633,21 +645,12 @@ fn load_pose(rigging: Rigging, body: u32) -> RigidPose_3d {
     return RigidPose_3d(load_vector(first), vec4f(load_vector(first + 3u), bitcast<f32>(scratch[first + 6u])));
 }
 
-// Combines an attachment point with its body's pose and mass properties.
-fn load_end(rigging: Rigging, body: u32, point: vec3f) -> JointEnd_3d {
-    return JointEnd_3d(rigging_load(rigging, body).pose, load_mass(rigging, body), point);
-}
-
 // Applies the correction and returns the updated state. Fixed bodies keep their state.
-fn shift_body(rigging: Rigging, body: u32, mass: RigidBody_3d, correction: RigidLoad_3d, dt: f32) -> RigidState_3d {
+fn shift_body(rigging: Rigging, body: u32, mass: RigidBody_3d, correction: RigidLoad_3d, dt: f32) {
     // Avoid writes to fixed bodies because several calls can share the frame in one pass.
-    let state = rigging_load(rigging, body);
-    if mass.inverse_mass <= 0.0 {
-        return state;
+    if mass.inverse_mass > 0.0 {
+        store_state(rigging, body, rigid_shift_3d(rigging_load(rigging, body), mass, correction, dt));
     }
-    let shifted = rigid_shift_3d(state, mass, correction, dt);
-    store_state(rigging, body, shifted);
-    return shifted;
 }
 
 // Reads inverse mass and inverse inertia. The frame has zero for both.
