@@ -12,7 +12,7 @@ const SPACING = 0.8;
 
 // Buffer sizes in bytes for `SmokeSettings` and `SmokeWindow`, respectively.
 const SETTINGS_BYTES = 32;
-const WINDOW_BYTES = 816;
+export const WINDOW_BYTES = 816;
 
 // Run `HOT_PAIRS` pairs of pressure passes per step for `HOT_TIME` seconds after the most recent
 // firing order. As the smoke cools, switch to `COLD_PAIRS`

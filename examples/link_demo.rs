@@ -11,7 +11,7 @@ use workgroup::config::WorkgroupConfig;
 // `gas_passes` to measure airflow and adjust air speeds, `gas_balance` to find pressure,
 // and `bake_curls` for fine detail. Browsers that cannot run `gas_balance` use the
 // deprecated `gas_balance_slow`.
-const SHADERS: [&str; 66] = [
+const SHADERS: [&str; 67] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -56,6 +56,7 @@ const SHADERS: [&str; 66] = [
     "ship_smoke_step",
     "ship_smoke_light",
     "ship_smoke_draw",
+    "ship_mist_step",
     "ship_mist_draw",
     "gas_passes",
     "gas_balance",

@@ -74,6 +74,19 @@ public fn sun_reaches(position: vec3f, normal: vec3f) -> f32 {
     return total / 9.0;
 }
 
+/// Returns how much sunlight reaches a scene position, from 0 in the ship's shadow
+/// to 1 in full sun. The transition at the shadow edge is narrow. Use this faster
+/// alternative to `sun_reaches` when sampling many points along a ray through mist.
+@must_use
+public fn sun_shows(position: vec3f) -> f32 {
+    let place = shadow_clip(position);
+    let uv = vec2f(0.5 + 0.5 * place.x, 0.5 - 0.5 * place.y);
+    if any(abs(place.xy) > vec2f(0.99)) || place.z >= 1.0 {
+        return 1.0;
+    }
+    return textureSampleCompareLevel(shadow_map, shadow_edges, uv, max(place.z, 1e-4));
+}
+
 /// Converts a position from ship coordinates to scene coordinates.
 @must_use
 public fn in_scene(place: vec3f) -> vec3f {

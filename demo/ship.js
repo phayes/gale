@@ -7,7 +7,7 @@ import {
 } from './common.js';
 import { REPEAT_TIME, SCENE_BYTES, VIEW_BYTES, bindGroup, computeMaker, createSea } from './sea.js';
 import { createCurls } from './gas_grid.js';
-import { createShipMist } from './ship_mist.js';
+import { MIST_SHADERS, createShipMist } from './ship_mist.js';
 import { SMOKE_SHADERS, createShipSmoke } from './ship_smoke.js';
 import { bakeWind } from './wind.js';
 
@@ -178,10 +178,11 @@ async function main() {
   const sceneBuffer = buffer('scene', SCENE_BYTES, UNIFORM | COPY_DST);
   const viewBuffer = buffer('view', VIEW_BYTES, STORAGE);
   const names = [
-    'ocean_camera', 'ship_float', 'ship_sails', 'ship_press', 'ship_rig', 'ship_ropes', 'ship_foam', 'ship_sea', 'ship_mesh', 'ship_cloth', 'ship_lines', 'bake_wind', 'bake_curls', 'ship_mist_draw', ...SMOKE_SHADERS,
+    'ocean_camera', 'ship_float', 'ship_sails', 'ship_press', 'ship_rig', 'ship_ropes', 'ship_foam', 'ship_sea', 'ship_mesh', 'ship_cloth', 'ship_lines', 'bake_wind', 'bake_curls', ...MIST_SHADERS, ...SMOKE_SHADERS,
   ];
   const [constants, ship, ...modules] = await Promise.all([loadConstants(), loadShip(), ...names.map((name) => loadShader(device, name))]);
-  const [camera, float, sails, press, rig, ropes, foam, seaDraw, mesh, cloth, lines, windBake, curlBake, mistDraw, ...smokeShaders] = modules;
+  const [camera, float, sails, press, rig, ropes, foam, seaDraw, mesh, cloth, lines, windBake, curlBake, ...gasShaders] = modules;
+  const mistShaders = gasShaders.splice(0, MIST_SHADERS.length);
   const [sea, textures, windEntries, curls] = await Promise.all([
     createSea(device, constants, sceneBuffer), loadTextures(device, ship.layers), bakeWind(device, windBake), createCurls(device, curlBake),
   ]);
@@ -354,8 +355,8 @@ async function main() {
   const shadowEdges = device.createSampler({ compare: 'greater', magFilter: 'linear', minFilter: 'linear' });
   const overlayBuffers = { scene: sceneBuffer, view: viewBuffer, ship: shipBuffer, hullWidths: stored.hull_widths, instances: stored.instances };
   const [smoke, mist] = await Promise.all([
-    createShipSmoke(device, smokeShaders, overlayBuffers, curls, [shadowMap, shadowEdges], linearFormat),
-    createShipMist(device, mistDraw, overlayBuffers, curls, [shadowMap, shadowEdges], linearFormat),
+    createShipSmoke(device, gasShaders, overlayBuffers, curls, [shadowMap, shadowEdges], linearFormat),
+    createShipMist(device, mistShaders, overlayBuffers, curls, [shadowMap, shadowEdges], linearFormat),
   ]);
   const lookGroup = bindGroup(device, lookLayout, [
     shadowMap,
@@ -493,7 +494,7 @@ async function main() {
     time = (time + dt) % REPEAT_TIME;
     moveGuns(dt);
     const windChanges = moveWind(dt) || frame === 0;
-    mist.step(dt, windVelocity());
+    mist.follow(dt, windVelocity());
     writeScene(dt, frame);
 
     // Draw mist first so the smoke pass can account for mist between the smoke and the camera.
@@ -517,7 +518,7 @@ async function main() {
     run(placeRopes, ropesGroup, Math.ceil(count('rope_points') / 64));
     run(placeCamera, cameraGroups[now], 1);
     run(stepFoam, foamGroups[now], ...sea.foamGroups);
-    if (smoke.isActive) smoke.step(physics, dt, windVelocity(), firingAges);
+    overlays.forEach((overlay) => overlay.step(physics, dt, windVelocity(), firingAges));
     physics.end();
 
     // Draw the shadow map from the sun's viewpoint. Larger depth values are closer to the sun.

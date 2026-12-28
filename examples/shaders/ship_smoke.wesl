@@ -10,7 +10,7 @@ import gale_gpu::solvers::gas::{GasMaterial, gas_fade};
 import nibe_gpu::geom::box::Box_3d_f32;
 import nibe_gpu::noise::gradient::gradient_noise_3d;
 import nibe_gpu::transforms::quaternion::quat_rotate;
-import package::ship_guns::{PartCopy, gun_direction, gun_muzzle};
+import package::ship_guns::{PartCopy, first_barrel, gun_count, gun_direction, gun_muzzle, gun_since_fired};
 
 /// Inputs that `demo/ship_smoke.js` supplies for each smoke step.
 public struct SmokeSettings {
@@ -129,6 +129,28 @@ public fn gun_blast(gun: u32, barrel: PartCopy, hull: RigidState_3d, since: f32)
     let direction = quat_rotate(hull.pose.orientation, gun_direction(barrel));
     let moving = rigid_point_velocity_3d(hull.velocity, hull.spin, muzzle - hull.pose.position);
     return Blast(muzzle, since, direction, gun, moving + blast_speed * direction);
+}
+
+/// Records up to `most_blasts` active cannon blasts in `window.blasts` and sets
+/// `window.blast_count` to the number recorded. Pass the ship's part copies and hull state.
+/// Give `firing_ages` in seconds since each side's last order to fire at the end of the step,
+/// left (port) first and right (starboard) second.
+public fn list_blasts(
+    window: ptr<storage, SmokeWindow, read_write>,
+    copies: ptr<storage, array<PartCopy>>,
+    hull: RigidState_3d,
+    firing_ages: vec2f,
+) {
+    var count = 0u;
+    for (var i = 0u; i < gun_count && count < most_blasts; i++) {
+        let barrel = copies[first_barrel + i];
+        let since = gun_since_fired(i, barrel, firing_ages);
+        if since >= 0.0 && since < blast_time {
+            window.blasts[count] = gun_blast(i, barrel, hull, since);
+            count++;
+        }
+    }
+    window.blast_count = count;
 }
 
 /// Returns the fraction of air the jet replaces at `point`, from 0 to 1. Pass a blast that

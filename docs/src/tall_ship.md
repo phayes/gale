@@ -23,7 +23,8 @@ You are the crew: trim the sails, steer, and take in sail before a storm breaks 
 - **Sails** takes in part of every sail.
 - Choose **Fire left side** or **Fire right side** to fire all 27 cannons on that side.
   Each side reloads in 7 seconds. You can fire the other side while you wait.
-- Set **Wind** to 0 and mist gathers over the sea. It clears when the wind picks up.
+- Set **Wind** to 0 and mist gathers over the sea. She leaves a wake in it until she stops. It
+  clears when the wind picks up.
 - **Speed** is how fast she moves forwards, and drops below zero when she drifts backwards.
   **Heading** is where her bow points, measured like **From**.
 
@@ -161,21 +162,24 @@ The demo fires no cannonballs. The smoke casts no shadows on the ship or the sea
 
 ## Bring in the mist
 
-The mist is not simulated. It is drawn over the finished scene, and costs nothing while the wind
-keeps it away.
+When the wind dies, a low layer of mist settles on the sea. The hull pushes it aside and leaves a
+wake that slowly closes behind her. It works like
+[ground mist](smoke_and_fire.md#add-ground-mist), on a larger scale:
 
-- **Lay banks on the water.** [`mist_density`](reference/effects/mist.md#mist_density) gives their
-  shape. Add up the mist along each line of sight, down to the ship or the sea. Shift the sample
-  points with two sizes of curl that drift at different speeds, so the banks keep changing shape.
-- **Add a thin veil above them.** It has no patches and thins out with height, so its total along a
-  line of sight has an exact formula. It pales the masts a little and hides the horizon.
+- **Keep the grid shallow.** The mist is 2.4 m deep, so 160 × 8 × 160 cells of 1 m hold it. Put
+  the ship towards the front of the grid to leave room for her wake, and draw undisturbed mist
+  beyond the edges.
+- **Make deep mist light.** Its weight decides how fast the wake closes. The demo sets `weight` in
+  [`GasMaterial`](reference/solvers/gas.md#gasmaterial) to 0.03. With 0.3, which suits ankle-deep
+  mist, the wake closes within a ship's length.
+- **Let the guns stir it.** Each shot pushes the air in front of its muzzle and dries up the mist
+  there.
+- **Take fewer steps.** The mist moves slowly, so 30 steps per second are enough.
 - **Follow the wind slowly.** The mist takes 20 seconds to gather below 0.5 m/s and 7 seconds to
-  clear above 3 m/s. Let the banks grow higher as they thicken.
-- **Keep it moving.** Move the banks with the wind, plus a slow drift of their own for calm air.
-- **Shade it.** Use the shadow map, so that the ship casts her shadow into the mist.
-
-The ship passes through the mist without pushing it aside. For mist that parts around moving
-things, see [ground mist](smoke_and_fire.md#add-ground-mist).
+  clear above 3 m/s. To thicken it, scale the density when you draw it. Once the air is clear,
+  stop simulating and drawing it.
+- **Draw only the layer.** Work out where each line of sight enters and leaves the mist, and take
+  up to 16 samples between them. Use the shadow map, so that the ship casts her shadow on it.
 
 ## Run a frame
 
@@ -187,7 +191,8 @@ The demo runs these passes in order:
 4. Do this twice: move the sails, one workgroup each. Add up how hard they press on each mast and
    yard. Move the rigging, and break what is overloaded.
 5. Place the ropes.
-6. While the smoke simulation is active, move the air and add burning gas from each firing gun.
+6. While there is mist, let the hull and the guns push it. While the smoke simulation is active,
+   move the air and add burning gas from each firing gun.
 7. Draw the shadow map, then use it to light the smoke. When a check is due, look for smoke that
    is left.
 8. Draw the sea, the ship and her ropes. Use their depths to draw only the mist and smoke in front

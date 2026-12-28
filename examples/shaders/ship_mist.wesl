@@ -1,89 +1,144 @@
-//! Sea mist gathers around the ship as the wind dies down. Thick patches called banks
-//! drift across the water. A thinner layer, the veil, softens the outline of the masts
-//! and obscures the horizon.
+//! Models the low mist that gathers over the sea as the wind dies.
+//! The hull parts the mist and leaves a wake. Cannon blasts stir the air and clear
+//! patches beside the ship.
 //!
-//! Use `amount` from 0 for clear air to 1 for the thickest mist. Optical depth measures
-//! how much light the mist blocks. At depth 0 all light passes through. At depth 1
-//! about 37% gets through.
+//! `gale_gpu::effects::mist` supplies the drifting patches across the sea.
+//! `gale_gpu::solvers::gas` moves them on a shallow 3D grid around the ship.
+//! When drawing the mist, multiply the density by the scene's `mist` value.
 
 import gale_gpu::effects::mist::{MistLayer, mist_density};
+import gale_gpu::solvers::gas::GasMaterial;
 import package::ocean_sky::clear_sky;
+import package::ship_smoke::SmokeWindow;
 
-// At full strength, each metre at sea level adds this much optical depth in an even
-// bank or in the veil.
-const bank_thickness = 0.03;
-const veil_thickness = 0.0025;
-
-// At this height in metres, the veil is about 37% as dense as it is at sea level.
-const veil_height = 28.0;
-
-/// Maximum depth in metres along the camera's forward axis for drawing sea mist.
-public const mist_reach = 3000.0;
-
-/// Returns the settings for low banks of mist. As `amount` rises from 0 to 1,
-/// the banks grow denser and reach higher above the water.
-@must_use
-public fn mist_banks(amount: f32) -> MistLayer {
-    return MistLayer(amount, 3.0 + 5.0 * amount, 0.75, 75.0, 0.0);
+/// Settings for one simulation step, supplied by `demo/ship_mist.js`.
+public struct MistSettings {
+    /// Air velocity along x and z in m/s, including the slow drift in calm weather.
+    wind: vec2f,
+    /// Seconds since the last order to fire on each side, measured at the end of the step.
+    /// Give the left side (port) first and the right side (starboard) second.
+    firing_ages: vec2f,
+    /// Total displacement of the drifting patches along x and z in metres.
+    drift: vec2f,
+    /// Length of the step in seconds.
+    dt: f32,
+    /// Elapsed time in the mist simulation, in seconds.
+    time: f32,
+    /// Set to 1 to start with undisturbed mist or 0 to keep the existing wake.
+    is_fresh: u32,
 }
 
-/// Returns the optical depth per metre in a bank at `height` metres above sea level.
-/// Give `place` as the x and z coordinates in metres and `drift` as the distance
-/// the banks have moved along those axes in metres.
+/// Mist forms patches about 40 m across. At 2.4 m above the sea, about 37% of the
+/// surface density remains. A cleared patch recovers about 60% of its density in a minute.
+public const layer = MistLayer(1.0, 2.4, 0.5, 40.0, 0.015);
+
+/// Controls how dense mist sinks into the wake and how strongly the air swirls.
+public const mist_material = GasMaterial(285.0, 9.8, 0.03, 2.0, 0.0, 0.0, 0.0);
+
+/// Grid size in cells along x, y and z. Keep in sync with `CELLS` in `demo/ship_mist.js`.
+public const mist_cells = vec3u(160, 8, 160);
+/// Side length of a cell in metres. Keep in sync with `SPACING` in `demo/ship_mist.js`.
+public const mist_spacing = 1.0;
+
+/// Controls how much light the mist blocks. At density 1, each metre lets about 64% through.
+public const mist_thickness = 0.45;
+
+/// Height in metres where drawing stops. Only about 0.3% of the surface density remains.
+public const mist_top = 2.4 * 2.4;
+
+/// Maximum depth in metres along the camera axis at which mist is visible.
+public const mist_reach = 4000.0;
+
+// Start the grid below sea level so the sea blocks air moving down through the surface.
+const lowest = -1.5 * mist_spacing;
+
+// Offset the grid centre this many metres behind the ship to leave room for the wake.
+const astern = 36.0;
+
+/// Returns the grid corner with the lowest x, y and z coordinates, in metres.
+/// Pass the ship's centre in metres and a horizontal unit vector pointing towards the bow.
+/// The grid follows the ship in whole cells so the wake stays in place as the ship moves.
 @must_use
-public fn bank_depth(place: vec2f, height: f32, drift: vec2f, amount: f32) -> f32 {
-    return bank_thickness * mist_density(place, height, drift, mist_banks(amount));
+public fn mist_corner(ship: vec3f, bow: vec2f) -> vec3f {
+    let middle = round((ship.xz - astern * bow) / mist_spacing);
+    let corner = mist_spacing * (middle - 0.5 * vec2f(mist_cells.xz));
+    return vec3f(corner.x, lowest, corner.y);
 }
 
-/// Returns where the line of sight enters and leaves the banks between 0 and `stop`.
-/// Start `height` metres above the sea. For each unit along the line, `rise` gives
-/// the change in height in metres. A negative value means looking down.
-/// If the first distance equals or exceeds the second, the line misses the banks.
+/// Returns the density before the ship or guns disturb the mist. Give the scene position
+/// and the accumulated drift along x and z in metres.
 @must_use
-public fn bank_span(height: f32, rise: f32, stop: f32, amount: f32) -> vec2f {
-    // Stop counting mist where its density falls to about 0.3% of the density at sea level.
-    let above = height - 2.4 * mist_banks(amount).depth;
-    if above > 0.0 {
-        return vec2f(select(stop, min(above / -rise, stop), rise < 0.0), stop);
+public fn calm_density(point: vec3f, drift: vec2f) -> f32 {
+    return mist_density(point.xz, point.y, drift, layer);
+}
+
+/// Returns the mist density at `point` in the scene. Near the grid edges, the wake fades
+/// smoothly into the undisturbed mist beyond the ship.
+///
+/// Pass the current grid placement in `window` and its density texture in `gas`.
+/// Use a linear sampler clamped at the edges. Give `point` and horizontal `drift` in metres.
+@must_use
+public fn density_at(
+    window: ptr<storage, SmokeWindow>,
+    gas: texture_3d<f32>,
+    smooth_sampler: sampler,
+    point: vec3f,
+    drift: vec2f,
+) -> f32 {
+    let dims = vec3f(mist_cells);
+    let cell = (point - window.origin) / mist_spacing;
+    let sides = min(cell.xz - 1.0, dims.xz - 2.0 - cell.xz);
+    let share = smoothstep(0.0, 10.0, min(sides.x, sides.y)) * smoothstep(0.0, 1.5, dims.y - 2.0 - cell.y);
+    var density = 0.0;
+    if share < 1.0 {
+        density = (1.0 - share) * calm_density(point, drift);
     }
-    return vec2f(0.0, select(stop, min(above / -rise, stop), rise > 0.0));
+    if share > 0.0 {
+        density += share * textureSampleLevel(gas, smooth_sampler, cell / dims, 0.0).x;
+    }
+    return density;
 }
 
-/// Returns the total optical depth of the veil over `way` metres of the line of sight.
-/// Start `height` metres above sea level. Set `climb` to the change in height per metre,
-/// negative when looking down.
+/// Returns the start and end of the visible mist along a viewing ray, limited to
+/// the interval from 0 to `stop`. If the start equals or exceeds the end, no mist is visible.
+///
+/// Give the camera's height above the sea in metres and the vertical change in metres
+/// per ray unit as `rise`. Measure `stop` and the result in the same ray units.
 @must_use
-public fn veil_depth(height: f32, climb: f32, way: f32, amount: f32) -> f32 {
-    let lost = climb * way / veil_height;
-    let share = select((1.0 - exp(-lost)) / lost, 1.0 - 0.5 * lost, abs(lost) < 1e-3);
-    return amount * veil_thickness * exp(-height / veil_height) * way * share;
+public fn mist_span(height: f32, rise: f32, stop: f32) -> vec2f {
+    let above = height - mist_top;
+    let crossing = min(abs(above) / max(abs(rise), 1e-9), stop);
+    if above > 0.0 {
+        return vec2f(select(stop, crossing, rise < 0.0), stop);
+    }
+    return vec2f(0.0, select(stop, crossing, rise > 0.0));
 }
 
-/// Returns the colour of dense mist in linear RGB for the viewing direction `ray`.
-/// Set `sunny` to the fraction of sunlight reaching the mist, from 0 in full shadow
-/// to 1 in full sun.
+/// Returns the mist colour in linear RGB for the viewing direction `ray`.
+/// Set `sunny` to the fraction of sunlight reaching the mist, from 0 in shade to 1 in full sun.
 @must_use
 public fn mist_light(ray: vec3f, sunny: f32) -> vec3f {
     let level = normalize(vec3f(ray.x, 1e-6, ray.z));
-    return clear_sky(level, 0.0) * (0.55 + 0.4 * sunny);
+    return clear_sky(level, 0.0) * (0.5 + 0.5 * sunny);
 }
 
-/// Estimates how mist changes the appearance of soft objects such as cannon smoke.
-/// Treats the banks as evenly spread across the water. The path runs from `eye` to
-/// `eye + distance * ray` in metres. RGB gives the light added by the mist. Alpha
-/// gives the fraction of light from the object that reaches the camera.
+/// Estimates how mist affects the view of a soft feature such as cannon smoke.
+/// It ignores patches and the wake. RGB gives the light the mist adds, and alpha gives
+/// the fraction of background light that reaches the camera.
+///
+/// Start at `eye` in metres and look towards `eye + distance * ray`.
+/// Set `amount` from 0 for clear air to 1 for full mist.
 @must_use
 public fn even_mist(eye: vec3f, ray: vec3f, distance: f32, amount: f32) -> vec4f {
-    let ray_length = length(ray);
-    var depth = veil_depth(eye.y, ray.y / ray_length, distance * ray_length, amount);
-    let span = bank_span(eye.y, ray.y, distance, amount);
+    let span = mist_span(eye.y, ray.y, distance);
     let stride = max(span.y - span.x, 0.0) / 8.0;
-    var layer = mist_banks(amount);
-    layer.patchiness = 0.0;
+    var even = layer;
+    even.patchiness = 0.0;
+    var total = 0.0;
     for (var i = 0.0; i < 8.0; i += 1.0) {
         let height = eye.y + (span.x + (i + 0.5) * stride) * ray.y;
-        depth += bank_thickness * mist_density(vec2f(0.0), height, vec2f(0.0), layer) * stride * ray_length;
+        total += mist_density(vec2f(0.0), height, vec2f(0.0), even);
     }
-    let clear = exp(-depth);
+    let clear = exp(-amount * mist_thickness * total * stride * length(ray));
     return vec4f((1.0 - clear) * mist_light(ray, 1.0), clear);
 }

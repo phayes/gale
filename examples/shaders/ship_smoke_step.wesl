@@ -4,7 +4,6 @@
 //! Run `measure_outflow` from `gas_passes`, then use `gas_balance` to find the pressure.
 //! Finish with `release` from `gas_passes` to adjust the air speeds.
 
-import gale_gpu::collision::surface::{SurfaceSample_3d, rigid_point_velocity_3d, surface_nearest_3d};
 import gale_gpu::dynamics::rigid_body::RigidState_3d;
 import gale_gpu::solvers::gas::{
     gas_departure,
@@ -15,13 +14,12 @@ import gale_gpu::solvers::gas::{
     gas_open,
     gas_wall
 };
-import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_rotate};
 import package::gas_grid::{step_along, swirl_push};
-import package::ship_guns::{PartCopy, broadside_time, first_barrel, gun_count, gun_since_fired};
-import package::ship_hull::hull_distance;
+import package::ship_air::solid_at;
+import package::ship_guns::{PartCopy, broadside_time};
 import package::ship_smoke::{
-    SmokeSettings, SmokeWindow, blast_time, blown_air, burnt_smoke, gun_blast, is_ship_near_edge, is_smoky,
-    most_blasts, smoke_cells, smoke_corner, smoke_material, smoke_spacing
+    SmokeSettings, SmokeWindow, blown_air, burnt_smoke, is_ship_near_edge, is_smoky, list_blasts, smoke_cells,
+    smoke_corner, smoke_material, smoke_spacing
 };
 
 @group(0) @binding(0) var<uniform> settings: SmokeSettings;
@@ -47,9 +45,6 @@ import package::ship_smoke::{
 // at least one cell meets the smoke or heat threshold.
 @group(0) @binding(24) var<storage, read_write> smoke_left: atomic<u32>;
 
-// Half the dimensions in metres of a box enclosing the hull in ship coordinates.
-const hull_reach = vec3f(8.0, 12.0, 27.0);
-
 fn wind() -> vec3f {
     return vec3f(settings.wind.x, 0.0, settings.wind.y);
 }
@@ -72,17 +67,7 @@ fn place_smoke() {
         placed.shift = vec3i(round((corner - placed.origin) / smoke_spacing));
         placed.origin += smoke_spacing * vec3f(placed.shift);
     }
-
-    var count = 0u;
-    for (var i = 0u; i < gun_count && count < most_blasts; i++) {
-        let barrel = copies[first_barrel + i];
-        let since = gun_since_fired(i, barrel, settings.firing_ages);
-        if since >= 0.0 && since < blast_time {
-            placed.blasts[count] = gun_blast(i, barrel, hull, since);
-            count++;
-        }
-    }
-    placed.blast_count = count;
+    list_blasts(&placed, &copies, hull, settings.firing_ages);
 }
 
 // Trace the air back one step to find what enters each cell. Newly exposed cells start
@@ -106,21 +91,6 @@ fn move_gas(@builtin(global_invocation_id) cell: vec3u) {
     textureStore(gas_out, cell, select(carried, vec4f(0.0), gas_is_outside(cell, dims)));
 }
 
-// Sample the nearer surface of the hull or the flat, stationary sea near the ship.
-// Return signed distance in metres and velocity in m/s. Leave the normal at zero.
-fn solid_at(position: vec3f) -> SurfaceSample_3d {
-    let sea = SurfaceSample_3d(position.y, vec3f(0.0), vec3f(0.0));
-    let offset = position - hulls[0].pose.position;
-    let place = quat_rotate(quat_conjugate(hulls[0].pose.orientation), offset);
-
-    // Outside the hull's bounding box, only the sea can block the flow.
-    if any(abs(place) > hull_reach) {
-        return sea;
-    }
-    let moving = rigid_point_velocity_3d(hulls[0].velocity, hulls[0].spin, offset);
-    return surface_nearest_3d(sea, SurfaceSample_3d(hull_distance(place), vec3f(0.0), moving));
-}
-
 // Burn the powder and update air velocity for the jets, rising heat, swirls and moving hull.
 @compute @workgroup_size(4, 4, 4)
 fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
@@ -130,7 +100,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     for (var axis = 0u; axis < 3u; axis++) {
         let point = vec3f(cell) + 0.5 - 0.5 * vec3f(step_along(axis));
         let position = window.origin + smoke_spacing * point;
-        let surface = solid_at(position);
+        let surface = solid_at(hulls[0], position);
         open[axis] = gas_open(surface.distance, smoke_spacing);
         solid[axis] = (surface.velocity - wind())[axis];
         blown[axis] = blown_air(&window, blown, position, wind(), settings.time)[axis];
@@ -170,6 +140,6 @@ fn burn_cell(cell: vec3u, dims: vec3u) -> array<vec4f, 2> {
     }
     let position = window.origin + smoke_spacing * (vec3f(cell) + 0.5);
     let burnt = burnt_smoke(&window, textureLoad(gas, cell, 0), position, settings.time, settings.dt);
-    let open = gas_open(solid_at(position).distance, smoke_spacing);
+    let open = gas_open(solid_at(hulls[0], position).distance, smoke_spacing);
     return array(open * burnt.gas, vec4f(open * burnt.expansion));
 }
