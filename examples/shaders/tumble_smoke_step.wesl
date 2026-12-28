@@ -1,6 +1,8 @@
-//! Advance the smoke by one fixed step as moving shapes push the air. Run `move_gas`,
-//! `measure_spin` and `push_gas` in order, then balance the flow. The shared `gas_passes`
-//! shader measures rotation and corrects the flow.
+//! Advance smoke by one fixed step as moving shapes push the air. Run `move_gas`, then
+//! `measure_spin` from `gas_passes`, then `push_gas`.
+//!
+//! Run `measure_outflow` from `gas_passes`, then use `gas_balance` to find the pressure.
+//! Finish with `release` from `gas_passes` to adjust the air speeds.
 //!
 //! Use the textures and bindings from `smoke_step` and bind the shape list as well.
 

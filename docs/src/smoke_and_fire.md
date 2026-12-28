@@ -175,11 +175,19 @@ These example shaders make up the demo:
 - [`smoke_step`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_step.wesl)
   moves the smoke and pushes the air.
 - [`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl)
-  balances the flow at the end of each step.
+  measures how the air turns and flows, and corrects its speed at the end of each step.
+- [`gas_balance`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_balance.wesl)
+  finds the pressure that keeps the air from piling up.
 - [`smoke_light`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_light.wesl)
   works out how much light reaches each part of the smoke.
 - [`smoke_draw`](https://github.com/phayes/gale/tree/master/examples/shaders/smoke_draw.wesl)
   draws the smoke at half resolution and adds small curls that the grid can't hold.
+
+`gas_balance` needs the WGSL language feature `unrestricted_pointer_parameters`, which Firefox and
+released versions of wgpu lack. There, the demos use
+[`gas_balance_slow`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_balance_slow.wesl).
+It takes about four times as long to find the pressure. It is deprecated and will be removed once
+[wgpu supports the feature](https://github.com/gfx-rs/wgpu/issues/5158).
 
 ## Set off a fireball
 
@@ -217,7 +225,8 @@ for the pressure. There is no blast wave, and fire doesn't spread to other objec
 [design page](https://github.com/phayes/gale/blob/master/docs/design/fireballs.md) lists the other limits.
 
 These example shaders make up the demo, together with
-[`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl), which it
+[`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl) and
+[`gas_balance`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_balance.wesl), which it
 shares with the smoke:
 
 - [`fire_step`](https://github.com/phayes/gale/tree/master/examples/shaders/fire_step.wesl)
@@ -264,7 +273,8 @@ the centre. One step takes about 0.5 ms on an Apple M1 Max. The ground should st
 a metre of level across the grid.
 
 These example shaders make up the demo, together with
-[`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl), which it
+[`gas_passes`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_passes.wesl) and
+[`gas_balance`](https://github.com/phayes/gale/tree/master/examples/shaders/gas_balance.wesl), which it
 shares with the smoke:
 
 - [`mist_step`](https://github.com/phayes/gale/tree/master/examples/shaders/mist_step.wesl)

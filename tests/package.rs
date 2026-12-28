@@ -188,9 +188,9 @@ fn shapes_have_the_same_layout_in_rust_and_wesl() {
     assert_eq!(SceneSolids::buffer_size(2), 176);
 }
 
-/// Returns the workgroup memory in bytes that WebGPU counts for shader `name`
-/// with `lanes` invocations and `words` words of shared scratch memory.
-fn workgroup_bytes(name: &str, lanes: u32, words: u32) -> u32 {
+/// Returns the bytes WebGPU counts against the workgroup memory limit for shader `name` at
+/// entry point `entry`. Use `lanes` invocations per workgroup and `words` 32-bit scratch words.
+fn workgroup_bytes(name: &str, entry: &str, lanes: u32, words: u32) -> u32 {
     let wgsl = compile(&root().join("tests/shaders"), name);
     let (module, info) = validate(name, &wgsl);
 
@@ -204,12 +204,12 @@ fn workgroup_bytes(name: &str, lanes: u32, words: u32) -> u32 {
     let (pipeline, _) = naga::back::pipeline_constants::process_overrides(
         &module,
         &info,
-        Some((naga::ShaderStage::Compute, "main")),
+        Some((naga::ShaderStage::Compute, entry)),
         &constants,
     )
     .unwrap();
 
-    // Each variable's size is rounded up to 16 bytes.
+    // WebGPU rounds each variable's size up to a multiple of 16 bytes.
     let mut layouts = naga::proc::Layouter::default();
     layouts.update(pipeline.to_ctx()).unwrap();
     pipeline
@@ -221,15 +221,14 @@ fn workgroup_bytes(name: &str, lanes: u32, words: u32) -> u32 {
 }
 
 #[test]
-fn effects_use_the_documented_workgroup_memory() {
-    // WebGPU rounds the scratch array up to 16-byte blocks. The allocator adds
-    // 32 bytes. Any excess means the shader uses extra workgroup memory. Shader
-    // tests check that 3 words per rope point, 7 per tree point and 4 per soft
-    // body invocation suffice.
+fn scratch_users_declare_no_other_workgroup_memory() {
+    // Only the scratch array and its allocator should count toward the workgroup limit.
+    // Round the array size up to a multiple of 16 bytes and add 32 bytes for the allocator.
+    // Shader tests check that the array holds enough for each operation.
     for (name, words) in [("rope", 3), ("rigged_tree", 7), ("soft_body", 4)] {
         for lanes in [7, 64, 256] {
             assert_eq!(
-                workgroup_bytes(name, lanes, words * lanes),
+                workgroup_bytes(name, "main", lanes, words * lanes),
                 (words * lanes * 4).next_multiple_of(16) + 32,
                 "{name} with {lanes} lanes"
             );
@@ -240,7 +239,7 @@ fn effects_use_the_documented_workgroup_memory() {
     // Including the allocator leaves 16 of WebGPU's guaranteed 16384 bytes. One
     // more point needs 24 bytes, so 677 is the largest sheet that fits.
     assert_eq!(
-        workgroup_bytes("cloth", 256, 6 * 677 + 22),
+        workgroup_bytes("cloth", "main", 256, 6 * 677 + 22),
         (6 * 677 + 22) * 4 + 32
     );
 
@@ -248,13 +247,30 @@ fn effects_use_the_documented_workgroup_memory() {
     // words per invocation.
     let words = 17 * 27 + 4 * 64;
     assert_eq!(
-        workgroup_bytes("rigging", 64, words),
+        workgroup_bytes("rigging", "main", 64, words),
         (words * 4).next_multiple_of(16) + 32
     );
+
+    // Check each pressure pass with the number of scratch words it asks callers to reserve.
+    for (entry, lanes, words) in [
+        ("relax", 256, 1000),
+        ("relax_coarse", 256, 1000),
+        ("correct", 256, 1064),
+        ("gather", 64, 256),
+    ] {
+        assert_eq!(
+            workgroup_bytes("gas_pressure", entry, lanes, words),
+            words * 4 + 32,
+            "{entry}"
+        );
+    }
 }
 
 #[test]
 fn building_blocks_do_not_depend_on_effects_or_scratch_memory() {
+    // Only the pressure solver may use scratch memory outside `effects`. Like the other
+    // building blocks, it must work without importing any effects.
+    let solver = root().join("shaders/solvers/gas_pressure.wesl");
     let library = root().join("shaders");
     let effects = library.join("effects");
     let (effects, blocks): (Vec<_>, Vec<_>) = shaders(&library)
@@ -263,13 +279,16 @@ fn building_blocks_do_not_depend_on_effects_or_scratch_memory() {
     assert!(!effects.is_empty() && !blocks.is_empty());
 
     for file in blocks {
-        // Printing the parsed module removes comments that might mention
-        // effects and makes the spacing in import paths consistent.
+        // Parse and print the shader so comments and spacing cannot affect the name checks.
         let source = fs::read_to_string(&file).unwrap();
         let module: wesl::syntax::TranslationUnit = source.parse().unwrap();
         let imports: String = module.imports.iter().map(ToString::to_string).collect();
         let code = module.to_string();
         for name in ["effects", "scratch"] {
+            if name == "scratch" && file == solver {
+                continue;
+            }
+
             // An import can rename a module, so look for its name anywhere in the imports.
             assert!(
                 !imports.contains(name) && !code.contains(&format!("{name}::")),
@@ -340,16 +359,11 @@ fn only_host_functions_take_pointers() {
 
 #[test]
 fn the_library_leaves_resources_to_the_application() {
-    // Only the pressure solver declares its own workgroup memory. Its passes run separately and
-    // support browsers that lack the pointer feature required by shared scratch storage.
-    let solver = root().join("shaders/solvers/gas_pressure.wesl");
-    let workgroup =
-        wesl::syntax::DeclarationKind::Var(Some((wesl::syntax::AddressSpace::Workgroup, None)));
     for (file, module) in library() {
         for declaration in &module.global_declarations {
             if let GlobalDeclaration::Declaration(variable) = declaration.node() {
                 assert!(
-                    !variable.kind.is_var() || (file == solver && variable.kind == workgroup),
+                    !variable.kind.is_var(),
                     "{} declares {}",
                     file.display(),
                     variable.ident
@@ -387,8 +401,8 @@ fn value_functions_work_with_released_wgpu() {
     let demos = root().join("examples/shaders");
     for (dir, name) in [
         (&tests, "gas"),
-        (&tests, "gas_pressure"),
         (&demos, "gas_passes"),
+        (&demos, "gas_balance_slow"),
         (&tests, "solid"),
         (&tests, "scene_portable"),
         (&demos, "tumble_grass"),

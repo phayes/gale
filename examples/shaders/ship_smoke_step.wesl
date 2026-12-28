@@ -1,6 +1,8 @@
-//! Advance cannon smoke by one fixed step. Run `place_smoke`, `move_gas`, `measure_spin`
-//! and `push_gas` in order. Then balance the flow. Use `gas_passes` for `measure_spin`
-//! and the passes that balance the flow.
+//! Advance cannon smoke by one fixed step. Run `place_smoke` and `move_gas`, then
+//! `measure_spin` from `gas_passes`, followed by `push_gas`.
+//!
+//! Run `measure_outflow` from `gas_passes`, then use `gas_balance` to find the pressure.
+//! Finish with `release` from `gas_passes` to adjust the air speeds.
 
 import gale_gpu::collision::surface::{SurfaceSample_3d, rigid_point_velocity_3d, surface_nearest_3d};
 import gale_gpu::dynamics::rigid_body::RigidState_3d;

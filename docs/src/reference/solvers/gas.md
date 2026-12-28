@@ -75,18 +75,24 @@ units per second.
    `nibe_gpu::diff::stencil::face_gradient_3d`. Pass it to `gas_release` to correct
    the velocities.
 
-### Balance the flow with smaller workgroups
+### Balance the flow without shared memory (deprecated)
 
-The block updates in `gale_gpu::solvers::gas_pressure` require 8 × 8 × 4 invocations per
-workgroup. If your device supports fewer, use `nibe_gpu::numerics::poisson::relax_poisson_3d` to
-update individual cells. This takes about four times as long.
+Use `gale_gpu::solvers::gas_pressure` when your shader compiler supports
+`unrestricted_pointer_parameters`. If it lacks this WGSL feature, as in Firefox and released
+versions of wgpu, use `nibe_gpu::numerics::poisson::relax_poisson_3d` to update one cell at a
+time. This takes about four times as long.
 
-Use net outflow as `source` and weight each face by the fraction open to air. Split each update
-into two passes so neighbouring cells can read each other's pressure safely. First update cells
-where x + y + z is even, then those where it is odd.
+This fallback is deprecated and will be removed once
+[wgpu supports the feature](https://github.com/gfx-rs/wgpu/issues/5158).
+See `examples/shaders/gas_balance_slow.wesl` for a complete example.
 
-Start with 8 pairs of passes per step and a relaxation of 1.7. Keep at least 4 pairs. With only
-2, pressure errors can build up until the plume breaks apart.
+Pass the net outflow as `source`. For expanding gas, subtract the expansion rate first.
+Weight each face by the fraction open to air. Update cells where x + y + z is even, then
+those where it is odd. Swap pressure textures after each pass so neighbours see the update.
+
+Start with 8 pairs of passes per step. Set the relaxation factor to 1.7 to apply 1.7 times
+the computed pressure change. Use at least 4 pairs. With only 2, errors can build up until
+the plume breaks apart.
 
 ### Stop when the air is clear
 

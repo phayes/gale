@@ -205,9 +205,10 @@ averaged over the steps.
 - **Working out the fixed factors once** saved 20% of a block pass.
 - **The solver now lives in `solvers::gas_pressure`.** A pair of passes takes 155 instead of 148 µs
   there. The library can't store the result itself, because the compiler in wgpu rejects a texture
-  parameter that a function writes to. It returns the pressure of two cells instead. It declares
-  workgroup memory of its own, since `workgroup::scratch` needs pointer parameters that some browsers
-  lack.
+  parameter that a function writes to. It returns the pressure of two cells instead.
+- **It then moved to `workgroup::scratch`,** like the rest of the library. The timings here are from
+  before that move. Firefox and released wgpu can't run scratch memory yet, so the demos fall back
+  there to the old passes over single cells. Those are deprecated.
 
 ### Shared collision grid
 

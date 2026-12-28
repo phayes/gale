@@ -1,6 +1,8 @@
-//! Advance the fire by one fixed step. Run `move_gas`, `measure_spin` and `push_gas` in
-//! order. Then balance the flow to make room for expanding gas. The shared `gas_passes`
-//! shader measures rotation and balances the flow.
+//! Advance the fire by one fixed step. Run `move_gas`, then `measure_spin` from `gas_passes`,
+//! then `push_gas`. Allow for gas expansion when balancing the flow.
+//!
+//! Run `measure_outflow` from `gas_passes`, then use `gas_balance` to find the pressure.
+//! Finish with `release` from `gas_passes` to adjust the air speeds.
 //!
 //! Use the same textures, sampler settings and dispatch sizes as for `smoke_step`.
 

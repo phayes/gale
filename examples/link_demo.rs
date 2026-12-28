@@ -7,11 +7,11 @@ use std::{error::Error, fs, path::Path};
 
 use workgroup::config::WorkgroupConfig;
 
-// Build one shader per name for the demos and benchmarks. Smoke, fire, mist and cannon smoke
-// share `gas_passes` for air flow and `bake_curls` for fine detail. Look for each scene's
-// own passes under `smoke_`, `fire_`, `mist_` or `ship_smoke_`. The benchmark runs smoke,
-// fire, mist, `benchmark_water` and `benchmark_ground`.
-const SHADERS: [&str; 63] = [
+// Build one shader per name for the demos and benchmarks. The gas simulations share
+// `gas_passes` to measure airflow and adjust air speeds, `gas_balance` to find pressure,
+// and `bake_curls` for fine detail. Browsers that cannot run `gas_balance` use the
+// deprecated `gas_balance_slow`.
+const SHADERS: [&str; 65] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -57,6 +57,8 @@ const SHADERS: [&str; 63] = [
     "ship_smoke_light",
     "ship_smoke_draw",
     "gas_passes",
+    "gas_balance",
+    "gas_balance_slow",
     "bake_curls",
     "smoke_step",
     "smoke_light",
@@ -86,8 +88,8 @@ const OWN_LOOP: [&str; 4] = [
     "tumble_draw",
 ];
 
-// Each entry gives the shader name, invocations per workgroup and shared memory in 32-bit
-// words. One workgroup updates one object or transforms one row or column of an ocean tile.
+// Each entry gives a configuration name, the number of invocations per workgroup and
+// the shared memory per workgroup in 32-bit words.
 //
 // Reserve 7 words per tree point, 3 per rope point and 6 per flag point. Use one extra
 // word per 32 flag points to mark which points stay pinned to the pole.
@@ -99,7 +101,11 @@ const OWN_LOOP: [&str; 4] = [
 //
 // For each soft object, 128 invocations share up to 1024 points. Reserve 4 words of shared
 // memory per invocation for its work on up to 8 points.
-const WORKGROUPS: [(&str, u32, u32); 10] = [
+//
+// Use `gas_gather` for `gather_error`. Each of the 64 fine cells contributes 4 words.
+// For the other passes, `gas_balance` reserves 1000 words for an 8 × 8 × 8 block and its
+// neighbours, plus 64 words for the coarse pressure correction.
+const WORKGROUPS: [(&str, u32, u32); 12] = [
     ("benchmark_ropes", 32, 3 * 32),
     ("benchmark_sheets", 128, 6 * 512 + 16),
     ("tree", 64, 7 * 64),
@@ -110,6 +116,8 @@ const WORKGROUPS: [(&str, u32, u32); 10] = [
     ("ship_press", 256, 4 * 256),
     ("ship_rig", 64, 17 * 26 + 4 * 64),
     ("soft_step", 128, 4 * 128),
+    ("gas_balance", 256, 1000 + 64),
+    ("gas_gather", 64, 4 * 64),
 ];
 
 // Resolve imports from the example directory and Gale's packages. Write one WGSL

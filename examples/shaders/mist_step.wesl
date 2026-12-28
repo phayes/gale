@@ -6,9 +6,11 @@
 //! mist, run `sharpen_air`, `sharpen_gas` or both next. Both passes need the
 //! original velocity from before the move.
 //!
-//! Use the sharpened results where available for `measure_spin` and then
-//! `push_gas`. Finish by balancing the flow. The shared `gas_passes` shader
-//! measures rotation and balances the flow.
+//! Use the sharpened results where available. Run `measure_spin` from `gas_passes`,
+//! then `push_gas`.
+//!
+//! Run `measure_outflow` from `gas_passes`, then use `gas_balance` to find the pressure.
+//! Finish with `release` from `gas_passes` to adjust the air speeds.
 
 import gale_gpu::solvers::gas::{gas_inner_faces, gas_open, gas_wall};
 import package::gas_grid::{step_along, swirl_push};

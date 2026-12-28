@@ -7,8 +7,10 @@ export const loading = document.querySelector('#loading');
 // The demo shaders use this WGSL feature to pass pointers to shared workgroup memory.
 export const SCRATCH_FEATURE = 'unrestricted_pointer_parameters';
 
+// Show the error on the page before throwing it. The benchmark has no `#message` element
+// and displays its own errors.
 export function fail(text) {
-  message.textContent = text;
+  if (message) message.textContent = text;
   throw new Error(text);
 }
 

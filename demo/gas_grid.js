@@ -1,5 +1,6 @@
 // Advance smoke and mist on a 3D grid and measure how well the air flow balances.
 
+import { SCRATCH_FEATURE, loadConstants, loadShader } from './common.js';
 import { bindGroup, computeMaker } from './sea.js';
 
 // Each step lasts `STEP` seconds. Cap each frame at `MOST_STEPS` updates.
@@ -96,7 +97,8 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   const [vel0, vel1, gas0, gas1, spins, walls, pressure, outflow, left, sharpAir, sharpGas] = textures.map((texture) => texture.createView());
   const velocity = [vel0, vel1];
   const pass = (pipeline, uses) => gasPass(device, pipeline, uses);
-  const balance = await createBalance(device, sharedShader, { cells, spacing, hasCoarse }, { walls, outflow, pressure });
+  const createPasses = needsSlowBalance() ? createSlowBalance : createBalance;
+  const balance = await createPasses(device, { cells, spacing, hasCoarse }, { walls, outflow, pressure });
 
   // Each step swaps velocity textures and leaves the gas in `gas0` for drawing.
   // Prepare passes for either starting texture. When enabled, sharpened air
@@ -188,10 +190,39 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   };
 }
 
-// Build one pair of pressure updates using `gas_passes.wesl`. Each pair starts and ends in
-// `pressure`, so repeating `passes` refines the previous result.
-async function createBalance(device, shader, { cells, spacing, hasCoarse }, { walls, outflow, pressure }) {
+// Use the slow pressure passes if the browser lacks the WGSL feature needed by `gas_balance`.
+// Add `?slow-pressure` to the page URL to try them even when the fast passes are available.
+function needsSlowBalance() {
+  return new URLSearchParams(location.search).has('slow-pressure')
+    || !navigator.gpu.wgslLanguageFeatures?.has(SCRATCH_FEATURE);
+}
+
+// Deprecated. Build pressure passes for browsers that cannot run `gas_balance`.
+// Use the result just like the one from `createBalance`. Remove this fallback when Firefox
+// includes the fix for https://github.com/gfx-rs/wgpu/issues/5158.
+async function createSlowBalance(device, { cells, spacing, hasCoarse }, { walls, outflow, pressure }) {
+  console.warn(`Using the deprecated slow pressure passes. Fast ones need the WGSL feature ${SCRATCH_FEATURE}.`);
   const compute = computeMaker(device);
+  const shader = await loadShader(device, 'gas_balance_slow');
+  const [even, odd] = await Promise.all([0, 1].map((parity) => compute(shader, 'relax_cells', 'auto', { spacing, parity })));
+  const texture = volumeTexture(device, 'pressure between passes', 'r32float', cells);
+  const between = texture.createView();
+  const sweep = [
+    gasPass(device, even, { 5: walls, 6: outflow, 7: pressure, 13: between }),
+    gasPass(device, odd, { 5: walls, 6: outflow, 7: between, 13: pressure }),
+  ];
+
+  // Without a coarse grid, pressure changes travel fewer cells per update.
+  // Run extra updates for scenes that would normally use that grid.
+  const sweeps = hasCoarse ? 12 : 8;
+  return { passes: Array(sweeps).fill(sweep).flat(), destroy: () => texture.destroy() };
+}
+
+// Build two fine grid pressure updates, with an optional coarse grid correction.
+// The last pass writes back to `pressure`, so repeat `passes` to refine the result.
+async function createBalance(device, { cells, spacing, hasCoarse }, { walls, outflow, pressure }) {
+  const compute = computeMaker(device);
+  const [shader, constants] = await Promise.all([loadShader(device, 'gas_balance'), loadConstants()]);
   const textures = [];
   const volume = (label, format, size) => {
     textures.push(volumeTexture(device, label, format, size));
@@ -203,9 +234,10 @@ async function createBalance(device, shader, { cells, spacing, hasCoarse }, { wa
   // Read one texture while writing the other. Two passes bring the result back to `pressure`.
   const between = volume('pressure between passes', 'r32float', cells);
   const fine = [{ 5: walls, 6: outflow, 7: pressure, 13: between }, { 5: walls, 6: outflow, 7: between, 13: pressure }];
+  const relaxer = (entry, settings) => compute(shader, entry, 'auto', { ...constants.gas_balance, spacing, ...settings });
   const [first, relax] = await Promise.all([
-    compute(shader, hasCoarse ? 'correct_blocks' : 'relax_blocks', 'auto', { spacing, shift: 0 }),
-    compute(shader, 'relax_blocks', 'auto', { spacing, shift: BLOCK / 2 }),
+    relaxer(hasCoarse ? 'correct_blocks' : 'relax_blocks', { shift: 0 }),
+    relaxer('relax_blocks', { shift: BLOCK / 2 }),
   ]);
   const second = pass(relax, fine[1], blocks(cells, BLOCK / 2));
   const destroy = () => textures.forEach((texture) => texture.destroy());
@@ -213,8 +245,8 @@ async function createBalance(device, shader, { cells, spacing, hasCoarse }, { wa
 
   // Run two coarse passes, then apply their correction during the first fine pass.
   const [gather, ...relaxCoarse] = await Promise.all([
-    compute(shader, 'gather_error', 'auto', { spacing }),
-    ...[0, BLOCK / 2].map((shift) => compute(shader, 'relax_coarse', 'auto', { spacing, sweeps: 8, shift })),
+    compute(shader, 'gather_error', 'auto', { ...constants.gas_gather, spacing }),
+    ...[0, BLOCK / 2].map((shift) => relaxer('relax_coarse', { sweeps: 8, shift })),
   ]);
   const size = cells.map((n) => n / COARSE_WIDTH + 1);
   const [coarseWalls, error] = [volume('coarse walls', 'rgba16float', size), volume('coarse outflow', 'r32float', size)];

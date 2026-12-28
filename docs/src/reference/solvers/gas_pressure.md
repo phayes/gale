@@ -16,20 +16,21 @@ same block. Swap the input and output pressure textures between passes.
 
 ```wesl
 import gale_gpu::solvers::gas_pressure::{GasPressureSettings, gas_pressure_relax};
+import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 
 @group(0) @binding(0) var walls: texture_3d<f32>;
 @group(0) @binding(1) var outflow: texture_3d<f32>;
 @group(0) @binding(2) var pressure: texture_3d<f32>;
 @group(0) @binding(3) var pressure_out: texture_storage_3d<r32float, write>;
 
-// Create one pipeline with a shift of 0 and one with a shift of 4.
+// Use `shift = 0` for the first pipeline and `shift = 4` for the second.
 override shift: u32 = 0;
 
-// Each cell is 1/16 m wide.
-@compute @workgroup_size(8, 8, 4)
-fn relax_pressure(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
+// Each cell is 1/16 m wide. Set `WORKGROUP_SIZE` to 256 when you create the pipelines.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn relax_pressure(@builtin(workgroup_id) group: vec3u, ctx: WorkgroupContext) {
     let settings = GasPressureSettings(0.0625, shift, 4u, 1.5);
-    let updated = gas_pressure_relax(walls, outflow, pressure, settings, group, index);
+    let updated = gas_pressure_relax(walls, outflow, pressure, settings, group, ctx);
     for (var i = 0; i < 2; i++) {
         if updated.in_grid[i] {
             textureStore(pressure_out, updated.first + vec3i(0, 0, i), vec4f(updated.pressure[i]));
@@ -58,15 +59,16 @@ the starting point for the next step.
 
 ### Dispatch
 
-Count cells along each axis separately. For `gas_pressure_relax_coarse`, use the coarse texture
-dimensions, including the extra layer. For all other passes, use the fine grid dimensions.
+Set `WORKGROUP_SIZE` to the number of invocations that work together in one group. Compute the
+number of groups separately for x, y and z. Use the fine grid size `n` along that axis, except
+for `gas_pressure_relax_coarse`. For that pass, count coarse cells including the extra layer.
 
-| Function | Workgroup size | Workgroups per axis of size `n` |
+| Function | `WORKGROUP_SIZE` | Workgroups per axis of size `n` |
 |---|---|---|
-| `gas_pressure_relax` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
-| `gas_pressure_correct` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
-| `gas_pressure_relax_coarse` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
-| `gas_pressure_gather` | 4, 4, 4 | `n / 4 + 1` |
+| `gas_pressure_relax` | 256 | `(n + shift) / 8`, rounded up |
+| `gas_pressure_correct` | 256 | `(n + shift) / 8`, rounded up |
+| `gas_pressure_relax_coarse` | 256 | `(n + shift) / 8`, rounded up |
+| `gas_pressure_gather` | 64 | `n / 4 + 1` |
 
 ### Choose the settings
 
@@ -99,16 +101,33 @@ Run these passes for each pair of fine grid updates.
 For a steady fire, use one such pair per step. It took 280 microseconds on the same device and
 grid. Use two pairs per step during an explosion and for one second afterwards.
 
-See `examples/shaders/gas_passes.wesl` and `demo/gas_grid.js` for a complete example.
+See `examples/shaders/gas_balance.wesl` and `demo/gas_grid.js` for a complete example.
 
 ### Shared memory
 
-Call only one pressure function per compute dispatch. Every invocation in the workgroup must
-reach the call in uniform control flow. Keep the call outside any branch that depends on the
-invocation's cell. Check which results to write after the call.
+Each workgroup uses `workgroup::scratch` to share temporary values. When you create the
+pipeline, set `SCRATCH_SIZE` to at least the number of 32-bit words below. Add any words your
+code keeps during the call. The solver releases its words before it returns.
 
-Allow up to 4256 bytes of workgroup memory for these functions. They allocate it directly and
-require neither `workgroup::scratch` nor optional language features.
+| Function | Words |
+|---|---|
+| `gas_pressure_relax` | 1000 |
+| `gas_pressure_relax_coarse` | 1000 |
+| `gas_pressure_correct` | 1064 |
+| `gas_pressure_gather` | 256 |
+
+With no other words in use, the default of 4 words per invocation covers every pass except
+`gas_pressure_correct`. Set `SCRATCH_SIZE` to 1064 for that pass. These sizes apply to any grid.
+
+If there is too little space, pressure updates return the input pressures and
+`gas_pressure_gather` returns zeros. Use `workgroup::scratch::scratch_report_exhaustion` to
+find out how many more words you need.
+
+All invocations in a workgroup must make the same calls in the same order. Even invocations
+outside the grid must participate. Check which cells to write after the call.
+
+Before creating the pipelines, check for the WGSL feature `unrestricted_pointer_parameters`.
+If it is missing, use the slower, deprecated method in `gale_gpu::solvers::gas`.
 
 ### Limits
 
@@ -191,18 +210,18 @@ public fn gas_pressure_relax(
     pressure: texture_3d<f32>,
     settings: GasPressureSettings,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasPressureCells
 ```
 
-Updates one block of the fine grid. Each invocation gets the pressures of two adjacent cells.
+Updates pressure in an 8 × 8 × 8 block of fine cells. Each invocation returns the pressures
+of two neighbours along the z axis.
 
-Use equally sized `walls`, `outflow` and `pressure` textures as described above. Pass
-`workgroup_id` as `group` and `local_invocation_index` as `index` from a compute shader with
-`@workgroup_size(8, 8, 4)`.
+Use the same dimensions for `walls`, `outflow` and `pressure`. In a compute shader, have all
+256 invocations in each workgroup pass `workgroup_id` as `group` and their own `ctx`.
 
-Write each result marked `in_grid` to a separate pressure texture. Other blocks still need the
-original pressure during this pass.
+Write only the results marked `in_grid`. Use a separate output texture so other blocks can
+still read the original pressures.
 
 ### `gas_pressure_relax_coarse`
 
@@ -214,7 +233,7 @@ public fn gas_pressure_relax_coarse(
     pressure: texture_3d<f32>,
     settings: GasPressureSettings,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasPressureCells
 ```
 
@@ -235,15 +254,15 @@ public fn gas_pressure_correct(
     correction: texture_3d<f32>,
     settings: GasPressureSettings,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasPressureCells
 ```
 
-Applies the coarse pressure correction and updates one fine block in the same pass.
+Adds the coarse grid correction to the fine pressures, then updates the fine block.
 
-Use this in place of the first `gas_pressure_relax` call. Pass the final pressure texture from
-`gas_pressure_relax_coarse` as `correction`. Use the same fine textures, workgroup size, indices
-and output rules as for `gas_pressure_relax`.
+Use this for the first fine pass with `shift = 0`. Pass the final pressure texture from
+`gas_pressure_relax_coarse` as `correction`. Follow `gas_pressure_relax` for the other inputs,
+workgroup size and output. Reserve at least 1064 words of shared memory for this call.
 
 ### `gas_pressure_gather`
 
@@ -255,15 +274,16 @@ public fn gas_pressure_gather(
     pressure: texture_3d<f32>,
     spacing: f32,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasCoarseCell
 ```
 
-Combines 4 × 4 × 4 fine cells into one coarse cell.
+Combines 4 × 4 × 4 fine cells into one coarse cell. The result describes the open faces and
+how much flow the fine grid pressure still leaves unbalanced.
 
-Pass the fine grid textures and their positive cell width `spacing` in length units. Use
-`@workgroup_size(4, 4, 4)` with `workgroup_id` as `group` and `local_invocation_index` as
-`index`.
+Use the fine grid textures and set `spacing` to the positive width of a fine cell in length
+units. In a compute shader, have all 64 invocations in each workgroup pass `workgroup_id` as
+`group` and their own `ctx`.
 
-Every invocation must call this function. **Only invocation 0 receives the complete result.**
-Have it write `walls`, `outflow` and a pressure of zero at `group` in the coarse textures.
+Only invocation 0 has the full result. Have it write `walls` and `outflow` at `group` in the
+coarse textures and set the coarse pressure there to zero.

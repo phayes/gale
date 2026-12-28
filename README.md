@@ -91,7 +91,7 @@ campfire that share a scene with one moving shape. Another set, whose names star
 `ocean_`, makes open sea with a boat and barrels. Those that start with `ship_` sail a tall
 ship on the same sea. `smoke_step`, `smoke_light` and `smoke_draw` make a column of
 billowing smoke. `fire_step`, `fire_light` and `fire_draw` make fireballs and a large fire,
-and those that start with `mist_` make low mist. All three use `gas_passes`.
+and those that start with `mist_` make low mist. All three use `gas_passes` and `gas_balance`.
 Those that start with `soft_` make a jelly and other soft objects to throw around.
 Those that start with `tumble_` make grass, leaves and smoke that react to shapes from the
 Rapier physics engine.

@@ -10,20 +10,21 @@
 //!
 //! ```wesl
 //! import gale_gpu::solvers::gas_pressure::{GasPressureSettings, gas_pressure_relax};
+//! import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 //!
 //! @group(0) @binding(0) var walls: texture_3d<f32>;
 //! @group(0) @binding(1) var outflow: texture_3d<f32>;
 //! @group(0) @binding(2) var pressure: texture_3d<f32>;
 //! @group(0) @binding(3) var pressure_out: texture_storage_3d<r32float, write>;
 //!
-//! // Create one pipeline with a shift of 0 and one with a shift of 4.
+//! // Use `shift = 0` for the first pipeline and `shift = 4` for the second.
 //! override shift: u32 = 0;
 //!
-//! // Each cell is 1/16 m wide.
-//! @compute @workgroup_size(8, 8, 4)
-//! fn relax_pressure(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
+//! // Each cell is 1/16 m wide. Set `WORKGROUP_SIZE` to 256 when you create the pipelines.
+//! @compute @workgroup_size(WORKGROUP_SIZE)
+//! fn relax_pressure(@builtin(workgroup_id) group: vec3u, ctx: WorkgroupContext) {
 //!     let settings = GasPressureSettings(0.0625, shift, 4u, 1.5);
-//!     let updated = gas_pressure_relax(walls, outflow, pressure, settings, group, index);
+//!     let updated = gas_pressure_relax(walls, outflow, pressure, settings, group, ctx);
 //!     for (var i = 0; i < 2; i++) {
 //!         if updated.in_grid[i] {
 //!             textureStore(pressure_out, updated.first + vec3i(0, 0, i), vec4f(updated.pressure[i]));
@@ -52,15 +53,16 @@
 //!
 //! ### Dispatch
 //!
-//! Count cells along each axis separately. For `gas_pressure_relax_coarse`, use the coarse texture
-//! dimensions, including the extra layer. For all other passes, use the fine grid dimensions.
+//! Set `WORKGROUP_SIZE` to the number of invocations that work together in one group. Compute the
+//! number of groups separately for x, y and z. Use the fine grid size `n` along that axis, except
+//! for `gas_pressure_relax_coarse`. For that pass, count coarse cells including the extra layer.
 //!
-//! | Function | Workgroup size | Workgroups per axis of size `n` |
+//! | Function | `WORKGROUP_SIZE` | Workgroups per axis of size `n` |
 //! |---|---|---|
-//! | `gas_pressure_relax` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
-//! | `gas_pressure_correct` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
-//! | `gas_pressure_relax_coarse` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
-//! | `gas_pressure_gather` | 4, 4, 4 | `n / 4 + 1` |
+//! | `gas_pressure_relax` | 256 | `(n + shift) / 8`, rounded up |
+//! | `gas_pressure_correct` | 256 | `(n + shift) / 8`, rounded up |
+//! | `gas_pressure_relax_coarse` | 256 | `(n + shift) / 8`, rounded up |
+//! | `gas_pressure_gather` | 64 | `n / 4 + 1` |
 //!
 //! ### Choose the settings
 //!
@@ -93,16 +95,33 @@
 //! For a steady fire, use one such pair per step. It took 280 microseconds on the same device and
 //! grid. Use two pairs per step during an explosion and for one second afterwards.
 //!
-//! See `examples/shaders/gas_passes.wesl` and `demo/gas_grid.js` for a complete example.
+//! See `examples/shaders/gas_balance.wesl` and `demo/gas_grid.js` for a complete example.
 //!
 //! ### Shared memory
 //!
-//! Call only one pressure function per compute dispatch. Every invocation in the workgroup must
-//! reach the call in uniform control flow. Keep the call outside any branch that depends on the
-//! invocation's cell. Check which results to write after the call.
+//! Each workgroup uses `workgroup::scratch` to share temporary values. When you create the
+//! pipeline, set `SCRATCH_SIZE` to at least the number of 32-bit words below. Add any words your
+//! code keeps during the call. The solver releases its words before it returns.
 //!
-//! Allow up to 4256 bytes of workgroup memory for these functions. They allocate it directly and
-//! require neither `workgroup::scratch` nor optional language features.
+//! | Function | Words |
+//! |---|---|
+//! | `gas_pressure_relax` | 1000 |
+//! | `gas_pressure_relax_coarse` | 1000 |
+//! | `gas_pressure_correct` | 1064 |
+//! | `gas_pressure_gather` | 256 |
+//!
+//! With no other words in use, the default of 4 words per invocation covers every pass except
+//! `gas_pressure_correct`. Set `SCRATCH_SIZE` to 1064 for that pass. These sizes apply to any grid.
+//!
+//! If there is too little space, pressure updates return the input pressures and
+//! `gas_pressure_gather` returns zeros. Use `workgroup::scratch::scratch_report_exhaustion` to
+//! find out how many more words you need.
+//!
+//! All invocations in a workgroup must make the same calls in the same order. Even invocations
+//! outside the grid must participate. Check which cells to write after the call.
+//!
+//! Before creating the pipelines, check for the WGSL feature `unrestricted_pointer_parameters`.
+//! If it is missing, use the slower, deprecated method in `gale_gpu::solvers::gas`.
 //!
 //! ### Limits
 //!
@@ -115,6 +134,9 @@
 import gale_gpu::solvers::gas::{gas_inner_faces, gas_is_outside};
 import nibe_gpu::math::interpolation::trilinear_f32;
 import nibe_gpu::memory::index::{flatten_3d, unflatten_3d};
+import workgroup::arena::allocation_ok;
+import workgroup::context::WorkgroupContext;
+import workgroup::scratch::{scratch, scratch_acquire, scratch_release};
 
 /// Settings for one pressure pass. Use the same values in every invocation.
 public struct GasPressureSettings {
@@ -151,39 +173,36 @@ public struct GasCoarseCell {
     outflow: f32,
 }
 
-// Each block has one extra layer on every side for reading neighbouring pressures.
+// Keep one layer of neighbours on each side so cells at the edge can read their pressures.
+// The 8 × 8 × 8 block and its neighbours take 10 × 10 × 10 words.
 const block = 8u;
 const padded = vec3u(block + 2u);
 const padded_count = padded.x * padded.y * padded.z;
 const block_lanes = 256u;
 
-// Pressure in and around the block.
-var<workgroup> nearby: array<f32, padded_count>;
-
 // Fine cells along each side of a coarse cell.
 const coarse_width = 4u;
 
-// Pressure of the coarse cells whose centres surround a block.
+// A block spans two coarse cells per axis. Include one more on each side to blend corrections
+// near the edges. Store these pressures after the padded block.
 const surrounding = vec3u(block / coarse_width + 2u);
 const surrounding_count = surrounding.x * surrounding.y * surrounding.z;
-var<workgroup> corrections: array<f32, surrounding_count>;
 
-// Each invocation contributes face weights in xyz and net outflow in w.
+// One invocation per fine cell stores three face weights and the remaining net outflow.
 const gathered_count = coarse_width * coarse_width * coarse_width;
-var<workgroup> gathered: array<vec4f, gathered_count>;
 
 // Outside air is about 1.5 fine cells from the outermost coarse centre. Weight that face by 4 / 1.5
 // to account for the shorter distance and prevent pressure from building up at the edge.
 const edge_factor = f32(coarse_width) / 1.5;
 
-/// Updates one block of the fine grid. Each invocation gets the pressures of two adjacent cells.
+/// Updates pressure in an 8 × 8 × 8 block of fine cells. Each invocation returns the pressures
+/// of two neighbours along the z axis.
 ///
-/// Use equally sized `walls`, `outflow` and `pressure` textures as described above. Pass
-/// `workgroup_id` as `group` and `local_invocation_index` as `index` from a compute shader with
-/// `@workgroup_size(8, 8, 4)`.
+/// Use the same dimensions for `walls`, `outflow` and `pressure`. In a compute shader, have all
+/// 256 invocations in each workgroup pass `workgroup_id` as `group` and their own `ctx`.
 ///
-/// Write each result marked `in_grid` to a separate pressure texture. Other blocks still need the
-/// original pressure during this pass.
+/// Write only the results marked `in_grid`. Use a separate output texture so other blocks can
+/// still read the original pressures.
 @must_use
 public fn gas_pressure_relax(
     walls: texture_3d<f32>,
@@ -191,11 +210,9 @@ public fn gas_pressure_relax(
     pressure: texture_3d<f32>,
     settings: GasPressureSettings,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasPressureCells {
-    let corner = block_corner(group, settings.shift);
-    load_block(pressure, corner, index);
-    return relax_block(walls, outflow, settings, corner, index, false);
+    return load_and_relax(walls, outflow, pressure, settings, group, ctx, false);
 }
 
 /// Computes a pressure correction for two cells per invocation on the coarse grid.
@@ -210,20 +227,18 @@ public fn gas_pressure_relax_coarse(
     pressure: texture_3d<f32>,
     settings: GasPressureSettings,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasPressureCells {
-    let corner = block_corner(group, settings.shift);
-    load_block(pressure, corner, index);
     var coarse = settings;
     coarse.spacing *= f32(coarse_width);
-    return relax_block(walls, outflow, coarse, corner, index, true);
+    return load_and_relax(walls, outflow, pressure, coarse, group, ctx, true);
 }
 
-/// Applies the coarse pressure correction and updates one fine block in the same pass.
+/// Adds the coarse grid correction to the fine pressures, then updates the fine block.
 ///
-/// Use this in place of the first `gas_pressure_relax` call. Pass the final pressure texture from
-/// `gas_pressure_relax_coarse` as `correction`. Use the same fine textures, workgroup size, indices
-/// and output rules as for `gas_pressure_relax`.
+/// Use this for the first fine pass with `shift = 0`. Pass the final pressure texture from
+/// `gas_pressure_relax_coarse` as `correction`. Follow `gas_pressure_relax` for the other inputs,
+/// workgroup size and output. Reserve at least 1064 words of shared memory for this call.
 @must_use
 public fn gas_pressure_correct(
     walls: texture_3d<f32>,
@@ -232,38 +247,30 @@ public fn gas_pressure_correct(
     correction: texture_3d<f32>,
     settings: GasPressureSettings,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasPressureCells {
-    // Extend the nearest coarse pressure to the boundary. The extra layer only stores face weights.
     let corner = block_corner(group, settings.shift);
-    let low = corner / i32(coarse_width) - 1;
-    if index < surrounding_count {
-        let last = vec3i(textureDimensions(correction)) - 2;
-        let cell = clamp(low + vec3i(unflatten_3d(index, surrounding)), vec3i(0), last);
-        corrections[index] = textureLoad(correction, cell, 0).x;
+    let region = scratch_acquire(padded_count + surrounding_count, ctx);
+    var cells: GasPressureCells;
+    if allocation_ok(region) {
+        load_corrected_block(pressure, correction, corner, region.first, ctx.index);
+        cells = relax_block(walls, outflow, settings, corner, region.first, ctx.index, false);
+    } else {
+        cells = current_cells(pressure, corner, ctx.index);
     }
-    workgroupBarrier();
-
-    let dims = textureDimensions(pressure);
-    for (var i = index; i < padded_count; i += block_lanes) {
-        let cell = corner + vec3i(unflatten_3d(i, padded)) - 1;
-        nearby[i] = 0.0;
-        if is_within(cell, dims) && !gas_is_outside(vec3u(cell), dims) {
-            let place = (vec3f(cell) + 0.5) / f32(coarse_width) - 0.5 - vec3f(low);
-            nearby[i] = textureLoad(pressure, cell, 0).x + blend_corrections(place);
-        }
-    }
-    return relax_block(walls, outflow, settings, corner, index, false);
+    _ = scratch_release(region, ctx);
+    return cells;
 }
 
-/// Combines 4 × 4 × 4 fine cells into one coarse cell.
+/// Combines 4 × 4 × 4 fine cells into one coarse cell. The result describes the open faces and
+/// how much flow the fine grid pressure still leaves unbalanced.
 ///
-/// Pass the fine grid textures and their positive cell width `spacing` in length units. Use
-/// `@workgroup_size(4, 4, 4)` with `workgroup_id` as `group` and `local_invocation_index` as
-/// `index`.
+/// Use the fine grid textures and set `spacing` to the positive width of a fine cell in length
+/// units. In a compute shader, have all 64 invocations in each workgroup pass `workgroup_id` as
+/// `group` and their own `ctx`.
 ///
-/// Every invocation must call this function. **Only invocation 0 receives the complete result.**
-/// Have it write `walls`, `outflow` and a pressure of zero at `group` in the coarse textures.
+/// Only invocation 0 has the full result. Have it write `walls` and `outflow` at `group` in the
+/// coarse textures and set the coarse pressure there to zero.
 @must_use
 public fn gas_pressure_gather(
     walls: texture_3d<f32>,
@@ -271,8 +278,28 @@ public fn gas_pressure_gather(
     pressure: texture_3d<f32>,
     spacing: f32,
     group: vec3u,
-    index: u32,
+    ctx: WorkgroupContext,
 ) -> GasCoarseCell {
+    let region = scratch_acquire(4u * gathered_count, ctx);
+    var total = vec4f(0.0);
+    if allocation_ok(region) {
+        let part = coarse_part(walls, outflow, pressure, spacing, group, ctx.index);
+        total = add_parts(part, region.first, ctx.index);
+    }
+    _ = scratch_release(region, ctx);
+    return GasCoarseCell(total.xyz, total.w);
+}
+
+// Each fine cell contributes to the average outflow in w. Cells on the low faces also contribute
+// to the corresponding face weights in x, y and z.
+fn coarse_part(
+    walls: texture_3d<f32>,
+    outflow: texture_3d<f32>,
+    pressure: texture_3d<f32>,
+    spacing: f32,
+    group: vec3u,
+    index: u32,
+) -> vec4f {
     let dims = textureDimensions(pressure);
     let lane = unflatten_3d(index, vec3u(coarse_width));
     let cell = group * coarse_width + lane;
@@ -293,23 +320,65 @@ public fn gas_pressure_gather(
             part[axis] = factor * textureLoad(walls, face, 0)[axis] / f32(coarse_width * coarse_width);
         }
     }
-    gathered[index] = part;
+    return part;
+}
+
+// Combine the fine cells into one coarse result. Only invocation 0 gets the full sum.
+fn add_parts(part: vec4f, first_word: u32, index: u32) -> vec4f {
+    store_part(first_word, index, part);
     workgroupBarrier();
 
-    // Add up each row, then add up the rows.
-    if lane.x == 0u {
+    // The first invocation in each row sums that row. Invocation 0 then sums the row totals.
+    var total = part;
+    if index % coarse_width == 0u {
         for (var i = 1u; i < coarse_width; i++) {
-            part += gathered[index + i];
+            total += load_part(first_word, index + i);
         }
-        gathered[index] = part;
+        store_part(first_word, index, total);
     }
     workgroupBarrier();
     if index == 0u {
         for (var i = coarse_width; i < gathered_count; i += coarse_width) {
-            part += gathered[i];
+            total += load_part(first_word, i);
         }
     }
-    return GasCoarseCell(part.xyz, part.w);
+    return total;
+}
+
+fn load_part(first_word: u32, lane: u32) -> vec4f {
+    let word = first_word + 4u * lane;
+    return bitcast<vec4f>(vec4u(scratch[word], scratch[word + 1u], scratch[word + 2u], scratch[word + 3u]));
+}
+
+fn store_part(first_word: u32, lane: u32, part: vec4f) {
+    let word = first_word + 4u * lane;
+    let words = bitcast<vec4u>(part);
+    for (var i = 0u; i < 4u; i++) {
+        scratch[word + i] = words[i];
+    }
+}
+
+// Update one block, or return the current pressure if scratch memory runs out.
+fn load_and_relax(
+    walls: texture_3d<f32>,
+    outflow: texture_3d<f32>,
+    pressure: texture_3d<f32>,
+    settings: GasPressureSettings,
+    group: vec3u,
+    ctx: WorkgroupContext,
+    is_coarse: bool,
+) -> GasPressureCells {
+    let corner = block_corner(group, settings.shift);
+    let region = scratch_acquire(padded_count, ctx);
+    var cells: GasPressureCells;
+    if allocation_ok(region) {
+        load_block(pressure, corner, region.first, ctx.index);
+        cells = relax_block(walls, outflow, settings, corner, region.first, ctx.index, is_coarse);
+    } else {
+        cells = current_cells(pressure, corner, ctx.index);
+    }
+    _ = scratch_release(region, ctx);
+    return cells;
 }
 
 // A shifted block can start at negative coordinates.
@@ -326,30 +395,94 @@ fn step_along(axis: u32) -> vec3u {
     return vec3u(vec3(0u, 1u, 2u) == vec3u(axis));
 }
 
+fn load_value(word: u32) -> f32 {
+    return bitcast<f32>(scratch[word]);
+}
+
+fn store_value(word: u32, value: f32) {
+    scratch[word] = bitcast<u32>(value);
+}
+
+// Find the first cell relative to the block corner. The second is one cell farther along z.
+fn first_in_block(index: u32) -> vec3u {
+    let lane = unflatten_3d(index, vec3u(block, block, block / 2u));
+    return vec3u(lane.xy, 2u * lane.z);
+}
+
+// Pair the two pressures with their grid position and flag which cells are safe to write.
+fn block_cells(corner: vec3i, index: u32, pressure: vec2f, dims: vec3u) -> GasPressureCells {
+    let cell = corner + vec3i(first_in_block(index));
+    return GasPressureCells(
+        cell,
+        pressure,
+        vec2(is_within(cell, dims), is_within(cell + vec3i(0, 0, 1), dims)),
+    );
+}
+
+// If the block does not fit in shared memory, copy both pressures from the input texture.
+fn current_cells(pressure: texture_3d<f32>, corner: vec3i, index: u32) -> GasPressureCells {
+    let cell = corner + vec3i(first_in_block(index));
+    let values = vec2f(
+        textureLoad(pressure, cell, 0).x,
+        textureLoad(pressure, cell + vec3i(0, 0, 1), 0).x,
+    );
+    return block_cells(corner, index, values, textureDimensions(pressure));
+}
+
 // Copy the pressure in and around the block. Pressure outside the grid is zero.
-fn load_block(pressure: texture_3d<f32>, corner: vec3i, index: u32) {
+fn load_block(pressure: texture_3d<f32>, corner: vec3i, first_word: u32, index: u32) {
     let dims = textureDimensions(pressure);
     for (var i = index; i < padded_count; i += block_lanes) {
         let cell = corner + vec3i(unflatten_3d(i, padded)) - 1;
-        nearby[i] = select(0.0, textureLoad(pressure, cell, 0).x, is_within(cell, dims));
+        store_value(first_word + i, select(0.0, textureLoad(pressure, cell, 0).x, is_within(cell, dims)));
     }
 }
 
-// Interpolate between the eight nearest coarse pressures. Measure `place` in coarse cell widths
-// from the centre of the first cached cell.
-fn blend_corrections(place: vec3f) -> f32 {
-    let at = flatten_3d(vec3u(place), surrounding);
+// Add the coarse correction as we load the fine block and its neighbours. Keep outside air at zero.
+fn load_corrected_block(
+    pressure: texture_3d<f32>,
+    correction: texture_3d<f32>,
+    corner: vec3i,
+    first_word: u32,
+    index: u32,
+) {
+    // Extend the nearest coarse pressure to the boundary. The extra layer only stores face weights.
+    let low = corner / i32(coarse_width) - 1;
+    let first_correction = first_word + padded_count;
+    if index < surrounding_count {
+        let last = vec3i(textureDimensions(correction)) - 2;
+        let cell = clamp(low + vec3i(unflatten_3d(index, surrounding)), vec3i(0), last);
+        store_value(first_correction + index, textureLoad(correction, cell, 0).x);
+    }
+    workgroupBarrier();
+
+    let dims = textureDimensions(pressure);
+    for (var i = index; i < padded_count; i += block_lanes) {
+        let cell = corner + vec3i(unflatten_3d(i, padded)) - 1;
+        var value = 0.0;
+        if is_within(cell, dims) && !gas_is_outside(vec3u(cell), dims) {
+            let place = (vec3f(cell) + 0.5) / f32(coarse_width) - 0.5 - vec3f(low);
+            value = textureLoad(pressure, cell, 0).x + blend_corrections(first_correction, place);
+        }
+        store_value(first_word + i, value);
+    }
+}
+
+// Blend the corrections at the eight coarse cell centres around the fine cell. Measure `place`
+// in coarse cell widths from the first stored centre.
+fn blend_corrections(first_correction: u32, place: vec3f) -> f32 {
+    let at = first_correction + flatten_3d(vec3u(place), surrounding);
     let up = surrounding.x;
     let far = surrounding.x * surrounding.y;
     return trilinear_f32(
-        corrections[at],
-        corrections[at + 1u],
-        corrections[at + up],
-        corrections[at + up + 1u],
-        corrections[at + far],
-        corrections[at + far + 1u],
-        corrections[at + far + up],
-        corrections[at + far + up + 1u],
+        load_value(at),
+        load_value(at + 1u),
+        load_value(at + up),
+        load_value(at + up + 1u),
+        load_value(at + far),
+        load_value(at + far + 1u),
+        load_value(at + far + up),
+        load_value(at + far + up + 1u),
         fract(place),
     );
 }
@@ -364,12 +497,12 @@ fn relax_block(
     outflow: texture_3d<f32>,
     settings: GasPressureSettings,
     corner: vec3i,
+    first_word: u32,
     index: u32,
     is_coarse: bool,
 ) -> GasPressureCells {
     let dims = textureDimensions(walls);
-    let lane = unflatten_3d(index, vec3u(block, block, block / 2u));
-    let first = vec3u(lane.xy, 2u * lane.z);
+    let first = first_in_block(index);
 
     // Compute the face weights and outflow adjustment once for all sweeps. With all faces closed,
     // these terms vanish and the old pressure decays.
@@ -402,25 +535,20 @@ fn relax_block(
     // The first cell has even z. Both shifts are even, so x and y alone determine which cell to
     // update first. Wait after each half sweep so neighbours see the new pressures.
     let parity = (first.x + first.y) % 2u;
+    let own = first_word + flatten_3d(first + 1u, padded);
+    let layer = padded.x * padded.y;
     for (var half = 0u; half < 2u * settings.sweeps; half++) {
         let i = (parity + half) % 2u;
         if !is_fixed[i] {
-            let at = flatten_3d(first + vec3u(1u, 1u, 1u + i), padded);
-            let low = vec3f(nearby[at - 1u], nearby[at - padded.x], nearby[at - padded.x * padded.y]);
-            let high = vec3f(nearby[at + 1u], nearby[at + padded.x], nearby[at + padded.x * padded.y]);
+            let at = own + i * layer;
+            let low = vec3f(load_value(at - 1u), load_value(at - padded.x), load_value(at - layer));
+            let high = vec3f(load_value(at + 1u), load_value(at + padded.x), load_value(at + layer));
             let solved = dot(low_share[i], low) + dot(high_share[i], high) - change[i];
-            nearby[at] = (1.0 - settings.relaxation) * nearby[at] + solved;
+            store_value(at, (1.0 - settings.relaxation) * load_value(at) + solved);
         }
         workgroupBarrier();
     }
-
-    let cell = corner + vec3i(first);
-    let at = flatten_3d(first + 1u, padded);
-    return GasPressureCells(
-        cell,
-        vec2f(nearby[at], nearby[at + padded.x * padded.y]),
-        vec2(is_within(cell, dims), is_within(cell + vec3i(0, 0, 1), dims)),
-    );
+    return block_cells(corner, index, vec2f(load_value(own), load_value(own + layer)), dims);
 }
 
 // Net outflow remaining after applying the pressure differences across all six faces, in cell

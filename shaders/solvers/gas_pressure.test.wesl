@@ -1,5 +1,8 @@
-// Only workgroups of 64 invocations check the gather pass. The other passes require 256. Each test
-// returns true without running its checks at other sizes.
+// The gather tests run their checks only with 64 invocations per workgroup. The other tests
+// require 256. At any other size the test returns true without checking the result.
+//
+// Keep 3 words of shared memory in use while the solver runs. Give it exactly the space it
+// needs after those words, or one word less to test what happens when it runs out.
 
 import gale_gpu::solvers::gas_pressure::{
     GasPressureCells,
@@ -9,7 +12,9 @@ import gale_gpu::solvers::gas_pressure::{
     gas_pressure_relax,
     gas_pressure_relax_coarse
 };
+import workgroup::arena::{Allocation, allocation_ok};
 import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
+import workgroup::scratch::{SCRATCH_SIZE, scratch, scratch_acquire, scratch_release, scratch_try_acquire};
 
 @group(1) @binding(0) var walls_out: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(1) var walls: texture_3d<f32>;
@@ -43,17 +48,45 @@ fn load_second(x: i32, y: i32, z: i32) -> f32 {
     return textureLoad(second, vec3i(x, y, z), 0).x;
 }
 
-fn store_first(updated: GasPressureCells) {
+const held_count = 3u;
+const marker = 0xc0ffeeu;
+
+// Mark the caller's first three words so we can detect an accidental overwrite.
+fn hold_words(ctx: WorkgroupContext) -> Allocation {
+    let held = scratch_acquire(held_count, ctx);
+    if ctx.index < held_count {
+        scratch[held.first + ctx.index] = marker;
+    }
+    workgroupBarrier();
+    return held;
+}
+
+// Check that the solver preserved the markers and freed all the space it borrowed.
+// Release the caller's words too. A failed check prevents the test from storing the result.
+fn left_memory_alone(held: Allocation, ctx: WorkgroupContext) -> bool {
+    let others = scratch_try_acquire(SCRATCH_SIZE - held_count, ctx);
+    _ = scratch_release(others, ctx);
+    var is_untouched = true;
+    for (var i = 0u; i < held_count; i++) {
+        is_untouched &= scratch[held.first + i] == marker;
+    }
+    _ = scratch_release(held, ctx);
+    return allocation_ok(others) && is_untouched;
+}
+
+fn store_first(updated: GasPressureCells, held: Allocation, ctx: WorkgroupContext) {
+    let is_valid = left_memory_alone(held, ctx);
     for (var i = 0; i < 2; i++) {
-        if updated.in_grid[i] {
+        if is_valid && updated.in_grid[i] {
             textureStore(first_out, updated.first + vec3i(0, 0, i), vec4f(updated.pressure[i]));
         }
     }
 }
 
-fn store_second(updated: GasPressureCells) {
+fn store_second(updated: GasPressureCells, held: Allocation, ctx: WorkgroupContext) {
+    let is_valid = left_memory_alone(held, ctx);
     for (var i = 0; i < 2; i++) {
-        if updated.in_grid[i] {
+        if is_valid && updated.in_grid[i] {
             textureStore(second_out, updated.first + vec3i(0, 0, i), vec4f(updated.pressure[i]));
         }
     }
@@ -62,14 +95,16 @@ fn store_second(updated: GasPressureCells) {
 // Start the unshifted pass with zero pressure from `second`.
 fn relax_once(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 256u {
-        store_first(gas_pressure_relax(walls, outflow, second, GasPressureSettings(spacing, 0u, 1u, 1.0), group, ctx.index));
+        let held = hold_words(ctx);
+        store_first(gas_pressure_relax(walls, outflow, second, GasPressureSettings(spacing, 0u, 1u, 1.0), group, ctx), held, ctx);
     }
 }
 
 // Update every cell once more, with blocks moved by half their width.
 fn relax_shifted(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 256u {
-        store_second(gas_pressure_relax(walls, outflow, first, GasPressureSettings(spacing, 4u, 1u, 1.0), group, ctx.index));
+        let held = hold_words(ctx);
+        store_second(gas_pressure_relax(walls, outflow, first, GasPressureSettings(spacing, 4u, 1u, 1.0), group, ctx), held, ctx);
     }
 }
 
@@ -97,6 +132,7 @@ fn fill_edge(@builtin(workgroup_id) cell: vec3u) {
 @setup(fill_edge, 16, 16, 16)
 @setup(relax_once, 2, 2, 2)
 @setup(relax_shifted, 3, 3, 3)
+@pipeline_override(SCRATCH_SIZE, 1003u)
 @expects(vec4(true))
 fn test_gas_pressure_crosses_blocks_when_shifted(ctx: WorkgroupContext) -> vec4<bool> {
     if WORKGROUP_SIZE != 256u {
@@ -154,6 +190,7 @@ fn fill_walled(@builtin(workgroup_id) cell: vec3u) {
 @setup(close_some, 16, 16, 16)
 @setup(fill_walled, 16, 16, 16)
 @setup(relax_once, 2, 2, 2)
+@pipeline_override(SCRATCH_SIZE, 1003u)
 @expects(vec4(true))
 fn test_gas_pressure_respects_walls_and_outside(ctx: WorkgroupContext) -> vec4<bool> {
     if WORKGROUP_SIZE != 256u {
@@ -174,8 +211,10 @@ fn fill_gathered(@builtin(workgroup_id) cell: vec3u) {
 
 fn gather(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 64u {
-        let cell = gas_pressure_gather(walls, outflow, first, spacing, group, ctx.index);
-        if ctx.index == 0u {
+        let held = hold_words(ctx);
+        let cell = gas_pressure_gather(walls, outflow, first, spacing, group, ctx);
+        let is_valid = left_memory_alone(held, ctx);
+        if is_valid && ctx.index == 0u {
             textureStore(coarse_out, group, vec4f(cell.walls, cell.outflow));
         }
     }
@@ -198,6 +237,7 @@ fn gather(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
 @setup(open_all, 16, 16, 16)
 @setup(fill_gathered, 16, 16, 16)
 @setup(gather, 5, 5, 5)
+@pipeline_override(SCRATCH_SIZE, 259u)
 @expects(vec4(true))
 fn test_gas_pressure_gather(ctx: WorkgroupContext) -> vec4<bool> {
     if WORKGROUP_SIZE != 64u {
@@ -225,13 +265,15 @@ fn fill_correction(@builtin(workgroup_id) cell: vec3u) {
 // Skip the sweeps to isolate the correction added to the initial pressure of 0.5.
 fn correct(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 256u {
-        store_second(gas_pressure_correct(walls, outflow, first, coarse, GasPressureSettings(spacing, 0u, 0u, 1.0), group, ctx.index));
+        let held = hold_words(ctx);
+        store_second(gas_pressure_correct(walls, outflow, first, coarse, GasPressureSettings(spacing, 0u, 0u, 1.0), group, ctx), held, ctx);
     }
 }
 
 fn correct_shifted(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 256u {
-        store_second(gas_pressure_correct(walls, outflow, first, coarse, GasPressureSettings(spacing, 4u, 0u, 1.0), group, ctx.index));
+        let held = hold_words(ctx);
+        store_second(gas_pressure_correct(walls, outflow, first, coarse, GasPressureSettings(spacing, 4u, 0u, 1.0), group, ctx), held, ctx);
     }
 }
 
@@ -258,6 +300,7 @@ fn has_correction() -> vec3<bool> {
 @texture_view(coarse, coarse_out)
 @setup(fill_correction, 16, 16, 16)
 @setup(correct, 2, 2, 2)
+@pipeline_override(SCRATCH_SIZE, 1067u)
 @expects(vec3(true))
 fn test_gas_pressure_correct(ctx: WorkgroupContext) -> vec3<bool> {
     if WORKGROUP_SIZE != 256u {
@@ -278,6 +321,7 @@ fn test_gas_pressure_correct(ctx: WorkgroupContext) -> vec3<bool> {
 @texture_view(coarse, coarse_out)
 @setup(fill_correction, 16, 16, 16)
 @setup(correct_shifted, 3, 3, 3)
+@pipeline_override(SCRATCH_SIZE, 1067u)
 @expects(vec3(true))
 fn test_gas_pressure_correct_shifted(ctx: WorkgroupContext) -> vec3<bool> {
     if WORKGROUP_SIZE != 256u {
@@ -293,7 +337,8 @@ fn fill_corners(@builtin(workgroup_id) cell: vec3u) {
 
 fn relax_coarse(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 256u {
-        store_first(gas_pressure_relax_coarse(walls, outflow, second, GasPressureSettings(0.5, 0u, 1u, 1.0), group, ctx.index));
+        let held = hold_words(ctx);
+        store_first(gas_pressure_relax_coarse(walls, outflow, second, GasPressureSettings(0.5, 0u, 1u, 1.0), group, ctx), held, ctx);
     }
 }
 
@@ -310,6 +355,7 @@ fn relax_coarse(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
 @setup(open_all, 5, 5, 5)
 @setup(fill_corners, 5, 5, 5)
 @setup(relax_coarse, 1, 1, 1)
+@pipeline_override(SCRATCH_SIZE, 1003u)
 @expects(vec3(true))
 fn test_gas_pressure_relax_coarse(ctx: WorkgroupContext) -> vec3<bool> {
     if WORKGROUP_SIZE != 256u {
@@ -320,4 +366,78 @@ fn test_gas_pressure_relax_coarse(ctx: WorkgroupContext) -> vec3<bool> {
         is_near(load_first(0, 1, 0), 2.0 / 3.0),
         load_first(4, 2, 2) == 0.0,
     );
+}
+
+// With one word missing, the pass must copy 0.5 into the initially empty output.
+// With enough space, the pressure at (8, 6, 6) would rise to 0.5 + 6 × 2² / 6 = 4.5.
+@texture(walls_out, rgba16float, 16, 16, 16)
+@texture_view(walls, walls_out)
+@texture(outflow_out, r32float, 16, 16, 16)
+@texture_view(outflow, outflow_out)
+@texture(first_out, r32float, 16, 16, 16)
+@texture_view(first, first_out)
+@texture(second_out, r32float, 16, 16, 16)
+@texture_view(second, second_out)
+@texture(coarse_out, rgba32float, 5, 5, 5)
+@texture_view(coarse, coarse_out)
+@setup(open_all, 16, 16, 16)
+@setup(fill_edge, 16, 16, 16)
+@setup(fill_correction, 16, 16, 16)
+@setup(relax_shifted, 3, 3, 3)
+@pipeline_override(SCRATCH_SIZE, 1002u)
+@expects(vec3(true))
+fn test_gas_pressure_relax_without_memory(ctx: WorkgroupContext) -> vec3<bool> {
+    if WORKGROUP_SIZE != 256u {
+        return vec3(true);
+    }
+    return vec3(load_second(8, 6, 6) == 0.5, load_second(7, 6, 7) == 0.5, load_second(15, 15, 15) == 0.5);
+}
+
+// With one word missing, both pressures must stay at 0.5. Applying the correction would
+// raise the pressure at (6, 7, 9) to 0.5 + 11.375 = 11.875.
+@texture(walls_out, rgba16float, 16, 16, 16)
+@texture_view(walls, walls_out)
+@texture(outflow_out, r32float, 16, 16, 16)
+@texture_view(outflow, outflow_out)
+@texture(first_out, r32float, 16, 16, 16)
+@texture_view(first, first_out)
+@texture(second_out, r32float, 16, 16, 16)
+@texture_view(second, second_out)
+@texture(coarse_out, rgba32float, 5, 5, 5)
+@texture_view(coarse, coarse_out)
+@setup(fill_correction, 16, 16, 16)
+@setup(correct, 2, 2, 2)
+@pipeline_override(SCRATCH_SIZE, 1066u)
+@expects(vec2(true))
+fn test_gas_pressure_correct_without_memory(ctx: WorkgroupContext) -> vec2<bool> {
+    if WORKGROUP_SIZE != 256u {
+        return vec2(true);
+    }
+    return vec2(load_second(6, 7, 9) == 0.5, load_second(2, 9, 4) == 0.5);
+}
+
+fn fill_coarse(@builtin(workgroup_id) cell: vec3u) {
+    textureStore(coarse_out, cell, vec4f(3.0));
+}
+
+// With one word missing, gather must write zeros. Set each channel to 3 to catch a skipped write.
+@texture(walls_out, rgba16float, 16, 16, 16)
+@texture_view(walls, walls_out)
+@texture(outflow_out, r32float, 16, 16, 16)
+@texture_view(outflow, outflow_out)
+@texture(first_out, r32float, 16, 16, 16)
+@texture_view(first, first_out)
+@texture(coarse_out, rgba32float, 5, 5, 5)
+@texture_view(coarse, coarse_out)
+@setup(open_all, 16, 16, 16)
+@setup(fill_gathered, 16, 16, 16)
+@setup(fill_coarse, 5, 5, 5)
+@setup(gather, 5, 5, 5)
+@pipeline_override(SCRATCH_SIZE, 258u)
+@expects(true)
+fn test_gas_pressure_gather_without_memory(ctx: WorkgroupContext) -> bool {
+    if WORKGROUP_SIZE != 64u {
+        return true;
+    }
+    return all(textureLoad(coarse, vec3i(1, 1, 1), 0) == vec4f(0.0));
 }
