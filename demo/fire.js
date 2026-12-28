@@ -124,6 +124,9 @@ async function main() {
     for (let i = 0; i < steps; i++) writeStep(i);
     writeView();
 
+    // A fireball swells quickly, so balance the flow more carefully until a second after it.
+    box.setPairs(time < puffEnd + 1 ? 2 : 1);
+
     const encoder = device.createCommandEncoder();
     const clock = steps > 0 ? timer : null;
     const physics = encoder.beginComputePass({ timestampWrites: clock?.writes(0) });
