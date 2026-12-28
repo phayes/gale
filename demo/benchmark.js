@@ -86,8 +86,8 @@ const FIRST_STEP = 0x10000;
 const GRIDS = [128, 256, 1024].flatMap((size) => [
   { name: `Water, ${size} × ${size}`, shader: 'benchmark_water', passes: ['step_water'], stride: 8, size },
   { name: `Water at rest, ${size} × ${size}`, shader: 'benchmark_water', passes: ['step_water'], stride: 8, size, rests: true },
-  { name: `Soft ground, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 20, size },
-  { name: `Soft ground at rest, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 20, size, rests: true },
+  { name: `Soft ground, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 12, size },
+  { name: `Soft ground at rest, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 12, size, rests: true },
 ]);
 
 // Compare full smoke steps at three resolutions of the same 4 m × 6 m × 4 m box. At demo

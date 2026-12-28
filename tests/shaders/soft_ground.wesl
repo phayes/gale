@@ -5,10 +5,12 @@ import gale_gpu::effects::soft_ground::{
     GroundCell,
     GroundMaterial,
     ground_open,
+    ground_pack,
     ground_press,
     ground_refill,
     ground_slump,
-    ground_spread
+    ground_spread,
+    ground_unpack
 };
 import nibe_gpu::geom::sphere::sphere_ray_interval;
 import nibe_gpu::memory::index::flatten_2d;
@@ -21,14 +23,14 @@ const sand = GroundMaterial(0.2, 0.3, 0.65, 10.0);
 
 // Centre and radius.
 @group(0) @binding(0) var<uniform> ball: vec4f;
-@group(0) @binding(1) var<storage> old_cells: array<GroundCell>;
-@group(0) @binding(2) var<storage, read_write> new_cells: array<GroundCell>;
+@group(0) @binding(1) var<storage> old_cells: array<array<u32, 3>>;
+@group(0) @binding(2) var<storage, read_write> new_cells: array<array<u32, 3>>;
 
 // At the edge of the grid, the cell itself takes the place of a missing neighbour.
 fn neighbour(cell: vec2i, offset: vec2i) -> GroundCell {
     let other = cell + offset;
     let inside = all(other >= vec2i(0)) && all(other < vec2i(size));
-    return old_cells[flatten_2d(vec2u(select(cell, other, inside)), size)];
+    return ground_unpack(old_cells[flatten_2d(vec2u(select(cell, other, inside)), size)]);
 }
 
 // Search upwards from the bottom of the sand to 0.5 above the untouched surface.
@@ -67,7 +69,7 @@ fn press_objects(@builtin(global_invocation_id) id: vec3u) {
     let g = neighbour(p, vec2i(-1, 1));
     let h = neighbour(p, vec2i(1, 1));
     var cell = ground_slump(
-        old_cells[flatten_2d(id.xy, size)],
+        neighbour(p, vec2i(0)),
         vec4f(a.height, b.height, c.height, d.height),
         vec4f(a.ceiling, b.ceiling, c.ceiling, d.ceiling),
         vec4f(e.height, f.height, g.height, h.height),
@@ -81,7 +83,7 @@ fn press_objects(@builtin(global_invocation_id) id: vec3u) {
     // Use the lower of the ball and the log at this cell.
     let column = vec3f(f32(id.x) + 0.5, 0.0, f32(id.y) + 0.5) * spacing;
     let log = capsule_underside(column, vec3f(0.5, 0.05, 0.5), vec3f(2.5, 0.05, 0.5), 0.1, sand.depth);
-    new_cells[flatten_2d(id.xy, size)] = ground_press(cell, min(underside(p), log), sand);
+    new_cells[flatten_2d(id.xy, size)] = ground_pack(ground_press(cell, min(underside(p), log), sand));
 }
 
 @compute @workgroup_size(8, 8)
@@ -90,11 +92,12 @@ fn spread_material(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
     let p = vec2i(id.xy);
-    new_cells[flatten_2d(id.xy, size)] = ground_spread(
-        old_cells[flatten_2d(id.xy, size)],
+    let cell = ground_spread(
+        neighbour(p, vec2i(0)),
         neighbour(p, vec2i(-1, 0)),
         neighbour(p, vec2i(1, 0)),
         neighbour(p, vec2i(0, -1)),
         neighbour(p, vec2i(0, 1)),
     );
+    new_cells[flatten_2d(id.xy, size)] = ground_pack(cell);
 }

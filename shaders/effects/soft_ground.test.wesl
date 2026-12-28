@@ -4,10 +4,12 @@ import gale_gpu::effects::soft_ground::{
     GroundCell,
     GroundMaterial,
     ground_open,
+    ground_pack,
     ground_press,
     ground_refill,
     ground_slump,
-    ground_spread
+    ground_spread,
+    ground_unpack
 };
 import nibe_gpu::hash::float::hash_to_unit_vec3f;
 import nibe_gpu::hash::integer::pcg3d;
@@ -20,6 +22,29 @@ const material = GroundMaterial(0.2, 0.25, 0.5, 10.0);
 // Returns a cell that no object has pressed yet.
 fn unpressed(height: f32, loose: f32, ceiling: f32, exit_distance: f32) -> GroundCell {
     return GroundCell(height, loose, ceiling, exit_distance, 0.0);
+}
+
+// Packing may shift material between the surface and the loose layer, but their sum stays at
+// 0.1 + 0.03. The ceiling may only go down.
+@expects(vec4(true))
+fn test_ground_pack() -> vec4<bool> {
+    let cell = ground_unpack(ground_pack(GroundCell(0.1, 0.03, 0.3, 2.5, -0.15)));
+    let low = ground_unpack(ground_pack(GroundCell(-0.1, 0.0, -0.1, 0.0, -0.1)));
+    return vec4(
+        abs(cell.height + cell.loose - 0.13) < 1e-7 && abs(cell.loose - 0.03) < 3e-5,
+        cell.ceiling <= 0.3 && cell.ceiling > 0.299 && low.ceiling <= -0.1 && low.ceiling > -0.1003,
+        cell.exit_distance == 2.5 && abs(cell.pressed + 0.15) < 2e-4,
+        low.height == bitcast<f32>(bitcast<u32>(-0.1)) && low.loose == 0.0,
+    );
+}
+
+// Open ground stays open: without an object above it, 15% of the 0.4 of loose material settles in
+// one pass.
+@expects(vec2(true))
+fn test_ground_pack_open() -> vec2<bool> {
+    let cell = ground_unpack(ground_pack(unpressed(0.0, 0.4, ground_open, 0.0)));
+    let next = ground_spread(cell, cell, cell, cell, cell);
+    return vec2(cell.ceiling > 10000.0, abs(next.height - 0.06) < 2e-4 && abs(next.height + next.loose - 0.4) < 1e-6);
 }
 
 // Pressing from 0.1 to -0.1 displaces the whole 0.1 rim. A quarter of the untouched 0.1 below
