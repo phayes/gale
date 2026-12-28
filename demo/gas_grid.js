@@ -21,13 +21,6 @@ const GROUP = 4;
 const BLOCK = 8;
 const COARSE_WIDTH = 4;
 
-// Cells along each side of a block in the map of where there is gas. Match `cover_width` in
-// `gas_passes.wesl`.
-const COVER_WIDTH = 4;
-
-// Choices for how many extra cells to search around each of those blocks, in increasing order.
-const COVER_MARGINS = [0, 1, 2, 4, 6];
-
 const LINEAR = { magFilter: 'linear', minFilter: 'linear' };
 const VOLUME_USAGE = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
 
@@ -199,32 +192,6 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     destroy() {
       [...textures, ...stepBuffers, balance].forEach((resource) => resource.destroy());
     },
-  };
-}
-
-// Prepare a small map of where the grid holds gas, so that drawing can skip the rest. Bind `cover`
-// in the drawing shader and call `record` once per frame after the last step. Pass `gas_passes` as
-// `shader` and a grid from `createGasGrid`. Set `leastGas` to the lowest density you draw.
-export async function createCover(device, shader, { cells, gas, smooth }, leastGas = 0.002) {
-  const size = cells.map((n) => n / COVER_WIDTH);
-  const texture = volumeTexture(device, 'cover', 'rgba8unorm', size);
-  const cover = texture.createView();
-  const groups = size.map((n) => Math.ceil(n / GROUP));
-  const passes = await Promise.all(COVER_MARGINS.map(async (margin) => {
-    const pipeline = await computeMaker(device)(shader, 'cover_gas', 'auto', { cover_margin: margin, least_gas: leastGas });
-    return { ...gasPass(device, pipeline, { 1: smooth, 3: gas, 10: cover }), groups };
-  }));
-  return {
-    cover,
-
-    // Set `curls` to the scale of the fine curls in cell widths. They move the gas by up to 2.5
-    // times that along each axis, apart from rare longer jumps. The map finds gas up to 1.5 cells
-    // away on its own.
-    record(encoder, curls = 0) {
-      const margin = COVER_MARGINS.findIndex((cellsAway) => cellsAway >= 2.5 * curls - 1.5);
-      runPass(encoder, passes.at(margin));
-    },
-    destroy: () => texture.destroy(),
   };
 }
 

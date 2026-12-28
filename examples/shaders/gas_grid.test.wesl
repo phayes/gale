@@ -1,4 +1,4 @@
-import demo::gas_grid::{empty_ahead, is_outer, step_along, touches_inside};
+import demo::gas_grid::{is_outer, step_along, touches_inside};
 import gale_gpu::solvers::gas::{gas_move_velocity, gas_release};
 import nibe_gpu::diff::stencil::{face_divergence_3d, face_gradient_3d};
 import nibe_gpu::numerics::poisson::relax_poisson_3d;
@@ -125,35 +125,6 @@ fn speeds_up_within_limit() -> vec2<bool> {
         fastest = max(fastest, length(textureLoad(velocity, cell_at(i), 0).xyz));
     }
     return vec2(fastest > 2.0, fastest < 3.61);
-}
-
-// Mark gas in one texel of an otherwise empty map.
-fn mark_gas() {
-    textureStore(velocity_out, vec3u(5, 2, 3), vec4f(1.0));
-}
-
-// Measure in texels from the low corner of the map, with texel centres at halves. The first ray
-// starts 0.2 of the way from the centre of texel 1 to the centre of texel 2 along x, and 0.4 of the
-// way along y. With steps of half a texel along x, it reaches the next centre after
-// 0.8 / 0.5 = 1.6 steps. Going back takes 0.2 / 0.5 = 0.4 steps. Moving 0.4 texels per step down y as
-// well, it first reaches a centre there, after 0.4 / 0.4 = 1 step.
-//
-// The other rays start between texels 4 and 5, next to the gas, and between 6 and 7, just past it.
-@texture(velocity_out, rgba16float, 8, 8, 8)
-@texture_view(velocity, velocity_out)
-@sampler(smooth_sampler, linear, clamp_to_edge)
-@setup(mark_gas)
-@expects(vec4(true))
-fn test_jumps_over_empty_space() -> vec4<bool> {
-    let start = vec3f(1.7, 2.9, 3.6) / 8.0;
-    let ahead = vec3f(0.5, 0.0, 0.0) / 8.0;
-    return vec4(
-        abs(empty_ahead(velocity, smooth_sampler, start, ahead) - 1.6) < 1e-4,
-        abs(empty_ahead(velocity, smooth_sampler, start, -ahead) - 0.4) < 1e-4,
-        abs(empty_ahead(velocity, smooth_sampler, start, vec3f(0.5, -0.4, 0.0) / 8.0) - 1.0) < 1e-4,
-        empty_ahead(velocity, smooth_sampler, vec3f(4.7, 2.9, 3.6) / 8.0, ahead) == 0.0
-            && empty_ahead(velocity, smooth_sampler, vec3f(6.7, 2.9, 3.6) / 8.0, ahead) > 1.0,
-    );
 }
 
 @texture(velocity_out, rgba16float, 8, 8, 8)

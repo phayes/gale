@@ -70,18 +70,6 @@ override relaxation = 1.5;
 @group(0) @binding(13) var pressure_out: texture_storage_3d<r32float, write>;
 @group(0) @binding(14) var walls_out: texture_storage_3d<rgba16float, write>;
 
-// Gas density in red.
-@group(0) @binding(3) var gas: texture_3d<f32>;
-// 1 for blocks with gas in or near them, 0 for the rest.
-@group(0) @binding(10) var cover_out: texture_storage_3d<rgba8unorm, write>;
-// Cells along each side of a block in `cover_out`. Match `COVER_WIDTH` in `demo/gas_grid.js`.
-const cover_width = 4u;
-// Extra cells to search around each block, from 0 to 6, for shaders that draw gas away from its
-// own cell.
-override cover_margin: u32 = 0;
-// Lowest density that the drawing shaders show.
-override least_gas = 0.002;
-
 // Find how the air turns around each cell centre from the six neighbouring velocities.
 @compute @workgroup_size(4, 4, 4)
 fn measure_spin(@builtin(global_invocation_id) cell: vec3u) {
@@ -359,50 +347,6 @@ fn error_at(cell: vec3u) -> f32 {
         balanced += textureLoad(walls, cell + next, 0)[axis] * (textureLoad(pressure, cell + next, 0).x - own);
     }
     return textureLoad(outflow, cell, 0).x - balanced / (spacing * spacing);
-}
-
-// Blocks along each side of a workgroup in `cover_gas`, and samples along each side of a block.
-const cover_group = 4u;
-const samples_per_block = cover_width / 2u;
-// Largest number of samples along each axis, with a margin of 6 cells.
-const most_samples = cover_group * samples_per_block + 6u;
-// One row of samples along x per element, with one bit per sample.
-var<workgroup> gas_rows: array<atomic<u32>, most_samples * most_samples>;
-
-// Mark the blocks of `cover_width` cells per axis that hold gas, or have some within
-// `cover_margin` cells. Run this once per frame before drawing. The drawing shaders skip the rest
-// with `empty_ahead`.
-@compute @workgroup_size(cover_group, cover_group, cover_group)
-fn cover_gas(
-    @builtin(workgroup_id) group: vec3u,
-    @builtin(local_invocation_id) local: vec3u,
-    @builtin(local_invocation_index) lane: u32,
-) {
-    // Sample where eight cells meet to read their average at once. One cell with enough gas makes
-    // the average at least an eighth of that. Neighbouring blocks share most of their samples, so
-    // take each one once and note the result as a bit.
-    let size = vec3f(textureDimensions(gas));
-    let first = vec3f(group * cover_group * cover_width) - f32(cover_margin) + 1.0;
-    let side = cover_group * samples_per_block + cover_margin;
-    for (var i = lane; i < side * side * side; i += cover_group * cover_group * cover_group) {
-        let step = vec3u(i, i / side, i / (side * side)) % side;
-        let average = textureSampleLevel(gas, smooth_sampler, (first + 2.0 * vec3f(step)) / size, 0.0).x;
-        if average >= 0.125 * least_gas {
-            atomicOr(&gas_rows[step.z * most_samples + step.y], 1u << step.x);
-        }
-    }
-    workgroupBarrier();
-
-    // Look for gas in the block and its margin.
-    let near = samples_per_block + cover_margin;
-    let corner = local * samples_per_block;
-    var found = 0u;
-    for (var i = 0u; i < near * near; i++) {
-        let row = corner.yz + vec2u(i % near, i / near);
-        found |= atomicLoad(&gas_rows[row.y * most_samples + row.x]);
-    }
-    found = extractBits(found, corner.x, near);
-    textureStore(cover_out, group * cover_group + local, vec4f(select(0.0, 1.0, found != 0u)));
 }
 
 // Use the pressure difference across each face to adjust the air speed through its open

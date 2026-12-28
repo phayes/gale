@@ -2,7 +2,7 @@
 // burns.
 
 import { computeMaker } from './sea.js';
-import { STEP, createCover, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
+import { STEP, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
 
 // Allow 192 bytes for `FireSettings` in `fire_scene.wesl`, including padding.
 const STEP_BYTES = 192;
@@ -31,7 +31,6 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
     createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes: STEP_BYTES, pairs, hasCoarse }),
     ...['gather', 'light_fire', 'light_ground'].map((entry) => compute(lightShader, entry)),
   ]);
-  const cover = await createCover(device, sharedShader, grid);
   const lightCells = cells.map((n) => n / 2);
   const lightTexture = volumeTexture(device, 'light', 'rgba16float', lightCells);
   const lightView = lightTexture.createView();
@@ -62,7 +61,6 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
     light: lightView,
     lamps,
     groundLight,
-    cover: cover.cover,
 
     // Write the settings for step `index`, starting at zero each frame. With padding,
     // `material` starts at byte 96 and `fire` at byte 160.
@@ -76,10 +74,8 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
       grid.writeStep(index, floats);
     },
 
-    // Find where there is gas, then update the lamps and their light once per frame, after the
-    // last step. Pass the scale of the fine curls as `curls`.
-    shade(encoder, curls = 1) {
-      cover.record(encoder, curls);
+    // Update the lamps and their light once per frame, after the last step.
+    shade(encoder) {
       encoder.setPipeline(gathering.pipeline);
       encoder.setBindGroup(0, gathering.group);
       encoder.dispatchWorkgroups(...LAMP_COUNTS);
@@ -96,7 +92,7 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
 
     destroy() {
       grid.destroy();
-      [cover, lightTexture, groundTexture, lamps].forEach((resource) => resource.destroy());
+      [lightTexture, groundTexture, lamps].forEach((resource) => resource.destroy());
     },
   };
 }

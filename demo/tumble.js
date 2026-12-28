@@ -8,7 +8,7 @@
 import {
   GpuTimer, drawingTargets, limit, loadShader, openDevice, orbit, runFrames, showFailure,
 } from './common.js';
-import { MOST_STEPS, STEP, createCover } from './gas_grid.js';
+import { MOST_STEPS, STEP } from './gas_grid.js';
 import { packSolids, solidsBufferSize } from './scene_solids.mjs';
 import { bindGroup, computeMaker } from './sea.js';
 import {
@@ -93,8 +93,6 @@ async function main() {
       fragment: { module: smokeDrawShader, entryPoint: 'blend_smoke', targets: [{ format: linearFormat, blend: { color: behind, alpha: behind } }] },
     }),
   ]);
-
-  const cover = await createCover(device, sharedGas, gas);
 
   // Bind only the resources the pipeline's entry point uses.
   const group = (pipeline, uses) => bindGroup(device, pipeline.getBindGroupLayout(0), (
@@ -196,7 +194,6 @@ async function main() {
       pass.dispatchWorkgroups(Math.ceil(count / 64));
     }
     for (let i = 0; i < steps; i++) gas.step(pass, i);
-    cover.record(pass);
     pass.end();
   }
 
@@ -208,7 +205,7 @@ async function main() {
   function drawScene(encoder, { colour, depth }, clock) {
     if (depth !== smokeDepth) {
       smokeDepth = depth;
-      smokeGroup = group(drawSmoke, { 0: viewBuffer, 5: gas.gas, 6: gas.smooth, 7: depth.createView(), 8: cover.cover });
+      smokeGroup = group(drawSmoke, { 0: viewBuffer, 5: gas.gas, 6: gas.smooth, 7: depth.createView() });
     }
     const { querySet, beginningOfPassWriteIndex, endOfPassWriteIndex } = clock?.writes(2) ?? {};
     const picture = context.getCurrentTexture().createView({ format: linearFormat });

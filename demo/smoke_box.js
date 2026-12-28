@@ -1,7 +1,7 @@
 // Simulate and light a fixed box of smoke for the demo and benchmark.
 
 import { computeMaker } from './sea.js';
-import { STEP, createCover, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
+import { STEP, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
 
 // Byte sizes of `SmokeStep` and `SmokeView` including shader padding in
 // `smoke_scene.wesl`.
@@ -24,7 +24,6 @@ export async function createSmokeBox(device, [sharedShader, stepShader, lightSha
     createGasGrid(device, [sharedShader, stepShader], settings),
     computeMaker(device)(lightShader, 'light_smoke'),
   ]);
-  const cover = await createCover(device, sharedShader, grid);
   const lightCells = cells.map((n) => n / 2);
   const lightTexture = volumeTexture(device, 'light', 'rgba16float', lightCells);
   const lightView = lightTexture.createView();
@@ -40,7 +39,6 @@ export async function createSmokeBox(device, [sharedShader, stepShader, lightSha
     size,
     origin,
     light: lightView,
-    cover: cover.cover,
 
     // Upload settings for step `index`, counting from zero each frame. Padding at float
     // indices 22 and 23 aligns `material` at byte 96 in `SmokeStep`.
@@ -52,10 +50,8 @@ export async function createSmokeBox(device, [sharedShader, stepShader, lightSha
       grid.writeStep(index, floats);
     },
 
-    // Find where there is smoke and recompute its light and shadows once per frame, after the last
-    // step. Pass the scale of the fine curls as `curls`.
-    shade(encoder, curls = 0.6) {
-      cover.record(encoder, curls);
+    // Recompute smoke lighting and shadows once per frame after the last step.
+    shade(encoder) {
       runPass(encoder, lighting, lightCells);
     },
 
@@ -66,7 +62,8 @@ export async function createSmokeBox(device, [sharedShader, stepShader, lightSha
     },
 
     destroy() {
-      [grid, cover, lightTexture].forEach((resource) => resource.destroy());
+      grid.destroy();
+      lightTexture.destroy();
     },
   };
 }

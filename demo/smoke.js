@@ -30,7 +30,7 @@ async function main() {
     createSmokeBox(device, shaders, viewBuffer, { cells: CELLS, spacing: SPACING }),
     createCurls(device, bake),
   ]);
-  const painter = await createPainter(device, canvas, draw, [viewBuffer, box.smooth, box.gas, box.light, curls, repeating, box.cover]);
+  const painter = await createPainter(device, canvas, draw, [viewBuffer, box.smooth, box.gas, box.light, curls, repeating]);
 
   const timer = timed ? new GpuTimer(device) : null;
   controls.addEventListener('submit', (event) => event.preventDefault());
@@ -103,7 +103,7 @@ async function main() {
     const clock = steps > 0 ? timer : null;
     const physics = encoder.beginComputePass({ timestampWrites: clock?.writes(0) });
     for (let i = 0; i < steps; i++) box.step(physics, i);
-    box.shade(physics, Number(controls.detail.value));
+    box.shade(physics);
     physics.end();
     const showReport = steps > 0 ? report(encoder) : null;
     painter.draw(encoder, clock);

@@ -5,7 +5,6 @@
 import nibe_gpu::colour::tone_map::tone_map_aces_narkowicz_vec3f;
 import nibe_gpu::filtering::dither::bayer_threshold;
 import nibe_gpu::light::medium::beer_lambert;
-import package::gas_grid::empty_ahead;
 import package::smoke_scene::smoke_density;
 import package::tumble_scene::{
     TumbleView, near, skylight, smoke_span, smoke_spacing, smoke_thickness, smoke_uv, sun_through_smoke, sunlight
@@ -16,8 +15,6 @@ import package::tumble_scene::{
 @group(0) @binding(6) var smooth_sampler: sampler;
 // Four depth samples per pixel mark where the smoke meets the scene.
 @group(0) @binding(7) var scene_depth: texture_depth_multisampled_2d;
-// Use `cover_gas` to find where the grid holds smoke.
-@group(0) @binding(8) var cover: texture_3d<f32>;
 
 // Draw one triangle large enough to fill the screen.
 @vertex
@@ -50,26 +47,15 @@ fn blend_smoke(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let start = bayer_threshold(vec2u(position.xy), 4u);
     var light = vec3f(0.0);
     var clear = vec4f(1.0);
-    var is_empty = true;
-    let uv_step = stride * (smoke_uv(ray) - smoke_uv(vec3f(0.0)));
     for (var i = 0.0; i < steps; i += 1.0) {
-        // Jump over empty parts of the grid.
         let depth = span.x + (i + start) * stride;
-        if is_empty {
-            let ahead = empty_ahead(cover, smooth_sampler, smoke_uv(view.eye + depth * ray), uv_step);
-            if ahead > 0.0 {
-                i += ceil(ahead) - 1.0;
-                continue;
-            }
-        }
         let in_front = vec4f(vec4f(depth) < hits);
         if all(clear * in_front < vec4f(0.005)) {
             break;
         }
         let point = view.eye + depth * ray;
         let density = smoke_density(gas, smooth_sampler, smoke_uv(point));
-        is_empty = density < 0.002;
-        if is_empty {
+        if density < 0.002 {
             continue;
         }
 
