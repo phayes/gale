@@ -234,15 +234,19 @@ fn relax_block(corner: vec3i, lane: vec3u, is_coarse: bool) {
             high_open[axis] = textureLoad(walls, vec3u(cell) + step_along(axis), 0)[axis];
         }
         let total = dot(low_open + high_open, vec3f(1.0));
-        let scale = select(relaxation / total, 0.0, total == 0.0);
+        var scale = 0.0;
+        if total > 0.0 {
+            scale = relaxation / total;
+        }
         low_share[i] = scale * low_open;
         high_share[i] = scale * high_open;
         change[i] = scale * spacing * spacing * textureLoad(outflow, cell, 0).x;
     }
     workgroupBarrier();
 
-    // This is `relax_poisson_3d` from Nibe with its fixed factors worked out above. Shifts are
-    // even, so a cell has the same parity in its block and in the grid.
+    // This is `relax_poisson_3d` from Nibe with its fixed factors worked out above, except that
+    // the pressure of a cell inside a solid fades instead of staying the same. Shifts are even, so
+    // a cell has the same parity in its block and in the grid.
     let parity = (first.x + first.y) % 2u;
     for (var half = 0u; half < 2u * sweeps; half++) {
         let i = (parity + half) % 2u;

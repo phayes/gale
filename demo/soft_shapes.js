@@ -140,7 +140,8 @@ export function createShapes(device) {
 }
 
 // Return about how fast the fastest group moves in metres per second, including points up to a metre
-// from its centre as it turns. `seconds` is the length of the step between the two stored poses.
+// from its centre as it turns. `seconds` is the length of the step between the two stored poses. This
+// misses a shape that only swells and shrinks, so wait a while before you treat it as still.
 export function fastestGroup(poses, seconds) {
   const speeds = SHAPES.flatMap((shape, object) => Array.from({ length: shape.groups }, (_, group) => {
     const at = (object * MOST_GROUPS + group) * POSE_FLOATS;

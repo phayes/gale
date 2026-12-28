@@ -46,10 +46,9 @@ export function runPass(encoder, { pipeline, group, groups }, size) {
 // Create a grid for smoke or mist. Give the x, y and z counts in `cells` as multiples of
 // 4 and a positive cell width `spacing` in metres.
 //
-// Each step balances the flow with `pairs` pairs of pressure passes. Start with 1 for a low layer
-// of mist and 2 for smoke. Set `hasCoarse` to true for gas that expands quickly, such as fire, and
-// for grids with more than about 100 cells along an axis. It makes each pair slower but carries
-// pressure much further.
+// Each step balances the flow with `pairs` pairs of pressure passes. Start with 1 for smoke and
+// mist. Set `hasCoarse` to true for gas that expands quickly, such as fire, and for grids with more
+// than about 100 cells along an axis. It makes each pair slower but carries pressure much further.
 //
 // Supply `gas_passes` first, followed by a shader with `move_gas` and `push_gas` using
 // the bindings in `smoke_step`. Set `stepBytes` to the size of that shader's step

@@ -25,17 +25,21 @@ export function profileDevice(device) {
   let totals = new Map();
   let frames = 0;
 
-  // While measuring, draw the next frame as soon as the GPU finishes this one and tell the page
-  // that 1/60 s has passed. Afterwards, draw at the usual rate again.
+  // While measuring, draw the next frame once the GPU has finished all submitted work and tell the
+  // page that 1/60 s has passed. Afterwards, draw at the usual rate, but keep counting from the
+  // page's time so that it never jumps.
   const nextFrame = window.requestAnimationFrame.bind(window);
   let clock = performance.now();
+  let ahead = null;
   window.requestAnimationFrame = (draw) => {
     if (frames >= FRAMES) {
       return nextFrame((now) => {
-        clock = now;
-        draw(now);
+        ahead ??= clock - now;
+        clock = now + ahead;
+        draw(clock);
       });
     }
+    ahead = null;
     clock += 1000 / 60;
     device.queue.onSubmittedWorkDone().then(() => draw(clock));
   };
