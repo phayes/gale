@@ -80,8 +80,9 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
     // nearest corner lies half a diagonal closer to the camera than the centre.
     let grass_patch = blade_patch(id.x, arrayLength(&blades));
     let centre = vec3f(grass_patch.centre.x, 0.0, grass_patch.centre.y);
-    let to_camera = normalize(scene.camera - centre);
-    if meadow_share(scene, centre + 0.7071068 * grass_patch.size * to_camera) >= 1.0 {
+    let to_camera = scene.camera - centre;
+    let reach = min(0.7071068 * grass_patch.size / max(length(to_camera), 1e-6), 1.0);
+    if meadow_share(scene, centre + reach * to_camera) >= 1.0 {
         return;
     }
     let shape = blade_shape(id.x, arrayLength(&blades));

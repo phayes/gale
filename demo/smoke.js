@@ -103,7 +103,7 @@ async function main() {
     const clock = steps > 0 ? timer : null;
     const physics = encoder.beginComputePass({ timestampWrites: clock?.writes(0) });
     for (let i = 0; i < steps; i++) box.step(physics, i);
-    box.shade(physics);
+    box.shade(physics, Number(controls.detail.value));
     physics.end();
     const showReport = steps > 0 ? report(encoder) : null;
     painter.draw(encoder, clock);

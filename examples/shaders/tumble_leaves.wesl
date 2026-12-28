@@ -41,6 +41,12 @@ fn new_leaf(index: u32, height: f32) -> TumbleLeaf {
     return TumbleLeaf(ParticleState_3d(position, vec3f(0.0)), facing);
 }
 
+// Return whether the leaf lies flat on the ground.
+fn is_flat(leaf: TumbleLeaf) -> bool {
+    let normal = quat_rotate(leaf.orientation, vec3f(0.0, 1.0, 0.0));
+    return leaf.motion.position.y < 2.0 * leaf_radius && abs(normal.y) > 0.999;
+}
+
 @compute @workgroup_size(64)
 fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= arrayLength(&leaves) {
@@ -52,14 +58,15 @@ fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
     }
     var leaf = leaves[id.x];
 
-    // A leaf that rests on the ground has no velocity at all. Leave it until a shape comes near.
-    // The wind doesn't reach that low.
-    let is_low = leaf.motion.position.y < 2.0 * leaf_radius;
-    if is_low && all(leaf.motion.velocity == vec3f(0.0)) && !has_solid_near(leaf.motion.position) {
-        return;
-    }
     if length(leaf.motion.position.xz) > field_radius {
         leaves[id.x] = new_leaf(id.x, mix(2.5, 4.5, random(id.x, settings.frame, 4u).x));
+        return;
+    }
+
+    // A leaf that rests lies flat on the ground and has no velocity at all. Leave it until a shape
+    // comes near. The wind doesn't reach that low.
+    let is_still = all(leaf.motion.velocity == vec3f(0.0));
+    if is_still && is_flat(leaf) && !has_solid_near(leaf.motion.position) {
         return;
     }
 
@@ -83,8 +90,7 @@ fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
         spin = 8.0 * cross(normal, upright * surface.normal);
 
         // Stop a slow leaf that lies flat on the ground.
-        let is_flat = abs(normal.y) > 0.999 && point.y < 2.0 * leaf_radius;
-        if is_flat && length(leaf.motion.velocity) < rest_speed {
+        if is_flat(leaf) && length(leaf.motion.velocity) < rest_speed {
             leaf.motion.velocity = vec3f(0.0);
         }
     }

@@ -83,6 +83,9 @@ public struct GroupPose {
     before: ShapePose_3d,
     /// Describes the group's original shape. The result of `shape_match_rest_inverse_3d`.
     rest_inverse: mat3x3f,
+    /// Speed of the object's fastest point in metres per second. Only stored for the first group
+    /// of each object.
+    fastest: f32,
 }
 
 /// Returns how strongly `group` influences the local point `rest`, from 0 to 1.

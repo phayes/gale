@@ -53,9 +53,9 @@ export async function createSmokeBox(device, [sharedShader, stepShader, lightSha
     },
 
     // Find where there is smoke and recompute its light and shadows once per frame, after the last
-    // step.
-    shade(encoder) {
-      cover.record(encoder);
+    // step. Pass the scale of the fine curls as `curls`.
+    shade(encoder, curls = 0.6) {
+      cover.record(encoder, curls);
       runPass(encoder, lighting, lightCells);
     },
 

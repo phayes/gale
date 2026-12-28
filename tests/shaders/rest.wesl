@@ -58,7 +58,7 @@ fn main(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
         let new_velocity = (solved - state.position) / dt;
         points[slot] = ParticleState_3d(solved, new_velocity);
         if length(new_velocity) > 0.01 {
-            atomicMax(&last_moved[group.x], settings.step);
+            atomicStore(&last_moved[group.x], settings.step);
         }
     }
     rope_end(rope, ctx);

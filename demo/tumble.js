@@ -94,8 +94,7 @@ async function main() {
     }),
   ]);
 
-  // The smoke has no fine curls, so there is no need to search beyond each block.
-  const cover = await createCover(device, sharedGas, gas, { cover_margin: 0 });
+  const cover = await createCover(device, sharedGas, gas);
 
   // Bind only the resources the pipeline's entry point uses.
   const group = (pipeline, uses) => bindGroup(device, pipeline.getBindGroupLayout(0), (

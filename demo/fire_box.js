@@ -77,9 +77,9 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
     },
 
     // Find where there is gas, then update the lamps and their light once per frame, after the
-    // last step.
-    shade(encoder) {
-      cover.record(encoder);
+    // last step. Pass the scale of the fine curls as `curls`.
+    shade(encoder, curls = 1) {
+      cover.record(encoder, curls);
       encoder.setPipeline(gathering.pipeline);
       encoder.setBindGroup(0, gathering.group);
       encoder.dispatchWorkgroups(...LAMP_COUNTS);

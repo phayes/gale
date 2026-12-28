@@ -73,7 +73,8 @@ fn collect(ray: vec3f, span: vec2f, pixel: vec2u) -> vec4f {
     var clear = 1.0;
 
     // Take double steps through empty space. On reaching gas, go back one step and take at least
-    // two single steps. Stop once the gas hides nearly everything behind it.
+    // two single steps. This can miss a wisp thinner than two steps. Stop once the gas hides nearly
+    // everything behind it.
     var place = start;
     var single_steps = 1u;
     for (var i = 0u; i < 2u * flame_steps && place < f32(flame_steps) && stride > 0.0 && clear > 0.01; i++) {

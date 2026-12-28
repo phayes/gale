@@ -76,8 +76,8 @@ override relaxation = 1.5;
 @group(0) @binding(10) var cover_out: texture_storage_3d<rgba8unorm, write>;
 // Cells along each side of a block in `cover_out`. Match `COVER_WIDTH` in `demo/gas_grid.js`.
 const cover_width = 4u;
-// Extra cells to search around each block. The fine curls can draw gas this far outside its cell.
-override cover_margin: u32 = 1;
+// Extra cells to search around each block, for shaders that draw gas away from its own cell.
+override cover_margin: u32 = 0;
 // Lowest density that the drawing shaders show.
 override least_gas = 0.002;
 

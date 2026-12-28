@@ -12,6 +12,10 @@ const SPACING = 0.8;
 // Lowest density to draw. Match `least_smoke` in `ship_smoke.wesl`.
 const LEAST_SMOKE = 0.001;
 
+// Scale of the fine curls in cell widths. Match `detail_shift` in `ship_smoke_draw.wesl`, which is in
+// metres.
+const CURLS = 0.7 / SPACING;
+
 // Buffer sizes in bytes for `SmokeSettings` and `SmokeWindow`, respectively.
 const SETTINGS_BYTES = 32;
 const WINDOW_BYTES = 816;
@@ -132,7 +136,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
     createCurls(device, curlShader),
   ]);
 
-  const cover = await createCover(device, passes, grid, { least_gas: LEAST_SMOKE });
+  const cover = await createCover(device, passes, grid, LEAST_SMOKE);
   const lightCells = CELLS.map((n) => n / 2);
   const lit = volumeTexture(device, 'smoke light', 'rgba16float', lightCells).createView();
   const placing = grid.settings.map((settings) => gasPass(device, place, { 0: settings, 21: ship, 22: smokeWindow, 23: instances }));
@@ -230,7 +234,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
     // Find where there is smoke and update its light once per frame, after the smoke steps and the
     // shadow map pass.
     shade(encoder) {
-      cover.record(encoder);
+      cover.record(encoder, CURLS);
       encoder.setBindGroup(1, shadowGroup);
       runPass(encoder, lighting, lightCells);
     },

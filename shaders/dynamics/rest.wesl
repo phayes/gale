@@ -25,7 +25,7 @@
 //!     }
 //!     speeds[id.x] *= 0.98;
 //!     if abs(speeds[id.x]) > 0.01 {
-//!         atomicMax(&last_moved[group.x], step);
+//!         atomicStore(&last_moved[group.x], step);
 //!     }
 //! }
 //! ```
@@ -41,8 +41,9 @@
 //! - **A moving shape nearby.** Use `gale_gpu::collision::solid::solid_disturbs_3d`. It covers
 //!   shapes that arrive and shapes that leave. When you delete or teleport a shape, wake what
 //!   was around it yourself.
-//! - **An active neighbour.** Tiles of a grid pass motion on to each other. Treat a tile as
-//!   awake if any of the tiles around it moved in the last step.
+//! - **An active neighbour.** Tiles of a grid pass motion on to each other. As `last_moved`, use
+//!   the latest step in which the tile or any of the eight around it moved. Leave the numbers
+//!   of the tiles as they are, or the waking would spread across the whole grid.
 //! - **A change of wind.** Store the wind at which the group fell asleep. Wake it if the wind
 //!   now differs by more than a gust you would notice.
 //! - **A command or a new setting**, such as a jump, a cut rope or a different stiffness.

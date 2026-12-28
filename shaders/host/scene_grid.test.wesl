@@ -56,6 +56,29 @@ fn test_noted_balls() -> vec4u {
     );
 }
 
+// Far from the origin, positions round to multiples of 1/8192. Place one ball of radius 0.01 so
+// that it only just overlaps the low corner of a grid at (1024, 1024, 1024). The gap to the corner
+// is sqrt(3) * 0.0057373 = 0.0099373.
+fn fill_far(@builtin(local_invocation_index) lane: u32) {
+    if lane == 0u {
+        words[0] = 1u;
+        for (var axis = 0u; axis < 3u; axis++) {
+            words[4u + axis] = bitcast<u32>(1023.9942626953125);
+        }
+        words[7] = bitcast<u32>(0.01);
+        words[11] = bitcast<u32>(1.0);
+    }
+}
+
+@buffer(words, 24u, 0u)
+@buffer_view(scene, words)
+@buffer(near_words, 80u, 0u)
+@setup(fill_far)
+@expects(1u)
+fn test_rounding_far_away() -> u32 {
+    return scene_grid_word(&scene, SceneGrid(vec3f(1024.0), 0.1, vec3u(4u), 1u, 0.0, 0.0), 0u);
+}
+
 // A reach of 1 also finds the balls on both sides: bits 2, 3 and 4. Ball 3 moves
 // at 4 along z. Five seconds ago it was 20 lower, so a cell down there must note it too, but only
 // if the grid covers that time.
