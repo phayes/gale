@@ -16,7 +16,7 @@ An engine such as Rapier or Jolt moves the characters, vehicles and crates on th
 Each frame, you send their shapes to the GPU once, and effects such as grass, leaves and
 smoke react to them. Effects never push back, so your game never waits for results from the GPU.
 
-**[Explore a windy meadow](https://phayes.github.io/gale/demo/)**,
+**[Explore a windy meadow](https://phayes.github.io/gale/demo/meadow.html)**,
 **[steer a boat through a storm](https://phayes.github.io/gale/demo/ocean.html)**,
 **[sail a tall ship, or wreck her](https://phayes.github.io/gale/demo/ship.html)**,
 **[stir a column of smoke](https://phayes.github.io/gale/demo/smoke.html)**,
@@ -85,36 +85,18 @@ not tested.
 
 ## See it move
 
-[`examples/shaders/`](examples/shaders) holds complete compute shaders for grass,
-leaves, rain, hair, ferns, a tree with a rope swing, a flag, a pond, snow, a rock and a
-campfire that share a scene with one moving shape. Another set, whose names start with
-`ocean_`, makes open sea with a boat and barrels. Those that start with `ship_` sail a tall
-ship on the same sea. `smoke_step`, `smoke_light` and `smoke_draw` make a column of
-billowing smoke. `fire_step`, `fire_light` and `fire_draw` make fireballs and a large fire,
-and those that start with `mist_` make low mist. All three use `gas_passes` and `gas_balance`.
-Those that start with `soft_` make a jelly and other soft objects to throw around.
-Those that start with `tumble_` make grass, leaves and smoke that react to shapes from the
-Rapier physics engine.
-The [meadow](https://phayes.github.io/gale/demo/),
-[ocean](https://phayes.github.io/gale/demo/ocean.html),
-[tall ship](https://phayes.github.io/gale/demo/ship.html),
-[smoke](https://phayes.github.io/gale/demo/smoke.html),
-[fire](https://phayes.github.io/gale/demo/fire.html),
-[mist](https://phayes.github.io/gale/demo/mist.html),
-[soft object](https://phayes.github.io/gale/demo/soft.html) and
-[physics engine](https://phayes.github.io/gale/demo/tumble.html) demos run them in a browser
-that supports WebGPU. To run them from your own checkout:
+The [demos](https://phayes.github.io/gale/demo/) run in any browser with WebGPU. Their
+shaders are in [`examples/shaders/`](examples/shaders), and you can use them as starting
+points for your own.
+
+To run the demos from a checkout:
 
 ```sh
 cargo run --example link_demo
 python3 -m http.server 4180 --bind 127.0.0.1 --directory demo
 ```
 
-Then open <http://localhost:4180>, <http://localhost:4180/ocean.html>,
-<http://localhost:4180/ship.html>, <http://localhost:4180/smoke.html>,
-<http://localhost:4180/fire.html>, <http://localhost:4180/mist.html>,
-<http://localhost:4180/soft.html> or <http://localhost:4180/tumble.html>. To time the effects on your GPU, open
-<http://localhost:4180/benchmark.html> while nothing else is using it.
+Then open <http://localhost:4180>.
 
 ## AI Use
 

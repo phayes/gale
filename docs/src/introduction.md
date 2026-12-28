@@ -12,11 +12,11 @@ shapes to the GPU, and Gale's grass, leaves and smoke react to them. Effects nev
 [Beside a physics engine](physics_engine.md) shows how.
 
 <figure class="gale-demo">
-<iframe src="demo/index.html?embed" title="Gale demo: a windy meadow with a campfire, a pond, a flag and a tree" loading="lazy"></iframe>
+<iframe src="demo/meadow.html?embed" title="Gale demo: a windy meadow with a campfire, a pond, a flag and a tree" loading="lazy"></iframe>
 <figcaption>
 
 Drag in the scene to move the capsule, or
-[open the demo fullscreen](demo/index.html). It needs a browser with WebGPU.
+[open the demo fullscreen](demo/meadow.html). It needs a browser with WebGPU.
 
 </figcaption>
 </figure>

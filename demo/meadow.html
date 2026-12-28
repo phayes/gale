@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gale meadow demo</title>
+<link rel="stylesheet" href="page.css">
+<script>
+  if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
+</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="application" aria-label="A field of grass in the wind, with a moving capsule and the effects that are switched on. Drag, or use the arrow keys, to move the capsule."></canvas>
+<div id="loading" role="status"><span>Loading</span></div>
+<form id="controls">
+  <h1>Gale meadow</h1>
+  <p id="message" role="alert"></p>
+  <p id="notice"></p>
+  <label>Grass blades
+    <select name="blades">
+      <option value="25000">25,000</option>
+      <option value="100000" selected>100,000</option>
+      <option value="1000000">1,000,000</option>
+    </select>
+  </label>
+  <label>Share distant grass <input type="checkbox" name="meadow"></label>
+  <label>Leaves <input type="checkbox" name="leaves" checked></label>
+  <label>Campfire <input type="checkbox" name="campfire" checked></label>
+  <label>Rain <input type="checkbox" name="rain"></label>
+  <label>Hair <input type="checkbox" name="hair" checked></label>
+  <label>Ferns <input type="checkbox" name="ferns" checked></label>
+  <label>Tree and swing <input type="checkbox" name="tree" checked></label>
+  <label>Flag <input type="checkbox" name="flag" checked></label>
+  <label>Pond <input type="checkbox" name="pond" checked></label>
+  <label>Snow <input type="checkbox" name="snow" checked></label>
+  <label>Rock <input type="checkbox" name="rock" checked></label>
+  <label>Night <input type="checkbox" name="night"></label>
+  <label>Wind <input type="range" name="wind" min="0" max="12" step="0.5" value="5"><output name="speed">5 m/s</output></label>
+  <dl>
+    <dt>Frames per second</dt><dd id="fps">–</dd>
+    <dt>Physics on the GPU</dt><dd id="physics">–</dd>
+    <dt>Drawing on the GPU</dt><dd id="drawing">–</dd>
+  </dl>
+  <p>Drag or use the arrow keys to move the capsule. Escape lets it wander again.</p>
+</form>
+<script type="module" src="main.js"></script>
+</body>
+</html>
