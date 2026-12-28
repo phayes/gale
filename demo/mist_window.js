@@ -21,13 +21,13 @@ export const layerFloats = ({ density, depth, patchiness, patchSize, refill }) =
 
 // Create a moving mist grid with a lighting grid at half the resolution on each axis.
 // Give the x, y and z counts in `cells` as multiples of 8 so both grids fit whole
-// workgroups. Use a positive `spacing` in metres and at least 3 pressure sweeps per
-// step.
+// workgroups. Use a positive `spacing` in metres. `pairs` and `hasCoarse` choose the pressure
+// passes, as in `createGasGrid`.
 //
 // Pass the shaders in `WINDOW_SHADERS` order and a `MistView` uniform buffer for
 // lighting. Release the grid with `destroy` when finished.
-export async function createMistWindow(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, sweeps = 4 }) {
-  const settings = { cells, spacing, stepBytes: STEP_BYTES, sweeps, relaxation: 1.5, canSharpen: true };
+export async function createMistWindow(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, pairs = 1, hasCoarse = false }) {
+  const settings = { cells, spacing, stepBytes: STEP_BYTES, pairs, hasCoarse, canSharpen: true };
   const [grid, light] = await Promise.all([
     createGasGrid(device, [sharedShader, stepShader], settings),
     computeMaker(device)(lightShader, 'light_mist'),

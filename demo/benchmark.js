@@ -63,8 +63,8 @@ const SMOKE = [
   { cells: [96, 144, 96], passes: ['step'] },
 ];
 
-// Use the fire demo's grid. Each step runs three times as many pressure passes as a smoke
-// step.
+// Use the fire demo's grid. Each step runs twice as many pressure passes as a smoke step and
+// also solves a coarse grid.
 const FIRE = [{ cells: [64, 96, 64], passes: GAS_STAGES }];
 
 // Compare full steps on the demo's 16 m × 2 m × 16 m grid with sharpening off,

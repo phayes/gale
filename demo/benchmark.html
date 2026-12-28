@@ -26,8 +26,9 @@
 <p>
   The smoke rows time each pass over the grid on its own, then whole steps on three grids. The
   mist rows do the same for one grid, then compare whole steps that sharpen less. “relax” covers
-  all pressure passes of a step, 16 for smoke, 48 for fire and 8 for mist. “sharpen” covers two passes, one for
-  the air and one for the mist. “light” runs once per frame, and isn’t part of the whole step.
+  all pressure passes of a step: one pair for smoke and mist, and two pairs with a coarse grid for
+  fire. “sharpen” covers two passes, one for the air and one for the mist. “light” runs once per
+  frame, and isn’t part of the whole step.
 </p>
 <p>
   The rows with shapes time the grass, leaves and smoke around shapes from a physics engine. Of

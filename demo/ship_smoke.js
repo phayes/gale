@@ -13,11 +13,11 @@ const SPACING = 0.8;
 const SETTINGS_BYTES = 32;
 const WINDOW_BYTES = 816;
 
-// Use `HOT_SWEEPS` pressure updates per step for the first `HOT_TIME` seconds
-// after the latest order to fire. As the smoke cools, switch to `COLD_SWEEPS`
+// Use `HOT_PAIRS` pairs of pressure passes per step for the first `HOT_TIME` seconds
+// after the latest order to fire. As the smoke cools, switch to `COLD_PAIRS`
 // to save work.
-const HOT_SWEEPS = 8;
-const COLD_SWEEPS = 4;
+const HOT_PAIRS = 2;
+const COLD_PAIRS = 1;
 const HOT_TIME = 4;
 
 // Check for smoke and heat at most once every `CHECK_INTERVAL` seconds.
@@ -118,8 +118,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
       cells: CELLS,
       spacing: SPACING,
       stepBytes: SETTINGS_BYTES,
-      sweeps: HOT_SWEEPS,
-      relaxation: 1.7,
+      pairs: HOT_PAIRS,
       extras: { move: { 20: smokeWindow }, push: { 19: hullWidths, 20: smokeWindow, 21: ship } },
     }),
     compute(stepShader, 'place_smoke'),
@@ -209,7 +208,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
     step(encoder, dt, wind, firingAges) {
       age += dt;
       const steps = countSteps(dt);
-      grid.setSweeps(age < HOT_TIME ? HOT_SWEEPS : COLD_SWEEPS);
+      grid.setPairs(age < HOT_TIME ? HOT_PAIRS : COLD_PAIRS);
       for (let i = 0; i < steps; i++) {
         time += STEP;
         const left = (steps - 1 - i) * STEP;

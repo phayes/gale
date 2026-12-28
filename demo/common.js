@@ -30,7 +30,12 @@ export async function openDevice() {
     message.textContent = event.error.message;
     console.error(event.error.message);
   });
-  return { device, timed, isLost: () => lost };
+
+
+  // Both timers need the passes' only timestamp slots, so profiling turns the page's own off.
+  const isProfiled = timed && new URLSearchParams(location.search).has('profile');
+  if (isProfiled) (await import('./profile.js')).profileDevice(device);
+  return { device, timed: timed && !isProfiled, isLost: () => lost };
 }
 
 export async function loadShader(device, name) {

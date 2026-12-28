@@ -12,8 +12,14 @@ const CURLS_SIDE = 64;
 // Run these stages in order so each uses the results of the preceding stages.
 const STAGES = ['move', 'sharpen', 'spin', 'push', 'measure', 'relax', 'release'];
 
-// A workgroup writes four texels along each of the three axes.
+// Unless a pass sets its own workgroup counts, a workgroup writes four texels along each of the
+// three axes.
 const GROUP = 4;
+
+// Cells along each side of a block in the pressure passes, and fine cells along each side of a
+// coarse cell. Match `block` and `coarse_width` in `gas_passes.wesl`.
+const BLOCK = 8;
+const COARSE_WIDTH = 4;
 
 const LINEAR = { magFilter: 'linear', minFilter: 'linear' };
 const VOLUME_USAGE = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
@@ -29,16 +35,21 @@ export function gasPass(device, pipeline, uses) {
   return { pipeline, group: bindGroup(device, pipeline.getBindGroupLayout(0), resources) };
 }
 
-// Record a pass over the x, y and z counts in `size`. Use multiples of four.
-export function runPass(encoder, { pipeline, group }, size) {
+// Record a pass over the x, y and z counts in `size`. Use multiples of four. A pass with its own
+// workgroup counts in `groups` ignores `size`.
+export function runPass(encoder, { pipeline, group, groups }, size) {
   encoder.setPipeline(pipeline);
   encoder.setBindGroup(0, group);
-  encoder.dispatchWorkgroups(...size.map((n) => n / GROUP));
+  encoder.dispatchWorkgroups(...(groups ?? size.map((n) => n / GROUP)));
 }
 
 // Create a grid for smoke or mist. Give the x, y and z counts in `cells` as multiples of
-// 4 and a positive cell width `spacing` in metres. Each of the `sweeps` pressure updates
-// visits even cells then odd cells. `relaxation` scales each correction.
+// 4 and a positive cell width `spacing` in metres.
+//
+// Each step balances the flow with `pairs` pairs of pressure passes. Start with 1 for a low layer
+// of mist and 2 for smoke. Set `hasCoarse` to true for gas that expands quickly, such as fire, and
+// for grids with more than about 100 cells along an axis. It makes each pair slower but carries
+// pressure much further.
 //
 // Supply `gas_passes` first, followed by a shader with `move_gas` and `push_gas` using
 // the bindings in `smoke_step`. Set `stepBytes` to the size of that shader's step
@@ -51,16 +62,14 @@ export function runPass(encoder, { pipeline, group }, size) {
 // Supply extra bindings for `move_gas` in `extras.move` and for `push_gas` in `extras.push`.
 // Use binding numbers as keys. For example, `extras.move = { 20: smokeWindow }` binds the
 // smoke window at binding 20 for `move_gas`.
-export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, sweeps, relaxation, canSharpen = false, extras = {} }) {
+export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, pairs, hasCoarse = false, canSharpen = false, extras = {} }) {
   const compute = computeMaker(device);
-  const shared = (entry, parity = 0) => compute(sharedShader, entry, 'auto', { spacing, relaxation, parity });
-  const [move, spin, push, measure, relaxEven, relaxOdd, release, sharpenAir, sharpenGas] = await Promise.all([
+  const shared = (entry) => compute(sharedShader, entry, 'auto', { spacing });
+  const [move, spin, push, measure, release, sharpenAir, sharpenGas] = await Promise.all([
     compute(stepShader, 'move_gas'),
     shared('measure_spin'),
     compute(stepShader, 'push_gas'),
     shared('measure_outflow'),
-    shared('relax', 0),
-    shared('relax', 1),
     shared('release'),
     ...(canSharpen ? ['sharpen_air', 'sharpen_gas'].map((entry) => compute(stepShader, entry)) : []),
   ]);
@@ -89,6 +98,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   const [vel0, vel1, gas0, gas1, spins, walls, pressure, outflow, left, sharpAir, sharpGas] = textures.map((texture) => texture.createView());
   const velocity = [vel0, vel1];
   const pass = (pipeline, uses) => gasPass(device, pipeline, uses);
+  const balance = await createBalance(device, sharedShader, { cells, spacing, hasCoarse }, { walls, outflow, pressure });
 
   // Each step swaps velocity textures and leaves the gas in `gas0` for drawing.
   // Prepare passes for either starting texture. When enabled, sharpened air
@@ -97,7 +107,6 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     const [old, next] = [velocity[now], velocity[1 - now]];
     const air = isAirSharp ? sharpAir : next;
     const gas = isGasSharp ? sharpGas : gas1;
-    const relax = [relaxEven, relaxOdd].map((pipeline) => pass(pipeline, { 5: walls, 6: outflow, 13: pressure }));
     return {
       move: [pass(move, { 0: settings, 1: smooth, 2: old, 3: gas0, 8: next, 9: gas1, ...extras.move })],
       sharpen: [
@@ -107,14 +116,19 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
       spin: [pass(spin, { 1: smooth, 2: air, 11: spins })],
       push: [pass(push, { 0: settings, 2: air, 3: gas, 4: spins, 8: old, 9: gas0, 10: walls, ...extras.push })],
       measure: [pass(measure, { 2: old, 5: walls, 12: outflow })],
-      relax: Array.from({ length: sweeps }, () => relax).flat(),
+      relax: balance.passes,
       release: [pass(release, { 2: old, 5: walls, 7: pressure, 8: next })],
     };
   }));
   let passes = passesWith({ air: false, gas: false });
-  let activeSweeps = sweeps;
+  let activePairs = pairs;
   const check = velocity.map((now) => pass(measure, { 2: now, 5: walls, 12: left }));
   let now = 0;
+  const record = (encoder, name, index) => {
+    for (let i = 0; i < (name === 'relax' ? activePairs : 1); i++) {
+      passes[index][now][name].forEach((one) => runPass(encoder, one, cells));
+    }
+  };
 
   return {
     cells,
@@ -145,26 +159,22 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
       passes = passesWith(chosen);
     },
 
-    // Set the number of pressure updates per step. Pass an integer from 1 through
-    // the original `sweeps` value. Fewer updates save time but can leave more
-    // air flowing into a cell than out of it, or vice versa.
-    setSweeps(count) {
-      activeSweeps = count;
+    // Set the number of pairs of pressure passes per step, starting from 1. Fewer pairs save time
+    // but can leave more air flowing into a cell than out of it, or vice versa.
+    setPairs(count) {
+      activePairs = count;
     },
 
     // Record all passes for the step saved at `index`.
     step(encoder, index = 0) {
-      const { relax, ...others } = passes[index][now];
-      const lists = { ...others, relax: relax.slice(0, 2 * activeSweeps) };
-      for (const name of STAGES) lists[name].forEach((one) => runPass(encoder, one, cells));
+      for (const name of STAGES) record(encoder, name, index);
       now = 1 - now;
     },
 
     // Record a single stage for timing with the settings in slot 0. The stage writes its
-    // outputs but leaves the velocity selection unchanged. `relax` runs every pressure
-    // sweep.
+    // outputs but leaves the velocity selection unchanged.
     repeat(encoder, name) {
-      passes[0][now][name].forEach((one) => runPass(encoder, one, cells));
+      record(encoder, name, 0);
     },
 
     // Record a fresh outflow measurement after correcting the air speeds.
@@ -175,8 +185,51 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     leftTexture,
 
     destroy() {
-      [...textures, ...stepBuffers].forEach((resource) => resource.destroy());
+      [...textures, ...stepBuffers, balance].forEach((resource) => resource.destroy());
     },
+  };
+}
+
+// Prepare one pair of pressure passes that reads and writes `pressure`, using the shader entries
+// described in `gas_passes.wesl`. Repeat `passes` for a smaller error.
+async function createBalance(device, shader, { cells, spacing, hasCoarse }, { walls, outflow, pressure }) {
+  const compute = computeMaker(device);
+  const make = (entry, constants) => Promise.all([0, BLOCK / 2].map((shift) => compute(shader, entry, 'auto', { shift, ...constants })));
+  const textures = [];
+  const volume = (label, format, size) => {
+    textures.push(volumeTexture(device, label, format, size));
+    return textures.at(-1).createView();
+  };
+  const pass = (pipeline, uses, groups) => ({ ...gasPass(device, pipeline, uses), groups });
+  const blocks = (size, shift) => size.map((n) => Math.ceil((n + shift) / BLOCK));
+
+  // Read one texture while writing the other. Two passes bring the result back to `pressure`.
+  const between = volume('pressure between passes', 'r32float', cells);
+  const relax = await make('relax_blocks', { spacing });
+  const fine = [{ 5: walls, 6: outflow, 7: pressure, 13: between }, { 5: walls, 6: outflow, 7: between, 13: pressure }];
+  const second = pass(relax[1], fine[1], blocks(cells, BLOCK / 2));
+  const destroy = () => textures.forEach((texture) => texture.destroy());
+  if (!hasCoarse) return { passes: [pass(relax[0], fine[0], blocks(cells, 0)), second], destroy };
+
+  // Solve the coarse grid with two passes of its own, then add its pressure in the first pass.
+  const [gather, [correct], relaxCoarse] = await Promise.all([
+    compute(shader, 'gather_error', 'auto', { spacing }),
+    make('correct_blocks', { spacing }),
+    make('relax_coarse', { spacing: COARSE_WIDTH * spacing, sweeps: 8 }),
+  ]);
+  const size = cells.map((n) => n / COARSE_WIDTH + 1);
+  const [coarseWalls, error] = [volume('coarse walls', 'rgba16float', size), volume('coarse outflow', 'r32float', size)];
+  const coarse = [0, 1].map((i) => volume(`coarse pressure ${i}`, 'r32float', size));
+  return {
+    passes: [
+      pass(gather, { 5: walls, 6: outflow, 7: pressure, 12: error, 13: coarse[0], 14: coarseWalls }, size),
+      ...relaxCoarse.map((pipeline, i) => (
+        pass(pipeline, { 5: coarseWalls, 6: error, 7: coarse[i], 13: coarse[1 - i] }, blocks(size, (i * BLOCK) / 2))
+      )),
+      pass(correct, { ...fine[0], 9: coarse[0] }, blocks(cells, 0)),
+      second,
+    ],
+    destroy,
   };
 }
 

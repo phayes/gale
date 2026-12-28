@@ -56,6 +56,6 @@ export function smokeSettings({ velocity, time, secondsAgo }) {
 // shared shape buffer so moving objects can push the air.
 export function createTumbleSmoke(device, shaders, solids) {
   return createGasGrid(device, shaders, {
-    cells: CELLS, spacing: SPACING, stepBytes: SMOKE_BYTES, sweeps: 8, relaxation: 1.7, extras: { push: { 21: solids } },
+    cells: CELLS, spacing: SPACING, stepBytes: SMOKE_BYTES, pairs: 1, extras: { push: { 21: solids } },
   });
 }

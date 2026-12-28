@@ -19,13 +19,13 @@ export const FIRE_SHADERS = ['gas_passes', 'fire_step', 'fire_light'];
 // as the gas grid. Set the x, y and z counts in `cells` to multiples of 8 so both grids
 // fit whole workgroups. Give the cell width `spacing` in metres, greater than zero.
 //
-// Each pressure sweep adjusts the flow. Expanding gas needs more `sweeps` per step than
-// smoke. Pass the shaders in `FIRE_SHADERS` order and a `SmokeView` uniform buffer for
+// `pairs` and `hasCoarse` choose the pressure passes, as in `createGasGrid`. Expanding gas needs
+// more of them than smoke. Pass the shaders in `FIRE_SHADERS` order and a `SmokeView` uniform buffer for
 // lighting. Call `destroy` to release the box when done.
-export async function createFireBox(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, sweeps = 24 }) {
+export async function createFireBox(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, pairs = 2, hasCoarse = true }) {
   const compute = computeMaker(device);
   const [grid, gather, light] = await Promise.all([
-    createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes: STEP_BYTES, sweeps, relaxation: 1.7 }),
+    createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes: STEP_BYTES, pairs, hasCoarse }),
     compute(lightShader, 'gather'),
     compute(lightShader, 'light_fire'),
   ]);
