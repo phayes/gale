@@ -169,25 +169,30 @@ public fn shape_match_rigid_3d(sums: ShapeSums_3d) -> ShapePose_3d {
 
 /// Returns a pose that keeps part of the group's current squash, stretch and shear.
 ///
+/// - `sums` are the totals of the group's points now.
+/// - `rigid` is the result of `shape_match_rigid_3d` for the same `sums`.
 /// - `rest_inverse` describes the original shape. Get it from `shape_match_rest_inverse_3d`.
-/// - `stretch` is the share of the current deformation to keep, from 0 to 1. Zero gives the same
-///   result as `shape_match_rigid_3d`. At 1 the object never recovers from being squashed or
-///   stretched. Try 0.5 for jelly.
+/// - `stretch` is the share of the current deformation to keep, from 0 to 1. Zero returns
+///   `rigid`. At 1 the object never recovers from being squashed or stretched. Try 0.5 for
+///   jelly.
 ///
 /// The volume can change. A squashed object does not bulge at the sides.
 ///
 /// Pulls towards this pose add no momentum or spin, as with `shape_match_rigid_3d`.
 @must_use
-public fn shape_match_stretchy_3d(sums: ShapeSums_3d, rest_inverse: mat3x3f, stretch: f32) -> ShapePose_3d {
-    var pose = shape_match_rigid_3d(sums);
+public fn shape_match_stretchy_3d(
+    sums: ShapeSums_3d,
+    rigid: ShapePose_3d,
+    rest_inverse: mat3x3f,
+    stretch: f32,
+) -> ShapePose_3d {
     if sums.mass <= 0.0 {
-        return pose;
+        return rigid;
     }
 
     // Blend the rotation with the linear transform that fits best.
     let fit = centred_spread(sums) * rest_inverse;
-    pose.axes = (1.0 - stretch) * pose.axes + stretch * fit;
-    return pose;
+    return ShapePose_3d(rigid.centre, rigid.rest_centre, (1.0 - stretch) * rigid.axes + stretch * fit);
 }
 
 /// Returns the value that `shape_match_stretchy_3d` needs to know the original shape.

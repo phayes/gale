@@ -52,7 +52,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     // Use a firm cube when no stretch is set.
     var pose = shape_match_rigid_3d(sums);
     if stretch > 0.0 {
-        pose = shape_match_stretchy_3d(sums, shape_match_rest_inverse_3d(rest_sums), stretch);
+        pose = shape_match_stretchy_3d(sums, pose, shape_match_rest_inverse_3d(rest_sums), stretch);
     }
 
     for (var i = 0u; i < corner_count; i++) {

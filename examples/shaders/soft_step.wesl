@@ -92,18 +92,21 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
     // Blend the targets of neighbouring groups where they share a point.
     var is_lost = false;
     for (var group = 0u; group < shape.groups; group++) {
+        let pose_slot = object * most_groups + group;
         var part = ShapeSums_3d();
-        var rest_part = ShapeSums_3d();
         for (var i = 0u; ctx.index + i * WORKGROUP_SIZE < shape.points; i++) {
             let rest = rest_points[shape.first_point + ctx.index + i * WORKGROUP_SIZE].position;
-            let mass = group_share(shape, group, rest) * (1.0 + grip_weight * grip(object, rest));
-            part = shape_match_add_3d(part, moved[i], rest, mass);
-            rest_part = shape_match_add_3d(rest_part, rest, rest, mass);
+            part = shape_match_add_3d(part, moved[i], rest, point_mass(object, group, rest));
         }
         let sums = soft_body_total(part, ctx);
-        let rest_sums = soft_body_total(rest_part, ctx);
         let rigid = shape_match_rigid_3d(sums);
-        let pose = shape_match_stretchy_3d(sums, shape_match_rest_inverse_3d(rest_sums), settings.stretch);
+
+        // The original shape stays the same until the pointer grabs or drops something.
+        var rest_inverse = old_poses[pose_slot].rest_inverse;
+        if settings.refit != 0u {
+            rest_inverse = original_shape(object, group, ctx);
+        }
+        let pose = shape_match_stretchy_3d(sums, rigid, rest_inverse, settings.stretch);
 
         for (var i = 0u; ctx.index + i * WORKGROUP_SIZE < shape.points; i++) {
             let rest = rest_points[shape.first_point + ctx.index + i * WORKGROUP_SIZE].position;
@@ -117,8 +120,7 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
         // All invocations found the same pose. Only the first needs to save it.
         is_lost = is_lost || distance(rigid.centre, vec3f(0.0)) > furthest;
         if ctx.index == 0u {
-            let slot = object * most_groups + group;
-            new_poses[slot] = GroupPose(rigid, old_poses[slot].now);
+            new_poses[pose_slot] = GroupPose(rigid, old_poses[pose_slot].now, rest_inverse);
         }
     }
 
@@ -140,10 +142,28 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
         }
         if ctx.index == 0u {
             for (var group = 0u; group < shape.groups; group++) {
-                new_poses[object * most_groups + group] = GroupPose(start, start);
+                let slot = object * most_groups + group;
+                new_poses[slot] = GroupPose(start, start, new_poses[slot].rest_inverse);
             }
         }
     }
+}
+
+// Mass of a point when fitting `group`. Gripped points count for much more.
+fn point_mass(object: u32, group: u32, rest: vec3f) -> f32 {
+    return group_share(shapes[object], group, rest) * (1.0 + grip_weight * grip(object, rest));
+}
+
+// Describe the original shape of a group for `shape_match_stretchy_3d`. All invocations of the
+// workgroup must call this together.
+fn original_shape(object: u32, group: u32, ctx: WorkgroupContext) -> mat3x3f {
+    let shape = shapes[object];
+    var part = ShapeSums_3d();
+    for (var i = 0u; ctx.index + i * WORKGROUP_SIZE < shape.points; i++) {
+        let rest = rest_points[shape.first_point + ctx.index + i * WORKGROUP_SIZE].position;
+        part = shape_match_add_3d(part, rest, rest, point_mass(object, group, rest));
+    }
+    return shape_match_rest_inverse_3d(soft_body_total(part, ctx));
 }
 
 // Smooth out ripples by nudging each point's velocity towards its neighbours'

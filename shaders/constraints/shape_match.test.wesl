@@ -74,13 +74,18 @@ const stretchy_goals = array<vec3f, 5>(
     vec3f(-0.44544066, 1.45815737, 1.23063292),
 );
 
+// Fits the rotation, then adds a share of the stretch.
+fn stretchy_pose(sums: ShapeSums_3d, rest_inverse: mat3x3f, stretch: f32) -> ShapePose_3d {
+    return shape_match_stretchy_3d(sums, shape_match_rigid_3d(sums), rest_inverse, stretch);
+}
+
 @expects(vec3(true))
 fn test_shape_match_reference() -> vec3<bool> {
     let sums = sum_up(deformed);
     let rigid = shape_match_rigid_3d(sums);
     let rest_inverse = shape_match_rest_inverse_3d(sum_up(rests));
-    let stretchy = shape_match_stretchy_3d(sums, rest_inverse, 0.6);
-    let unstretched = shape_match_stretchy_3d(sums, rest_inverse, 0.0);
+    let stretchy = shape_match_stretchy_3d(sums, rigid, rest_inverse, 0.6);
+    let unstretched = shape_match_stretchy_3d(sums, rigid, rest_inverse, 0.0);
     return vec3(
         worst_goal(rigid, rigid_goals) < 2e-5,
         worst_goal(stretchy, stretchy_goals) < 2e-5,
@@ -126,7 +131,7 @@ fn test_shape_match_rigid_conserves_momentum() -> vec3<bool> {
 @expects(vec3(true))
 fn test_shape_match_stretchy_conserves_momentum() -> vec3<bool> {
     let rest_inverse = shape_match_rest_inverse_3d(sum_up(rests));
-    return conserves(shape_match_stretchy_3d(sum_up(deformed), rest_inverse, 0.6), 0.01);
+    return conserves(stretchy_pose(sum_up(deformed), rest_inverse, 0.6), 0.01);
 }
 
 // Turn a direction a quarter turn about y and a quarter turn about x: x to -z, then to y.
@@ -154,7 +159,7 @@ fn test_shape_match_known_shapes() -> vec2<bool> {
     let long = moved_shape(vec3f(2.0, 1.0, 0.5));
     return vec2(
         worst_goal(shape_match_rigid_3d(sum_up(same)), same) < 3e-5,
-        worst_goal(shape_match_stretchy_3d(sum_up(long), rest_inverse, 1.0), long) < 3e-5,
+        worst_goal(stretchy_pose(sum_up(long), rest_inverse, 1.0), long) < 3e-5,
     );
 }
 
@@ -186,7 +191,7 @@ fn recover(start: array<vec3f, 5>, stretch: f32) -> array<vec3f, 5> {
     var rest = rests;
     let rest_inverse = shape_match_rest_inverse_3d(sum_up(rests));
     for (var step = 0u; step < 100u; step++) {
-        let pose = shape_match_stretchy_3d(sum_up(points), rest_inverse, stretch);
+        let pose = stretchy_pose(sum_up(points), rest_inverse, stretch);
         for (var i = 0u; i < point_count; i++) {
             points[i] = shape_match_pull_3d(points[i], pose, rest[i], 0.01, 0.01);
         }
@@ -287,7 +292,7 @@ fn land(stretch: f32, steps: u32) -> Landing {
         }
 
         // Pull, then stop at the ground.
-        let pose = shape_match_stretchy_3d(sums, rest_inverse, stretch);
+        let pose = stretchy_pose(sums, rest_inverse, stretch);
         var energy = 0.0;
         result.height = 0.0;
         for (var i = 0u; i < 8u; i++) {

@@ -10,7 +10,7 @@ const SHAPE_FLOATS = 20;
 // Bytes per `RestPoint`, including its neighbour indices.
 const REST_BYTES = 32;
 // Number of floats in `GroupPose`, including the current and previous poses.
-const POSE_FLOATS = 40;
+const POSE_FLOATS = 52;
 
 // Set each object's size and starting position in metres. `halfSize` measures from
 // the centre to each face. For a ball, set all three half-sizes to the radius.

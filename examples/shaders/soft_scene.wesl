@@ -62,6 +62,8 @@ public struct SoftStep {
     stretch: f32,
     /// Set to 1 to reset all objects to their starting poses with zero velocity, or 0 to continue.
     restart: u32,
+    /// Set to 1 on the first step and whenever `held` or `spot` changes, or 0 otherwise.
+    refit: u32,
 }
 
 /// A surface point and its neighbours before the object starts moving.
@@ -79,6 +81,8 @@ public struct GroupPose {
     now: ShapePose_3d,
     /// Pose one step earlier. Both poses are equal after a reset.
     before: ShapePose_3d,
+    /// Describes the group's original shape. The result of `shape_match_rest_inverse_3d`.
+    rest_inverse: mat3x3f,
 }
 
 /// Returns how strongly `group` influences the local point `rest`, from 0 to 1.

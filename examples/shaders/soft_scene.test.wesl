@@ -73,7 +73,7 @@ fn test_group_surface_of_turning_box() -> vec3<bool> {
     let shape = shape_with(vec3f(0.3, 0.2, 0.1), 0.05, 1u);
     let now = ShapePose_3d(vec3f(1.0, 2.0, 3.0), vec3f(0.0), quarter_turn);
     let before = ShapePose_3d(vec3f(1.0, 1.9, 3.0), vec3f(0.0), upright);
-    let surface = group_surface(shape, 0u, GroupPose(now, before), vec3f(1.0, 2.5, 3.0), 0.1);
+    let surface = group_surface(shape, 0u, GroupPose(now, before, mat3x3f()), vec3f(1.0, 2.5, 3.0), 0.1);
     return vec3(
         approx_eq_abs_f32(surface.distance, 0.2, 1e-5),
         approx_eq_abs_vec3f(surface.normal, vec3f(0.0, 1.0, 0.0), 1e-5),

@@ -140,6 +140,10 @@ async function main() {
   const stepData = new ArrayBuffer(STEP_BYTES);
   const floats = new Float32Array(stepData);
   const integers = new Uint32Array(stepData);
+
+  // The grab in effect when the shader last measured the original shapes. Grabbed points weigh
+  // more, so it measures them again when this changes.
+  let fittedHold = null;
   function writeStep(index) {
     if (restart) hold = null;
     if (hold) moveHold();
@@ -147,6 +151,8 @@ async function main() {
     integers[7] = hold ? hold.object : 0xffffffff;
     floats.set([Number(controls.softness.value), Number(controls.stretch.value)], 8);
     integers[10] = Number(restart);
+    integers[11] = Number(restart || hold !== fittedHold);
+    fittedHold = hold;
     restart = false;
     device.queue.writeBuffer(stepBuffers[index], 0, stepData);
   }

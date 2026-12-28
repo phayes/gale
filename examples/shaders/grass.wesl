@@ -3,7 +3,7 @@
 //! Allocate 16 bytes per blade and start the buffer at zero for upright, stationary
 //! grass. Both simulation and drawing recover each blade's shape from its index.
 
-import gale_gpu::collision::surface::surface_nearest_3d;
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_nearest_3d};
 import gale_gpu::dynamics::spring::{SpringParams, spring_from_stiffness};
 import gale_gpu::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve, grass_step};
 import nibe_gpu::animation::spring::SpringState_vec2f;
@@ -69,21 +69,30 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
     let pull = wind_drag_rate * shape.length / average_blade_length * wind;
     var blade = grass_step(shape, blades[id.x], pull, grass_spring(), scene.dt);
 
-    // Resolve contact at t = 0.6 first, since it can move the tip before the second test.
-    blade = touch_objects(shape, blade, 0.6);
-    blade = touch_objects(shape, blade, 1.0);
+    // No part of a blade is further from its root than its length. Skip contact if nothing is that
+    // near. Otherwise resolve contact at t = 0.6 first, since it can move the tip before the second
+    // test.
+    if nearest_object(shape.root).distance <= shape.length + blade_radius {
+        blade = touch_objects(shape, blade, 0.6);
+        blade = touch_objects(shape, blade, 1.0);
+    }
     blades[id.x] = blade;
 }
 
-// Update the blade at curve position `t`. If the rock is enabled, use whichever surface
-// has the smaller signed distance. The capsule wins a tie.
+// Sample the capsule or the rock, if enabled, whichever has the smaller signed distance. The
+// capsule wins a tie.
+fn nearest_object(point: vec3f) -> SurfaceSample_3d {
+    let capsule = capsule_surface(scene, point);
+    if scene.has_rock == 0u {
+        return capsule;
+    }
+    return surface_nearest_3d(capsule, rock_surface(point));
+}
+
+// Update the blade at curve position `t`.
 fn touch_objects(shape: GrassShape, blade: SpringState_vec2f, t: f32) -> SpringState_vec2f {
     // Rebuild the curve after each contact so the next sample uses the new bend.
-    let point = quadratic_bezier_point_vec3f(grass_curve(shape, blade.position), t);
-    var surface = capsule_surface(scene, point);
-    if scene.has_rock != 0u {
-        surface = surface_nearest_3d(surface, rock_surface(point));
-    }
+    let surface = nearest_object(quadratic_bezier_point_vec3f(grass_curve(shape, blade.position), t));
     let limits = GrassContactLimits(0.2 * shape.length, 8.0);
     return grass_contact(shape, blade, t, blade_radius, surface, limits);
 }
