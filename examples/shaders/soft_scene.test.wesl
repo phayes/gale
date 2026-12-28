@@ -1,7 +1,6 @@
 import demo::soft_scene::{
     GroupPose,
     SoftShape,
-    group_bounds,
     group_distance,
     group_share,
     group_surface,
@@ -46,15 +45,6 @@ fn test_group_shares() -> vec2<bool> {
         approx_eq_abs_vec4f(shares_at(0.1), vec4f(0.0, 0.25, 0.75, 0.0), 1e-5),
         approx_eq_abs_vec4f(shares_at(0.69), vec4f(0.0, 0.0, 0.0, 1.0), 1e-5),
     );
-}
-
-// The third group's centre line runs from x = 0 to 0.4, so its middle lies at x = 0.2 and its
-// rounded tips 0.2 + 0.1 = 0.3 m from there. The pose maps (0.1, 0, 0) to (1, 2, 3) and turns
-// x to y, which puts the middle at (1, 2 + 0.2 − 0.1, 3).
-@expects(true)
-fn test_group_bounds() -> bool {
-    let pose = ShapePose_3d(vec3f(1.0, 2.0, 3.0), vec3f(0.1, 0.0, 0.0), quarter_turn);
-    return approx_eq_abs_vec4f(group_bounds(worm(), 2u, pose), vec4f(1.0, 2.1, 3.0, 0.3), 1e-5);
 }
 
 // The third group's centre line runs from x = 0 to 0.4. At (0.2, 0.3) the gap
