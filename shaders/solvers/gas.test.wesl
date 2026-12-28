@@ -2,6 +2,8 @@ import gale_gpu::solvers::gas::{
     GasMaterial,
     gas_departure,
     gas_fade,
+    gas_inner_faces,
+    gas_is_outside,
     gas_lift,
     gas_move_velocity,
     gas_open,
@@ -136,6 +138,31 @@ fn test_departure_outside_the_box() -> bool {
 fn test_departure() -> bool {
     let from_uv = gas_departure(velocity, smooth_sampler, vec3u(5, 4, 6), 0.5, 0.125);
     return all(abs(from_uv - vec3f(0.3958333, 0.2734375, 0.45625)) < vec3f(0.001));
+}
+
+// In a grid of 9 × 8 × 10 cells, the inner cells are 1 to 6, 1 to 5 and 1 to 7.
+@expects(vec3(true))
+fn test_outside_cells() -> vec3<bool> {
+    let dims = vec3u(9u, 8u, 10u);
+    return vec3(
+        !gas_is_outside(vec3u(1u), dims) && !gas_is_outside(vec3u(6u, 5u, 7u), dims),
+        gas_is_outside(vec3u(0u, 3u, 3u), dims) && gas_is_outside(vec3u(7u, 3u, 3u), dims),
+        gas_is_outside(vec3u(3u, 6u, 3u), dims) && gas_is_outside(vec3u(3u, 3u, 8u), dims),
+    );
+}
+
+// All faces of an inner cell count. The cell at x = 7 lies just beyond the inner cells, so only its
+// low x face touches one. The cell below the box at y = 0 stores no such face, because the shared
+// face belongs to the cell above.
+@expects(vec4(true))
+fn test_inner_faces() -> vec4<bool> {
+    let dims = vec3u(9u, 8u, 10u);
+    return vec4(
+        all(gas_inner_faces(vec3u(1u), dims)),
+        all(gas_inner_faces(vec3u(7u, 3u, 3u), dims) == vec3(true, false, false)),
+        !any(gas_inner_faces(vec3u(3u, 0u, 3u), dims)),
+        !any(gas_inner_faces(vec3u(7u, 6u, 3u), dims)) && !any(gas_inner_faces(vec3u(3u, 3u, 9u), dims)),
+    );
 }
 
 // Heating from 300 K to 600 K gives half of gravity. Smoke of density 0.5

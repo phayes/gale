@@ -10,8 +10,8 @@
 //! `push_gas`. Finish by balancing the flow. The shared `gas_passes` shader
 //! measures rotation and balances the flow.
 
-import gale_gpu::solvers::gas::{gas_open, gas_wall};
-import package::gas_grid::{step_along, swirl_push, touches_inside};
+import gale_gpu::solvers::gas::{gas_inner_faces, gas_open, gas_wall};
+import package::gas_grid::{step_along, swirl_push};
 import package::mist_scene::{
     MistStep,
     move_cell,
@@ -88,7 +88,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     var push = swirl_push(spin, cell, scene.spacing, weakest_swirl, scene.material);
     push.y += settling_lift(scene, own, below);
 
-    let inside = touches_inside(cell, textureDimensions(velocity));
+    let inside = gas_inner_faces(cell, textureDimensions(velocity));
     let pushed = select(vec3f(0.0), push, inside) * scene.dt;
     let air = gas_wall(textureLoad(velocity, cell, 0).xyz + pushed, solid, open);
     textureStore(velocity_out, cell, vec4f(air, 0.0));

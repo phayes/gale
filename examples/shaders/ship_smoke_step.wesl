@@ -4,9 +4,17 @@
 
 import gale_gpu::collision::surface::{SurfaceSample_3d, rigid_point_velocity_3d, surface_nearest_3d};
 import gale_gpu::dynamics::rigid_body::RigidState_3d;
-import gale_gpu::solvers::gas::{gas_departure, gas_lift, gas_move_velocity, gas_open, gas_wall};
+import gale_gpu::solvers::gas::{
+    gas_departure,
+    gas_inner_faces,
+    gas_is_outside,
+    gas_lift,
+    gas_move_velocity,
+    gas_open,
+    gas_wall
+};
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_rotate};
-import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
+import package::gas_grid::{step_along, swirl_push};
 import package::ship_guns::{PartCopy, broadside_time, first_barrel, gun_count, gun_since_fired};
 import package::ship_hull::hull_distance;
 import package::ship_smoke::{
@@ -88,12 +96,12 @@ fn move_gas(@builtin(global_invocation_id) cell: vec3u) {
     }
     let source = vec3u(old);
     let moved = gas_move_velocity(velocity, smooth_sampler, source, smoke_spacing, settings.dt);
-    let is_inside = touches_inside(cell, dims) & touches_inside(source, dims);
+    let is_inside = gas_inner_faces(cell, dims) & gas_inner_faces(source, dims);
     textureStore(velocity_out, cell, vec4f(select(vec3f(0.0), moved, is_inside), 0.0));
 
     let from_uv = gas_departure(velocity, smooth_sampler, source, smoke_spacing, settings.dt);
     let carried = textureSampleLevel(gas, smooth_sampler, from_uv, 0.0);
-    textureStore(gas_out, cell, select(carried, vec4f(0.0), is_outer(cell, dims)));
+    textureStore(gas_out, cell, select(carried, vec4f(0.0), gas_is_outside(cell, dims)));
 }
 
 // Sample the nearer surface of the hull or the flat, stationary sea near the ship.
@@ -139,7 +147,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     var push = swirl_push(spin, cell, smoke_spacing, 0.0, smoke_material);
     push.y += gas_lift(across.x, across.y, smoke_material);
 
-    let pushed = select(vec3f(0.0), push, touches_inside(cell, dims)) * settings.dt;
+    let pushed = select(vec3f(0.0), push, gas_inner_faces(cell, dims)) * settings.dt;
     textureStore(velocity_out, cell, vec4f(gas_wall(blown + pushed, solid, open), 0.0));
 }
 
@@ -155,7 +163,7 @@ fn find_smoke(@builtin(global_invocation_id) cell: vec3u) {
 // Return the gas after burning in element 0 and the expansion rate in cell volumes per second
 // in element 1's x component. Outer cells return zeros.
 fn burn_cell(cell: vec3u, dims: vec3u) -> array<vec4f, 2> {
-    if is_outer(cell, dims) {
+    if gas_is_outside(cell, dims) {
         return array(vec4f(0.0), vec4f(0.0));
     }
     let position = window.origin + smoke_spacing * (vec3f(cell) + 0.5);

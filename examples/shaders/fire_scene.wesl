@@ -4,9 +4,8 @@
 
 import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour};
 import gale_gpu::effects::fire::{FireMaterial, FireStep, fire_step};
-import gale_gpu::solvers::gas::{gas_fade, gas_open};
+import gale_gpu::solvers::gas::{gas_fade, gas_is_outside, gas_open};
 import nibe_gpu::noise::gradient::gradient_noise_3d;
-import package::gas_grid::is_outer;
 import package::smoke_scene::{SmokeStep, solid_surface};
 
 /// Settings for one step of the fire simulation. In `demo/fire_box.js`, `writeStep`
@@ -96,7 +95,7 @@ public fn world_position(air: SmokeStep, point: vec3f) -> vec3f {
 /// the open part of a cell holds gas. Outside cells stay empty.
 @must_use
 public fn burn_cell(settings: FireSettings, gas: texture_3d<f32>, cell: vec3u) -> FireStep {
-    if is_outer(cell, textureDimensions(gas)) {
+    if gas_is_outside(cell, textureDimensions(gas)) {
         return FireStep(vec4f(0.0), 0.0);
     }
 

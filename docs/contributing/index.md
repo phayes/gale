@@ -44,7 +44,9 @@ Gale functions:
   rule they need;
 - never declare buffers, textures, samplers or workgroup memory. Only modules in
   `effects/` may use shared memory, and only by borrowing it from `workgroup::scratch`.
-  Say so in the module's introduction;
+  Say so in the module's introduction. The one exception is `solvers/gas_pressure.wesl`, which
+  declares workgroup memory of its own. Its passes do nothing else, and it has to run in browsers
+  that can't pass the pointers that `workgroup::scratch` needs;
 - never take pointers, except in `host/`;
 - take the time step as `dt`, in seconds;
 - document the units of each parameter, and the range of inputs they support;

@@ -6,9 +6,18 @@
 //! two gas textures so each pass writes to a separate output. Use linear filtering with
 //! clamp-to-edge addressing and run one invocation per cell.
 
-import gale_gpu::solvers::gas::{gas_departure, gas_fade, gas_lift, gas_move_velocity, gas_open, gas_wall};
+import gale_gpu::solvers::gas::{
+    gas_departure,
+    gas_fade,
+    gas_inner_faces,
+    gas_is_outside,
+    gas_lift,
+    gas_move_velocity,
+    gas_open,
+    gas_wall
+};
 import nibe_gpu::noise::gradient::gradient_noise_3d;
-import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
+import package::gas_grid::{step_along, swirl_push};
 import package::smoke_scene::{SmokeStep, solid_surface};
 
 @group(0) @binding(0) var<uniform> scene: SmokeStep;
@@ -36,18 +45,18 @@ fn world(point: vec3f) -> vec3f {
 fn move_gas(@builtin(global_invocation_id) cell: vec3u) {
     let dims = textureDimensions(velocity);
     let moved = gas_move_velocity(velocity, smooth_sampler, cell, scene.spacing, scene.dt);
-    let air = select(scene.wind, moved, touches_inside(cell, dims));
+    let air = select(scene.wind, moved, gas_inner_faces(cell, dims));
     textureStore(velocity_out, cell, vec4f(air, 0.0));
 
     let from_uv = gas_departure(velocity, smooth_sampler, cell, scene.spacing, scene.dt);
     let carried = textureSampleLevel(gas, smooth_sampler, from_uv, 0.0);
-    textureStore(gas_out, cell, select(carried, vec4f(0.0), is_outer(cell, dims)));
+    textureStore(gas_out, cell, select(carried, vec4f(0.0), gas_is_outside(cell, dims)));
 }
 
 // Return smoke density and temperature above ambient in kelvin. Replenish both
 // at the source, let them fade and keep only the share outside solid objects.
 fn smoke_and_heat(cell: vec3u) -> vec2f {
-    if is_outer(cell, textureDimensions(gas)) {
+    if gas_is_outside(cell, textureDimensions(gas)) {
         return vec2f(0.0);
     }
     let centre = world(vec3f(cell) + 0.5);
@@ -91,7 +100,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     var push = swirl_push(spin, cell, scene.spacing, 0.0, scene.material);
     push.y += gas_lift(across.x, across.y, scene.material);
 
-    let inside = touches_inside(cell, textureDimensions(velocity));
+    let inside = gas_inner_faces(cell, textureDimensions(velocity));
     let pushed = select(vec3f(0.0), push, inside) * scene.dt;
     let air = gas_wall(textureLoad(velocity, cell, 0).xyz + pushed, solid, open);
     textureStore(velocity_out, cell, vec4f(air, 0.0));

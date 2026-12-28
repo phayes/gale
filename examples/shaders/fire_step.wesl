@@ -4,9 +4,17 @@
 //!
 //! Use the same textures, sampler settings and dispatch sizes as for `smoke_step`.
 
-import gale_gpu::solvers::gas::{gas_departure, gas_lift, gas_move_velocity, gas_open, gas_wall};
+import gale_gpu::solvers::gas::{
+    gas_departure,
+    gas_inner_faces,
+    gas_is_outside,
+    gas_lift,
+    gas_move_velocity,
+    gas_open,
+    gas_wall
+};
 import package::fire_scene::{FireSettings, burn_cell, world_position};
-import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
+import package::gas_grid::{step_along, swirl_push};
 import package::smoke_scene::solid_surface;
 
 @group(0) @binding(0) var<uniform> scene: FireSettings;
@@ -33,12 +41,12 @@ import package::smoke_scene::solid_surface;
 fn move_gas(@builtin(global_invocation_id) cell: vec3u) {
     let dims = textureDimensions(velocity);
     let moved = gas_move_velocity(velocity, smooth_sampler, cell, scene.air.spacing, scene.air.dt);
-    let air = select(scene.air.wind, moved, touches_inside(cell, dims));
+    let air = select(scene.air.wind, moved, gas_inner_faces(cell, dims));
     textureStore(velocity_out, cell, vec4f(air, 0.0));
 
     let from_uv = gas_departure(velocity, smooth_sampler, cell, scene.air.spacing, scene.air.dt);
     let carried = textureSampleLevel(gas, smooth_sampler, from_uv, 0.0);
-    textureStore(gas_out, cell, select(carried, vec4f(0.0), is_outer(cell, dims)));
+    textureStore(gas_out, cell, select(carried, vec4f(0.0), gas_is_outside(cell, dims)));
 }
 
 // Burn the fuel and update the air speed as hot gas rises, swirls turn and the ball
@@ -69,7 +77,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     var push = swirl_push(spin, cell, scene.air.spacing, 0.0, scene.air.material);
     push.y += gas_lift(across.x, across.y, scene.air.material);
 
-    let inside = touches_inside(cell, textureDimensions(velocity));
+    let inside = gas_inner_faces(cell, textureDimensions(velocity));
     let pushed = select(vec3f(0.0), push, inside) * scene.air.dt;
     let air = gas_wall(textureLoad(velocity, cell, 0).xyz + pushed, solid, open);
     textureStore(velocity_out, cell, vec4f(air, 0.0));

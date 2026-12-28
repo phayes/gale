@@ -10,6 +10,8 @@ import gale_gpu::solvers::gas::{
     GasMaterial,
     gas_departure,
     gas_fade,
+    gas_inner_faces,
+    gas_is_outside,
     gas_lift,
     gas_move_velocity,
     gas_open,
@@ -71,16 +73,13 @@ override parity: u32 = 0;
 // Treat the first layer and the last two layers along each axis as outside air.
 // The last layer supplies wind beyond the faces shared with the interior.
 fn is_outer(cell: vec3u) -> bool {
-    return any(cell == vec3u(0)) || any(cell + 2 >= textureDimensions(velocity));
+    return gas_is_outside(cell, textureDimensions(velocity));
 }
 
 // Return one flag per low face (x, y, z). Include a face stored in an outer cell
 // when the cell across it lies inside the box.
 fn touches_inside(cell: vec3u) -> vec3<bool> {
-    let dims = textureDimensions(velocity);
-    let within = (cell >= vec3u(1)) & (cell + 2 < dims);
-    let along = (cell >= vec3u(1)) & (cell + 1 < dims);
-    return along & vec3(within.y && within.z, within.x && within.z, within.x && within.y);
+    return gas_inner_faces(cell, textureDimensions(velocity));
 }
 
 // Move one cell in the positive x, y or z direction for axis 0, 1 or 2.

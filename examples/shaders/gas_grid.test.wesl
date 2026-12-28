@@ -1,5 +1,5 @@
-import demo::gas_grid::{is_outer, step_along, touches_inside};
-import gale_gpu::solvers::gas::{gas_move_velocity, gas_release};
+import demo::gas_grid::step_along;
+import gale_gpu::solvers::gas::{gas_inner_faces, gas_is_outside, gas_move_velocity, gas_release};
 import nibe_gpu::diff::stencil::{face_divergence_3d, face_gradient_3d};
 import nibe_gpu::numerics::poisson::relax_poisson_3d;
 
@@ -41,7 +41,7 @@ fn wind() -> vec3f {
 // outside the box to the incoming wind so fresh air enters at a known speed.
 fn move_air(@builtin(workgroup_id) cell: vec3u) {
     let carried = gas_move_velocity(velocity, smooth_sampler, cell, 1.0, 1.0);
-    let inside = touches_inside(cell, vec3u(side));
+    let inside = gas_inner_faces(cell, vec3u(side));
     textureStore(moved_out, cell, vec4f(select(wind(), carried, inside), 0.0));
 }
 
@@ -49,7 +49,7 @@ fn move_air(@builtin(workgroup_id) cell: vec3u) {
 // interior cell closer to the flow out.
 fn push_and_balance() {
     for (var i = 0u; i < cell_count; i++) {
-        let inside = touches_inside(cell_at(i), vec3u(side));
+        let inside = gas_inner_faces(cell_at(i), vec3u(side));
         air[i] = textureLoad(moved, cell_at(i), 0).xyz + select(vec3f(0.0), wind(), inside);
     }
 
@@ -57,7 +57,7 @@ fn push_and_balance() {
     var outflow: array<f32, cell_count>;
     for (var i = 0u; i < cell_count; i++) {
         let cell = cell_at(i);
-        if !is_outer(cell, vec3u(side)) {
+        if !gas_is_outside(cell, vec3u(side)) {
             let high = vec3f(
                 air[index(cell + step_along(0))].x,
                 air[index(cell + step_along(1))].y,
@@ -73,7 +73,7 @@ fn push_and_balance() {
     for (var pass_index = 0u; pass_index < 16u; pass_index++) {
         for (var i = 0u; i < cell_count; i++) {
             let cell = cell_at(i);
-            if !is_outer(cell, vec3u(side)) && (cell.x + cell.y + cell.z) % 2u == pass_index % 2u {
+            if !gas_is_outside(cell, vec3u(side)) && (cell.x + cell.y + cell.z) % 2u == pass_index % 2u {
                 relax(cell, outflow[i]);
             }
         }
@@ -83,7 +83,7 @@ fn push_and_balance() {
     // Air can pass freely through every face in this test.
     for (var i = 0u; i < cell_count; i++) {
         let cell = cell_at(i);
-        if any(touches_inside(cell, vec3u(side))) {
+        if any(gas_inner_faces(cell, vec3u(side))) {
             let low = vec3f(
                 pressure[index(cell - step_along(0))],
                 pressure[index(cell - step_along(1))],

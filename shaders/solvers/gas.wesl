@@ -43,7 +43,8 @@
 //! Leave room for outside air along each axis. Reserve one layer at the low end
 //! and two at the high end. Keep smoke, heating and pressure at zero in these
 //! cells so smoke can escape. Set face velocities to the wind, except where a
-//! face borders an inner cell. Update those shared faces as usual.
+//! face borders an inner cell. Update those shared faces as usual. `gas_is_outside` and
+//! `gas_inner_faces` tell which cells and faces these are.
 //!
 //! At the high end, the first outside layer stores the shared faces. The second
 //! supplies the wind speed for incoming air. Without it, air entering the box
@@ -62,29 +63,21 @@
 //!    Apply `gas_wall` where objects block the flow.
 //! 3. Measure how much more air leaves each cell than enters it. Store this net outflow
 //!    with `nibe_gpu::diff::stencil::face_divergence_3d`.
-//! 4. Adjust pressure to balance the flow with `nibe_gpu::numerics::poisson::relax_poisson_3d`.
-//!    Pass the net outflow as `source` and the open fraction of each face as its weight.
-//!    Update cells whose coordinates add up to an even number, then those with an odd sum.
-//!    Start with 8 even-odd pairs per step and a relaxation of 1.7. If you need
-//!    faster steps, keep at least 4 pairs. With only 2, pressure errors can build
-//!    up from step to step until the plume breaks apart.
+//! 4. Adjust the pressure to balance the flow with `gale_gpu::solvers::gas_pressure`.
 //! 5. Compute the pressure gradient across each face with
 //!    `nibe_gpu::diff::stencil::face_gradient_3d`. Pass it to `gas_release` to correct
 //!    the velocities.
 //!
-//! ### Balance the flow faster
+//! ### Balance the flow yourself
 //!
-//! Step 4 takes most of the time if every pass visits the whole grid. It is much faster to copy
-//! blocks of 8 × 8 × 8 cells into workgroup memory and update each block several times before
-//! writing it back. Also copy the layer of cells around each block, which stays fixed during the
-//! pass. Read from one pressure texture and write to another, so that no block reads what its
-//! neighbour has just written. Then swap them, and move the blocks by half their width for the
-//! next pass. Use a relaxation of 1.5.
+//! `gale_gpu::solvers::gas_pressure` needs 8 × 8 × 4 invocations per workgroup. If your device
+//! allows fewer, update one cell at a time with
+//! `nibe_gpu::numerics::poisson::relax_poisson_3d`. This takes about four times as long.
 //!
-//! `examples/shaders/gas_passes.wesl` does this. In a grid of 64 × 96 × 64 cells on an
-//! Apple M1 Max, two passes with 4 updates each replaced 8 even-odd pairs. The time fell from 655
-//! to 156 microseconds, and the smoke looked the same. Don't go below 2 updates per pass, or
-//! errors build up. Violent flows, such as explosions, also need the coarse grid in that example.
+//! Pass the net outflow as `source` and the open fraction of each face as its weight. Update cells
+//! whose coordinates add up to an even number, then those with an odd sum. Start with 8 such pairs
+//! of passes per step and a relaxation of 1.7. Keep at least 4 pairs. With only 2, pressure errors
+//! can build up from step to step until the plume breaks apart.
 //!
 //! ### Stop when the air is clear
 //!
@@ -140,6 +133,24 @@ public struct GasMaterial {
     /// Cooling rate per second. Must be nonnegative. Zero preserves the temperature.
     /// At a positive rate, 37% of the temperature difference remains after `1 / cooling` seconds.
     cooling: f32,
+}
+
+/// Returns true for cells that hold outside air: the first layer and the last two along each axis.
+/// `dims` is the number of cells along each axis, at least four.
+@must_use
+public fn gas_is_outside(cell: vec3u, dims: vec3u) -> bool {
+    return any(cell == vec3u(0)) || any(cell + 2 >= dims);
+}
+
+/// Returns which of the low x, y and z faces of `cell` border at least one inner cell. Move the air
+/// through these faces as usual, also when `cell` itself lies outside. Set the others to the wind.
+///
+/// `dims` is the number of cells along each axis, at least four.
+@must_use
+public fn gas_inner_faces(cell: vec3u, dims: vec3u) -> vec3<bool> {
+    let within = (cell >= vec3u(1)) & (cell + 2 < dims);
+    let along = (cell >= vec3u(1)) & (cell + 1 < dims);
+    return along & vec3(within.y && within.z, within.x && within.z, within.x && within.y);
 }
 
 /// Returns the air velocity at `point` in length units per second. Use it to carry an

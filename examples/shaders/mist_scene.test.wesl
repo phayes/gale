@@ -1,7 +1,6 @@
-import demo::gas_grid::touches_inside;
 import demo::mist_scene::{MistStep, move_cell, normal_density, settle_cell, settling_lift, sharpen_cell, sharpen_density};
 import gale_gpu::effects::mist::MistLayer;
-import gale_gpu::solvers::gas::GasMaterial;
+import gale_gpu::solvers::gas::{GasMaterial, gas_inner_faces};
 
 @group(1) @binding(0) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(1) var velocity: texture_3d<f32>;
@@ -123,7 +122,7 @@ fn move_all(@builtin(workgroup_id) cell: vec3u) {
 
 // Add 1 m/s in the wind direction at every face bordering an inner cell.
 fn push_all(@builtin(workgroup_id) cell: vec3u) {
-    let push = select(vec3f(0.0), vec3f(-1.0, 0.0, 0.0), touches_inside(cell, vec3u(side)));
+    let push = select(vec3f(0.0), vec3f(-1.0, 0.0, 0.0), gas_inner_faces(cell, vec3u(side)));
     textureStore(velocity_out, cell, vec4f(textureLoad(moved, cell, 0).xyz + push, 0.0));
 }
 
@@ -134,7 +133,7 @@ fn sharpen_all(@builtin(workgroup_id) cell: vec3u) {
 }
 
 fn push_sharp(@builtin(workgroup_id) cell: vec3u) {
-    let push = select(vec3f(0.0), vec3f(-1.0, 0.0, 0.0), touches_inside(cell, vec3u(side)));
+    let push = select(vec3f(0.0), vec3f(-1.0, 0.0, 0.0), gas_inner_faces(cell, vec3u(side)));
     textureStore(velocity_out, cell, vec4f(textureLoad(sharp, cell, 0).xyz + push, 0.0));
 }
 

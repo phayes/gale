@@ -8,10 +8,18 @@ import gale_gpu::collision::surface::{
     surface_nearest_3d,
 };
 import gale_gpu::effects::mist::{MistLayer, mist_density, mist_refill};
-import gale_gpu::solvers::gas::{GasMaterial, gas_departure, gas_lift, gas_move_velocity, gas_open, gas_velocity};
+import gale_gpu::solvers::gas::{
+    GasMaterial,
+    gas_departure,
+    gas_inner_faces,
+    gas_is_outside,
+    gas_lift,
+    gas_move_velocity,
+    gas_open,
+    gas_velocity
+};
 import nibe_gpu::memory::moving_grid::moving_grid_contains_3d;
 import nibe_gpu::sdf::gradient::sdf_capsule_grad_3d;
-import package::gas_grid::{is_outer, touches_inside};
 
 /// Describes one update of the moving grid. The 160-byte buffer from `writeStep` in
 /// `demo/mist_window.js` places `material` at byte 96 and `layer` at byte 128.
@@ -173,7 +181,7 @@ public fn move_cell(
     let is_kept = was_carried(step, vec3i(cell), dims);
     return MovedCell(
         select(fresh.air, air, is_kept),
-        select(density, fresh.density, is_outer(cell, dims)),
+        select(density, fresh.density, gas_is_outside(cell, dims)),
     );
 }
 
@@ -241,7 +249,7 @@ fn was_carried(step: MistStep, cell: vec3i, dims: vec3u) -> vec3<bool> {
     if !moving_grid_contains_3d(cell, vec3i(0), dims) || !moving_grid_contains_3d(old_cell, vec3i(0), dims) {
         return vec3(false);
     }
-    return touches_inside(vec3u(cell), dims) & touches_inside(vec3u(old_cell), dims);
+    return gas_inner_faces(vec3u(cell), dims) & gas_inner_faces(vec3u(old_cell), dims);
 }
 
 /// Returns the mist density at `cell` after reducing the blur from `move_cell`.
@@ -287,7 +295,7 @@ public fn sharpen_density(
 fn was_density_carried(step: MistStep, cell: vec3i, dims: vec3u) -> bool {
     return moving_grid_contains_3d(cell, vec3i(0), dims)
         && moving_grid_contains_3d(cell + step.shift, vec3i(0), dims)
-        && !is_outer(vec3u(cell), dims);
+        && !gas_is_outside(vec3u(cell), dims);
 }
 
 // Convert a point in cell units to texture coordinates in texel units.
@@ -332,7 +340,7 @@ fn lowest_blended(texel: vec3f) -> vec3i {
 @must_use
 public fn settle_cell(step: MistStep, mist: texture_3d<f32>, cell: vec3u) -> vec2f {
     let normal = normal_density(step, cell);
-    if is_outer(cell, textureDimensions(mist)) {
+    if gas_is_outside(cell, textureDimensions(mist)) {
         return vec2f(normal, 0.0);
     }
     let recovered = mist_refill(textureLoad(mist, cell, 0).x, normal, step.layer, step.dt);

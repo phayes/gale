@@ -1,0 +1,69 @@
+// Balance the pressure of a gas with and without a coarse grid. Dispatch `gather`, `relax_coarse`
+// twice, then `correct` and `relax`.
+
+import gale_gpu::solvers::gas::{gas_inner_faces, gas_is_outside};
+import gale_gpu::solvers::gas_pressure::{
+    GasPressureCells,
+    GasPressureSettings,
+    gas_pressure_correct,
+    gas_pressure_gather,
+    gas_pressure_relax,
+    gas_pressure_relax_coarse
+};
+
+override shift: u32 = 0;
+override sweeps: u32 = 4;
+
+@group(0) @binding(0) var walls: texture_3d<f32>;
+@group(0) @binding(1) var outflow: texture_3d<f32>;
+@group(0) @binding(2) var pressure: texture_3d<f32>;
+@group(0) @binding(3) var correction: texture_3d<f32>;
+@group(0) @binding(4) var pressure_out: texture_storage_3d<r32float, write>;
+@group(0) @binding(5) var outflow_out: texture_storage_3d<r32float, write>;
+@group(0) @binding(6) var walls_out: texture_storage_3d<rgba16float, write>;
+
+// Open every face that borders an inner cell and start with an outflow of 1 in all of them.
+@compute @workgroup_size(4, 4, 4)
+fn prepare(@builtin(global_invocation_id) cell: vec3u) {
+    let dims = textureDimensions(walls_out);
+    if all(cell < dims) {
+        textureStore(walls_out, cell, vec4f(vec3f(gas_inner_faces(cell, dims)), 0.0));
+        textureStore(outflow_out, cell, vec4f(select(1.0, 0.0, gas_is_outside(cell, dims)), 0.0, 0.0, 0.0));
+    }
+}
+
+fn store(updated: GasPressureCells) {
+    for (var i = 0; i < 2; i++) {
+        if updated.in_grid[i] {
+            textureStore(pressure_out, updated.first + vec3i(0, 0, i), vec4f(updated.pressure[i]));
+        }
+    }
+}
+
+@compute @workgroup_size(8, 8, 4)
+fn relax(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
+    let settings = GasPressureSettings(0.0625, shift, sweeps, 1.5);
+    store(gas_pressure_relax(walls, outflow, pressure, settings, group, index));
+}
+
+@compute @workgroup_size(4, 4, 4)
+fn gather(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
+    let cell = gas_pressure_gather(walls, outflow, pressure, 0.0625, group, index);
+    if index == 0u {
+        textureStore(walls_out, group, vec4f(cell.walls, 0.0));
+        textureStore(outflow_out, group, vec4f(cell.outflow));
+        textureStore(pressure_out, group, vec4f(0.0));
+    }
+}
+
+@compute @workgroup_size(8, 8, 4)
+fn relax_coarse(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
+    let settings = GasPressureSettings(0.0625, shift, sweeps, 1.5);
+    store(gas_pressure_relax_coarse(walls, outflow, pressure, settings, group, index));
+}
+
+@compute @workgroup_size(8, 8, 4)
+fn correct(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
+    let settings = GasPressureSettings(0.0625, shift, sweeps, 1.5);
+    store(gas_pressure_correct(walls, outflow, pressure, correction, settings, group, index));
+}

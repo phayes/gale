@@ -1,13 +1,14 @@
 # Solvers
 
 A solver works out how many parts move together. Use `xpbd` to keep the parts
-of an object connected, and `gas` for smoke or mist that flows around
-objects in a box of cells.
+of an object connected, and `gas` for smoke, mist or fire that flows around
+objects in a box of cells. `gas_pressure` does the slowest part of each `gas` step.
 
 ## Modules
 
 - xpbd
 - gas
+- gas_pressure
 
 ## Keep parts together
 

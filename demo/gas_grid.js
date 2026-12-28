@@ -17,7 +17,7 @@ const STAGES = ['move', 'sharpen', 'spin', 'push', 'measure', 'relax', 'release'
 const GROUP = 4;
 
 // Cells along each side of a block in the pressure passes, and fine cells along each side of a
-// coarse cell. Match `block` and `coarse_width` in `gas_passes.wesl`.
+// coarse cell. `gale_gpu::solvers::gas_pressure` sets both.
 const BLOCK = 8;
 const COARSE_WIDTH = 4;
 
@@ -215,7 +215,7 @@ async function createBalance(device, shader, { cells, spacing, hasCoarse }, { wa
   // Solve the coarse grid with two passes of its own, then add its pressure in the first pass.
   const [gather, ...relaxCoarse] = await Promise.all([
     compute(shader, 'gather_error', 'auto', { spacing }),
-    ...[0, BLOCK / 2].map((shift) => compute(shader, 'relax_coarse', 'auto', { spacing: COARSE_WIDTH * spacing, sweeps: 8, shift })),
+    ...[0, BLOCK / 2].map((shift) => compute(shader, 'relax_coarse', 'auto', { spacing, sweeps: 8, shift })),
   ]);
   const size = cells.map((n) => n / COARSE_WIDTH + 1);
   const [coarseWalls, error] = [volume('coarse walls', 'rgba16float', size), volume('coarse outflow', 'r32float', size)];

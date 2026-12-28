@@ -1,27 +1,7 @@
-//! Identify the edges of a smoke or mist grid and strengthen small swirls inside it.
+//! Strengthen small swirls in a smoke or mist grid.
 
-import gale_gpu::solvers::gas::{GasMaterial, gas_swirl};
+import gale_gpu::solvers::gas::{GasMaterial, gas_is_outside, gas_swirl};
 import nibe_gpu::diff::stencil::central_gradient_3d;
-
-/// Returns true for cells reserved for outside air. Give the cell counts in `dims`. The
-/// first layer and last two layers on each axis hold outside air, so use at least four
-/// cells per axis.
-@must_use
-public fn is_outer(cell: vec3u, dims: vec3u) -> bool {
-    return any(cell == vec3u(0)) || any(cell + 2 >= dims);
-}
-
-/// Returns one flag for each face at the low x, y and z sides of `cell`, in that order.
-/// A true flag means the face borders at least one inner cell.
-///
-/// An outside cell can store a speed on the boundary. Reset only faces marked false to
-/// the wind speed each step.
-@must_use
-public fn touches_inside(cell: vec3u, dims: vec3u) -> vec3<bool> {
-    let within = (cell >= vec3u(1)) & (cell + 2 < dims);
-    let along = (cell >= vec3u(1)) & (cell + 1 < dims);
-    return along & vec3(within.y && within.z, within.x && within.z, within.x && within.y);
-}
 
 /// Returns a step of one cell in the positive direction along axis 0 (x), 1 (y) or 2
 /// (z).
@@ -61,7 +41,7 @@ public fn swirl_push(
 // Compute the swirl acceleration at the cell centre in m/s².
 fn swirl_at(spin: texture_3d<f32>, cell: vec3u, spacing: f32, weakest: f32, material: GasMaterial) -> vec3f {
     let own = textureLoad(spin, cell, 0);
-    if is_outer(cell, textureDimensions(spin)) || own.w <= weakest {
+    if gas_is_outside(cell, textureDimensions(spin)) || own.w <= weakest {
         return vec3f(0.0);
     }
     let x = step_along(0);
