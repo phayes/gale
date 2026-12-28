@@ -11,7 +11,7 @@ import gale_gpu::solvers::gas::{
 import nibe_gpu::noise::gradient::gradient_noise_3d;
 import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
 import package::tumble_scene::{clearing, smoke_corner, smoke_spacing};
-import package::tumble_solids::nearest_solid;
+import package::tumble_solids::touching_solid;
 
 // For each step, `smokeSettings` in `demo/tumble_effects.js` writes 64 bytes.
 struct TumbleSmoke {
@@ -55,7 +55,7 @@ fn world(point: vec3f) -> vec3f {
 fn solid_at(point: vec3f) -> SurfaceSample_3d {
     let ground = SurfaceSample_3d(point.y, vec3f(0.0, 1.0, 0.0), vec3f(0.0));
     let nearby = surface_nearest_3d(surface_empty_3d(smoke_spacing), ground);
-    return nearest_solid(point, settings.seconds_ago, nearby);
+    return touching_solid(point, settings.seconds_ago, nearby);
 }
 
 // Trace air back one step to find the velocity, smoke and heat it carries. Clear smoke and

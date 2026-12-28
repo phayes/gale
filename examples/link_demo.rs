@@ -11,7 +11,7 @@ use workgroup::config::WorkgroupConfig;
 // share `gas_passes` for air flow and `bake_curls` for fine detail. Look for each scene's
 // own passes under `smoke_`, `fire_`, `mist_` or `ship_smoke_`. The benchmark runs smoke,
 // fire, mist, `benchmark_water` and `benchmark_ground`.
-const SHADERS: [&str; 59] = [
+const SHADERS: [&str; 60] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -66,6 +66,7 @@ const SHADERS: [&str; 59] = [
     "mist_draw",
     "soft_step",
     "soft_draw",
+    "tumble_near",
     "tumble_grass",
     "tumble_leaves",
     "tumble_smoke_step",

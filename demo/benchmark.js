@@ -1,6 +1,7 @@
 // Measure GPU time in microseconds per simulation update. Click Run or add `?run` to the URL
-// to start automatically. Use `?run=shapes` to time only the shared shape list tests. The
-// console prints `BENCHMARK` followed by the results as one line of JSON.
+// to start automatically. Use `?run=shapes` to time only the shared shape list tests, or
+// `?run=<word>` to time only the effects with that word in their name, such as `?run=grass`.
+// The console prints `BENCHMARK` followed by the results as one line of JSON.
 //
 // Browsers may round GPU timestamps. Timing several updates together and dividing by the
 // batch size reduces the effect. A `~` marks a median batch time below `TARGET_MS` even at
@@ -13,7 +14,9 @@ import { VIEW_BYTES as MIST_VIEW_BYTES, WINDOW_SHADERS, createMistWindow, layerF
 import { FIRE_SHADERS, createFireBox } from './fire_box.js';
 import { packSolids } from './scene_solids.mjs';
 import { BOX_SHADERS, VIEW_BYTES, createSmokeBox } from './smoke_box.js';
-import { BLADE_BYTES, LEAF_BYTES, STEP_BYTES, createTumbleSmoke, reactiveShader, smokeSettings, stepSettings } from './tumble_effects.js';
+import {
+  BLADE_BYTES, LEAF_BYTES, STEP_BYTES, canPassBuffers, createShapeLookup, createTumbleSmoke, reactiveShader, smokeSettings, stepSettings,
+} from './tumble_effects.js';
 import { bakeWind } from './wind.js';
 
 const SAMPLES = 25;
@@ -354,9 +357,15 @@ class Benchmark {
   async shapes(count, windEntries, report) {
     const list = packSolids(scatteredSolids(count));
     const solids = this.buffer(list.byteLength, GPUBufferUsage.STORAGE, list);
+    const lookup = await createShapeLookup(this.device, canPassBuffers() ? await this.module('tumble_near') : null, solids);
     const velocity = [0.6, 0, 0.17];
     const settings = this.buffer(STEP_BYTES, GPUBufferUsage.UNIFORM, stepSettings({ dt: 1 / 60, frame: 1, velocity, drift: [0, 0, 0] }));
     const title = `${count} shape${count === 1 ? '' : 's'}`;
+
+    // Without the grid of nearby shapes, the effects below check the whole list.
+    if (canPassBuffers()) {
+      report({ name: `Noting nearby shapes, ${title}`, count, ...await this.measure((pass) => lookup.record(pass)) });
+    }
 
     // Start the leaves flat and at rest at heights from 0.02 m to just under 1.02 m.
     const leafData = new Float32Array((SHAPE_LEAVES * LEAF_BYTES) / 4);
@@ -372,7 +381,7 @@ class Benchmark {
     for (const { name, shader, entry, count: elements, data } of particles) {
       const pipeline = await this.pipeline(reactiveShader(shader), entry);
       const states = this.buffer(data.byteLength, GPUBufferUsage.STORAGE, data);
-      const group = this.group(pipeline, { 0: settings, 1: states, 21: solids }, windEntries);
+      const group = this.group(pipeline, { 0: settings, 1: states, ...lookup.uses }, windEntries);
       const result = await this.measure((pass) => {
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
@@ -384,7 +393,7 @@ class Benchmark {
 
     // Time both the full smoke step and `push`, the only stage that reads the shape list.
     const shaders = await Promise.all(['gas_passes', reactiveShader('tumble_smoke_step')].map((name) => this.module(name)));
-    const smoke = await createTumbleSmoke(this.device, shaders, solids);
+    const smoke = await createTumbleSmoke(this.device, shaders, lookup.uses);
     smoke.writeStep(0, smokeSettings({ velocity: [0.3, 0, 0.1], time: 0, secondsAgo: 0 }));
     await this.stages(`Smoke, ${title}`, smoke, ['step', 'push'], report);
     [smoke, solids, settings].forEach((resource) => resource.destroy());
@@ -455,9 +464,9 @@ async function measureAll(adapter, device) {
     results.push(result);
     addRow(result);
   };
-  const isPartial = new URLSearchParams(location.search).get('run') === 'shapes';
-  if (!isPartial) await measureEffects(benchmark, gpu, wind, report);
-  for (const count of SHAPE_COUNTS) {
+  const only = (new URLSearchParams(location.search).get('run') ?? '').toLowerCase();
+  if (only !== 'shapes') await measureEffects(benchmark, gpu, wind, only, report);
+  for (const count of only && only !== 'shapes' ? [] : SHAPE_COUNTS) {
     status.textContent = `Measuring on ${gpu}: ${count} shapes`;
     await benchmark.shapes(count, wind, report);
   }
@@ -465,21 +474,22 @@ async function measureAll(adapter, device) {
   console.log(`BENCHMARK ${JSON.stringify({ gpu, results })}`);
 }
 
-// Time individual effect scenes separately from the shared shape list tests.
-async function measureEffects(benchmark, gpu, wind, report) {
+// Time individual effect scenes separately from the shared shape list tests. Skip those whose
+// names don't contain `only`.
+async function measureEffects(benchmark, gpu, wind, only, report) {
   const rock = await benchmark.bakeRock();
 
   // Skip ropes, flags and trees when the browser cannot pass pointers to shared workgroup
   // memory.
   const hasScratch = navigator.gpu.wgslLanguageFeatures?.has('unrestricted_pointer_parameters') ?? false;
   const effects = EFFECTS.filter(({ shader }) => hasScratch || !benchmark.constants[shader]);
-  for (const entry of [...effects, ...GRIDS]) {
+  for (const entry of [...effects, ...GRIDS].filter(({ name }) => name.toLowerCase().includes(only))) {
     status.textContent = `Measuring on ${gpu}: ${entry.name}`;
     const count = entry.count ?? entry.size ** 2;
     report({ name: entry.name, count, ...await (entry.size ? benchmark.grid(entry) : benchmark.effect(entry, rock, wind)) });
   }
   const gases = [...SMOKE.map((entry) => ['smoke', entry]), ...FIRE.map((entry) => ['fire', entry]),...MIST.map((entry) => ['mist', entry])];
-  for (const [kind, entry] of gases) {
+  for (const [kind, entry] of gases.filter(([name]) => name.includes(only))) {
     status.textContent = `Measuring on ${gpu}: ${kind}, ${entry.cells.join(' × ')}`;
     await benchmark[kind](entry, report);
   }

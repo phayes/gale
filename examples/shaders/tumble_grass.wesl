@@ -11,7 +11,7 @@ import nibe_gpu::curve::bezier::quadratic_bezier_point_vec3f;
 import package::breeze::baked_wind;
 import package::scene::random;
 import package::tumble_scene::{TumbleStep, field_radius, grass_cover};
-import package::tumble_solids::nearest_solid;
+import package::tumble_solids::touching_solid;
 
 @group(0) @binding(0) var<uniform> settings: TumbleStep;
 @group(0) @binding(1) var<storage, read_write> blades: array<SpringState_vec2f>;
@@ -73,6 +73,6 @@ fn touch_solids(shape: GrassShape, blade: SpringState_vec2f, t: f32) -> SpringSt
     // Omit the ground so it cannot hide a nearby shape when the blade bends low. Limit the
     // search to twice the contact radius to skip distant shapes.
     let point = quadratic_bezier_point_vec3f(grass_curve(shape, blade.position), t);
-    let surface = nearest_solid(point, 0.0, surface_empty_3d(2.0 * blade_radius));
+    let surface = touching_solid(point, 0.0, surface_empty_3d(2.0 * blade_radius));
     return grass_contact(shape, blade, t, blade_radius, surface, GrassContactLimits(0.2 * shape.length, 8.0));
 }

@@ -11,7 +11,7 @@ import nibe_gpu::transforms::quaternion::{quat_apply_rotation_vector, quat_rotat
 import package::breeze::baked_wind;
 import package::scene::{gravity, random};
 import package::tumble_scene::{TumbleStep, clearing, field_radius};
-import package::tumble_solids::nearest_solid;
+import package::tumble_solids::touching_solid;
 
 /// A leaf's motion and orientation as it tumbles and settles.
 public struct TumbleLeaf {
@@ -63,7 +63,7 @@ fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
     // Choose one contact surface from the ground and the moving shapes.
     let point = leaf.motion.position;
     let ground = SurfaceSample_3d(point.y, vec3f(0.0, 1.0, 0.0), vec3f(0.0));
-    let surface = nearest_solid(point, 0.0, ground);
+    let surface = touching_solid(point, 0.0, ground);
     let landed = surface.distance < 2.0 * leaf_radius;
     leaf.motion = contact_resolve_3d(leaf.motion, leaf_radius, surface, ContactMaterial(0.0, 0.6, 0.5, 0.1));
 

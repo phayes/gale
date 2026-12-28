@@ -49,6 +49,7 @@
 
 import gale_gpu::collision::surface::{SurfaceSample_3d, rigid_point_velocity_3d, surface_nearest_3d};
 import nibe_gpu::sdf::gradient::sdf_box_grad_3d;
+import nibe_gpu::sdf::primitives::sdf_box_3d;
 import nibe_gpu::transforms::quaternion::{quat_apply_rotation_vector, quat_conjugate, quat_rotate};
 
 /// The size, position, orientation and motion of a ball, capsule or box at one instant. Each
@@ -142,6 +143,31 @@ public fn solid_nearest_3d(
         return initial;
     }
     return surface_nearest_3d(initial, solid_surface_3d(solid_at_3d(solid, -seconds_ago), point));
+}
+
+/// Returns whether the shape comes within `reach` of `centre` at any time during the last
+/// `seconds`. Use it to find the shapes that matter to a group of points or to a part of a
+/// grid. Set `centre` and `reach` to a ball that encloses all of them, plus the largest
+/// distance at which a shape matters.
+///
+/// A negative `seconds` looks ahead by that time instead. Use this to wake something before a
+/// shape hits it.
+///
+/// The result can be true for a moving shape that only passes close by, but it is never false
+/// for one that comes within `reach`. For a shape that is still, it is exact apart from
+/// rounding. The limits of `solid_at_3d` apply.
+@must_use
+public fn solid_comes_near_3d(solid: Solid_3d, seconds: f32, centre: vec3f, reach: f32) -> bool {
+    // Look at the middle of the interval and add the farthest any part can move from there.
+    let size = solid_bounding_radius_3d(solid);
+    let travel = 0.5 * abs(seconds) * (length(solid.velocity) + length(solid.spin) * size);
+    let far = reach + travel;
+    let offset = centre - (solid.position - 0.5 * seconds * solid.velocity);
+    if dot(offset, offset) > (far + size) * (far + size) {
+        return false;
+    }
+    let turn = quat_conjugate(solid_at_3d(solid, -0.5 * seconds).orientation);
+    return sdf_box_3d(quat_rotate(turn, offset), solid.half_size) - solid.radius <= far;
 }
 
 /// Returns the radius in length units of the smallest ball centred at `solid.position` that

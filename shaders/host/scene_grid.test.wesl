@@ -1,0 +1,145 @@
+// Ball i of radius 1 lies at x = 10 i, in the middle of cell i. Its z velocity of i + 1
+// identifies it. With 34 balls, each cell needs two words.
+
+import gale_gpu::collision::surface::surface_empty_3d;
+import gale_gpu::host::scene::SceneSolids;
+import gale_gpu::host::scene_grid::{
+    SceneGrid,
+    scene_grid_first_word,
+    scene_grid_nearest_3d,
+    scene_grid_outside,
+    scene_grid_word
+};
+
+@group(1) @binding(0) var<storage, read_write> words: array<u32>;
+@group(1) @binding(1) var<storage, read> scene: SceneSolids;
+@group(1) @binding(2) var<storage, read_write> near_words: array<u32>;
+@group(1) @binding(3) var<storage, read> near: array<u32>;
+
+const balls = 34u;
+const grid = SceneGrid(vec3f(-5.0), 10.0, vec3u(40u, 1u, 1u), 2u, 0.0, 0.0);
+
+// Fill the list. Note balls 1 and 2 in cell 1, balls 31 and 32 in cell 16, ball 33 in cell 33, and
+// nothing in cell 3.
+fn fill(@builtin(local_invocation_index) lane: u32) {
+    if lane != 0u {
+        return;
+    }
+    words[0] = balls;
+    for (var i = 0u; i < balls; i++) {
+        let start = 4u + 20u * i;
+        words[start] = bitcast<u32>(10.0 * f32(i));
+        words[start + 3u] = bitcast<u32>(1.0);
+        words[start + 7u] = bitcast<u32>(1.0);
+        words[start + 14u] = bitcast<u32>(f32(i + 1u));
+    }
+    near_words[2] = 6u;
+    near_words[32] = 1u << 31u;
+    near_words[33] = 1u;
+    near_words[67] = 2u;
+}
+
+// Half a cell's diagonal is 8.66 and the next ball starts 9 from the middle, so each cell notes
+// only its own ball. Ball 3 is bit 3 of the first word. Ball 33 is bit 1 of the second. Cell 35
+// lies beyond the last ball.
+@buffer(words, 684u, 0u)
+@buffer_view(scene, words)
+@buffer(near_words, 80u, 0u)
+@setup(fill)
+@expects(vec4u(8u, 0u, 2u, 0u))
+fn test_noted_balls() -> vec4u {
+    return vec4u(
+        scene_grid_word(&scene, grid, 6u),
+        scene_grid_word(&scene, grid, 7u),
+        scene_grid_word(&scene, grid, 67u),
+        scene_grid_word(&scene, grid, 70u),
+    );
+}
+
+// A reach of 1 also finds the balls on both sides: bits 2, 3 and 4. Ball 3 moves
+// at 4 along z. Five seconds ago it was 20 lower, so a cell down there must note it too, but only
+// if the grid covers that time.
+@buffer(words, 684u, 0u)
+@buffer_view(scene, words)
+@buffer(near_words, 80u, 0u)
+@setup(fill)
+@expects(vec3u(28u, 0u, 8u))
+fn test_reach_and_time() -> vec3u {
+    var wide = grid;
+    wide.reach = 1.0;
+    var below = grid;
+    below.corner.z = -25.0;
+    var earlier = below;
+    earlier.seconds = 5.0;
+    return vec3u(
+        scene_grid_word(&scene, wide, 6u),
+        scene_grid_word(&scene, below, 6u),
+        scene_grid_word(&scene, earlier, 6u) & 8u,
+    );
+}
+
+@expects(vec4u(0u, 66u, 0xffffffffu, 0xffffffffu))
+fn test_first_word() -> vec4u {
+    return vec4u(
+        scene_grid_first_word(grid, vec3f(-4.9)),
+        scene_grid_first_word(grid, vec3f(333.0, 0.0, 0.0)),
+        scene_grid_first_word(grid, vec3f(395.0, 0.0, 0.0)),
+        scene_grid_first_word(grid, vec3f(0.0, -5.1, 0.0)),
+    );
+}
+
+// Cell index counts along x first, then y, then z: 1 + 4 (2 + 3 x 3) = 45, times three words.
+@expects(135u)
+fn test_first_word_in_three_dimensions() -> u32 {
+    let block = SceneGrid(vec3f(0.0), 2.0, vec3u(4u, 3u, 5u), 3u, 0.0, 0.0);
+    return scene_grid_first_word(block, vec3f(3.0, 5.0, 7.0));
+}
+
+// The lookup must find ball 33 through the second word. In cell 3 nothing is noted, so it must
+// miss ball 3. Outside the grid it must check the whole list.
+@buffer(words, 684u, 0u)
+@buffer_view(scene, words)
+@buffer(near_words, 80u, 0u)
+@buffer_view(near, near_words)
+@setup(fill)
+@expects(vec3f(34.0, 0.0, 6.0))
+fn test_lookup() -> vec3f {
+    let none = surface_empty_3d(50.0);
+    return vec3f(
+        scene_grid_nearest_3d(&scene, grid, &near, vec3f(331.0, 0.0, 0.0), 0.0, none).velocity.z,
+        scene_grid_nearest_3d(&scene, grid, &near, vec3f(30.0, 0.0, 0.0), 0.0, none).velocity.z,
+        scene_grid_nearest_3d(&scene, grid, &near, vec3f(50.0, 6.0, 0.0), 0.0, none).velocity.z,
+    );
+}
+
+// With cells twice as large, the points halfway between balls 1 and 2 and between balls 31 and 32
+// lie at the start of cells 1 and 16. Both balls are equally far, so the earlier one must win,
+// even when they are in different words.
+@buffer(words, 684u, 0u)
+@buffer_view(scene, words)
+@buffer(near_words, 80u, 0u)
+@buffer_view(near, near_words)
+@setup(fill)
+@expects(vec2f(2.0, 32.0))
+fn test_ties() -> vec2f {
+    let none = surface_empty_3d(50.0);
+    var large = grid;
+    large.spacing = 20.0;
+    return vec2f(
+        scene_grid_nearest_3d(&scene, large, &near, vec3f(15.0, 0.0, 0.0), 0.0, none).velocity.z,
+        scene_grid_nearest_3d(&scene, large, &near, vec3f(315.0, 0.0, 0.0), 0.0, none).velocity.z,
+    );
+}
+
+// With one word per cell, the grid covers 32 balls. The lookup must still check balls 32 and 33.
+@buffer(words, 684u, 0u)
+@buffer_view(scene, words)
+@buffer(near_words, 80u, 0u)
+@buffer_view(near, near_words)
+@setup(fill)
+@expects(33.0)
+fn test_more_shapes_than_bits() -> f32 {
+    var small = grid;
+    small.words = 1u;
+    return scene_grid_nearest_3d(&scene, small, &near, vec3f(320.0, 2.0, 0.0), 0.0, surface_empty_3d(50.0)).velocity.z;
+}

@@ -7,10 +7,40 @@
 import gale_gpu::collision::solid::{solid_nearest_3d, solid_surface_3d};
 import gale_gpu::collision::surface::SurfaceSample_3d;
 import gale_gpu::host::scene::{SceneSolids, scene_nearest_3d};
+import gale_gpu::host::scene_grid::{SceneGrid, scene_grid_nearest_3d};
 import package::tumble_scene::sun;
 
 /// Positions, orientations and motion at the end of the frame.
 @group(0) @binding(21) public var<storage, read> solids: SceneSolids;
+
+/// Shapes near each cell of `solid_grid`, one bit per shape. `note_solids` fills this once per
+/// frame.
+@if(!own_loop)
+@group(0) @binding(22) public var<storage, read> near_solids: array<u32>;
+
+/// Grid that covers the whole field up to the top of the smoke. It holds up to 64 shapes.
+/// `demo/tumble_effects.js` allocates `GRID_WORDS` words, the number of cells times two.
+///
+/// The reach of one smoke cell also suits grass and leaves, which only look a few centimetres
+/// away.
+public const solid_grid = SceneGrid(vec3f(-5.5, -0.5, -5.5), 0.5, vec3u(22u, 11u, 22u), 2u, 0.1, 0.05);
+
+/// Returns the sample with the smallest signed distance, starting with `initial`. Only finds
+/// shapes within 0.1 m. Evaluate the shapes `seconds_ago` seconds before the frame ends. Ties
+/// keep the earlier sample.
+@if(!own_loop)
+@must_use
+public fn touching_solid(point: vec3f, seconds_ago: f32, initial: SurfaceSample_3d) -> SurfaceSample_3d {
+    return scene_grid_nearest_3d(&solids, solid_grid, &near_solids, point, seconds_ago, initial);
+}
+
+/// Returns the sample with the smallest signed distance, starting with `initial`. Evaluate
+/// the shapes `seconds_ago` seconds before the frame ends. Ties keep the earlier sample.
+@if(own_loop)
+@must_use
+public fn touching_solid(point: vec3f, seconds_ago: f32, initial: SurfaceSample_3d) -> SurfaceSample_3d {
+    return nearest_solid(point, seconds_ago, initial);
+}
 
 /// Returns the sample with the smallest signed distance, starting with `initial`. Evaluate
 /// the shapes `seconds_ago` seconds before the frame ends. Ties keep the earlier sample.

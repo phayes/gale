@@ -5,6 +5,7 @@ import gale_gpu::collision::solid::{
     Solid_3d,
     solid_at_3d,
     solid_bounding_radius_3d,
+    solid_comes_near_3d,
     solid_nearest_3d,
     solid_surface_3d
 };
@@ -128,6 +129,51 @@ fn test_nearest_reaches_the_far_corner() -> vec2f {
         solid_nearest_3d(box, point, 0.0, surface_empty_3d(3.25)).distance,
         solid_nearest_3d(box, point, 0.0, surface_empty_3d(2.75)).distance,
     );
+}
+
+// A ball leaves a gap of 5 − 1 = 4. The long bar runs along x, so a point 3 above its middle
+// has a gap of 2.5, although it lies well inside the ball that encloses the bar. Turning x to
+// y leaves a gap of 2 beyond the bar's end and 11.5 beside it.
+@expects(vec4(false, true, false, true))
+fn test_comes_near_when_still() -> vec4<bool> {
+    let ball = still(vec3f(0.0), 1.0);
+    let bar = still(vec3f(10.0, 0.5, 0.5), 0.0);
+    return vec4(
+        solid_comes_near_3d(ball, 0.0, vec3f(5.0, 0.0, 0.0), 3.9),
+        solid_comes_near_3d(ball, 0.0, vec3f(5.0, 0.0, 0.0), 4.1),
+        solid_comes_near_3d(bar, 0.0, vec3f(0.0, 3.0, 0.0), 2.4),
+        solid_comes_near_3d(bar, 0.0, vec3f(0.0, 3.0, 0.0), 2.6),
+    );
+}
+
+@expects(vec2(true, false))
+fn test_comes_near_when_turned() -> vec2<bool> {
+    let bar = Solid_3d(vec3f(0.0), 0.0, cycle, vec3f(10.0, 0.5, 0.5), vec3f(0.0), vec3f(0.0));
+    return vec2(
+        solid_comes_near_3d(bar, 0.0, vec3f(0.0, 12.0, 0.0), 2.1),
+        solid_comes_near_3d(bar, 0.0, vec3f(12.0, 0.0, 0.0), 2.1),
+    );
+}
+
+// The ball moves from x = 0 to x = 10 within the last second and reaches x = 20 in the next.
+// A point 3 units beside its path at either end has a gap of 2.
+@expects(vec4(true, false, true, false))
+fn test_comes_near_while_moving() -> vec4<bool> {
+    let ball = Solid_3d(vec3f(10.0, 0.0, 0.0), 1.0, upright, vec3f(0.0), vec3f(10.0, 0.0, 0.0), vec3f(0.0));
+    return vec4(
+        solid_comes_near_3d(ball, 1.0, vec3f(0.0, 3.0, 0.0), 2.1),
+        solid_comes_near_3d(ball, 0.0, vec3f(0.0, 3.0, 0.0), 2.1),
+        solid_comes_near_3d(ball, -1.0, vec3f(20.0, 3.0, 0.0), 2.1),
+        solid_comes_near_3d(ball, -1.0, vec3f(0.0, 3.0, 0.0), 2.1),
+    );
+}
+
+// The bar lies along x now. A quarter turn about z earlier, it covered a point on the y axis.
+@expects(vec2(true, false))
+fn test_comes_near_while_turning() -> vec2<bool> {
+    let bar = Solid_3d(vec3f(0.0), 0.0, upright, vec3f(10.0, 0.5, 0.5), vec3f(0.0), vec3f(0.0, 0.0, 1.5707963));
+    let point = vec3f(0.0, 9.0, 0.0);
+    return vec2(solid_comes_near_3d(bar, 1.0, point, 0.1), solid_comes_near_3d(bar, 0.0, point, 0.1));
 }
 
 // The corner is sqrt(2^2 + 3^2 + 6^2) = 7 units from the centre. Rounding adds 0.5.

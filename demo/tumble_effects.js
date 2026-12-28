@@ -2,6 +2,7 @@
 
 import { SCRATCH_FEATURE } from './common.js';
 import { STEP, createGasGrid } from './gas_grid.js';
+import { bindGroup, computeMaker } from './sea.js';
 
 // Buffer sizes in bytes for one blade, one leaf and each `tumble_` shader settings block.
 export const BLADE_BYTES = 16;
@@ -17,11 +18,19 @@ const SPACING = 0.1;
 // Distance in metres over which the wind pattern repeats.
 export const WIND_PERIOD = 40;
 
+// Number of words in the grid of nearby shapes. Match `solid_grid` in `tumble_solids.wesl`,
+// which has two words per cell.
+const GRID_WORDS = 22 * 11 * 22 * 2;
+
+// Return whether the browser can pass storage buffer pointers to functions.
+export function canPassBuffers() {
+  return navigator.gpu.wgslLanguageFeatures?.has(SCRATCH_FEATURE) ?? false;
+}
+
 // Choose a `tumble_` shader that this browser supports. Pass true to force the version that
 // loops over shapes without passing a storage buffer pointer.
 export function reactiveShader(name, useOwnLoop = false) {
-  const canPassBuffers = navigator.gpu.wgslLanguageFeatures?.has(SCRATCH_FEATURE);
-  return useOwnLoop || !canPassBuffers ? `${name}_own_loop` : name;
+  return useOwnLoop || !canPassBuffers() ? `${name}_own_loop` : name;
 }
 
 // Pack one grass and leaf update as `TumbleStep`. Give `dt` in seconds and set `frame` to
@@ -52,10 +61,29 @@ export function smokeSettings({ velocity, time, secondsAgo }) {
   return new Float32Array([...velocity, STEP, time, secondsAgo, 0, 0, ...material, 0]);
 }
 
+// Prepare the pass that notes which shapes are near each part of the scene. Record it once per
+// frame, before the effects and after uploading `solids`. Bind `uses` in every effect that
+// looks up shapes, alongside its own resources. Without a `shader`, effects check every shape
+// and `record` does nothing.
+export async function createShapeLookup(device, shader, solids) {
+  if (!shader) return { uses: { 21: solids }, record() {} };
+  const near = device.createBuffer({ label: 'near solids', size: 4 * GRID_WORDS, usage: GPUBufferUsage.STORAGE });
+  const pipeline = await computeMaker(device)(shader, 'note_solids');
+  const group = bindGroup(device, pipeline.getBindGroupLayout(0), [{ at: 0, use: near }, { at: 21, use: solids }]);
+  return {
+    uses: { 21: solids, 22: near },
+    record(pass) {
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(Math.ceil(GRID_WORDS / 64));
+    },
+  };
+}
+
 // Create the smoke grid with the `gas_passes` and `tumble_smoke_step` shaders. Supply the
-// shared shape buffer so moving objects can push the air.
-export function createTumbleSmoke(device, shaders, solids) {
+// `uses` of the shape lookup so moving objects can push the air.
+export function createTumbleSmoke(device, shaders, uses) {
   return createGasGrid(device, shaders, {
-    cells: CELLS, spacing: SPACING, stepBytes: SMOKE_BYTES, pairs: 1, extras: { push: { 21: solids } },
+    cells: CELLS, spacing: SPACING, stepBytes: SMOKE_BYTES, pairs: 1, extras: { push: uses },
   });
 }

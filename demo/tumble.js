@@ -12,7 +12,8 @@ import { MOST_STEPS, STEP } from './gas_grid.js';
 import { packSolids, solidsBufferSize } from './scene_solids.mjs';
 import { bindGroup, computeMaker } from './sea.js';
 import {
-  BLADE_BYTES, LEAF_BYTES, STEP_BYTES, WIND_PERIOD, createTumbleSmoke, reactiveShader, smokeSettings, stepSettings,
+  BLADE_BYTES, LEAF_BYTES, STEP_BYTES, WIND_PERIOD, canPassBuffers, createShapeLookup, createTumbleSmoke, reactiveShader,
+  smokeSettings, stepSettings,
 } from './tumble_effects.js';
 import { createWorld } from './tumble_world.mjs';
 import { add, aim, pointerRay, stepCounter } from './volume_view.js';
@@ -37,10 +38,11 @@ const BACKGROUND = { r: 0.55, g: 0.63, b: 0.68, a: 1 };
 // Choose shaders based on browser support for storage buffer pointers. Both versions use the
 // same shape buffer.
 async function loadShaders(device) {
-  const useOwnLoop = new URLSearchParams(location.search).has('own-loop');
+  const useOwnLoop = new URLSearchParams(location.search).has('own-loop') || !canPassBuffers();
   const reactive = ['tumble_grass', 'tumble_leaves', 'tumble_smoke_step', 'tumble_draw'];
   const names = reactive.map((name) => reactiveShader(name, useOwnLoop));
-  return Promise.all([...names, 'tumble_smoke_draw', 'gas_passes', 'bake_wind'].map((name) => loadShader(device, name)));
+  const lookup = useOwnLoop ? [] : ['tumble_near'];
+  return Promise.all([...names, 'tumble_smoke_draw', 'gas_passes', 'bake_wind', ...lookup].map((name) => loadShader(device, name)));
 }
 
 async function main() {
@@ -49,7 +51,7 @@ async function main() {
   const format = navigator.gpu.getPreferredCanvasFormat();
   const linearFormat = `${format}-srgb`;
   context.configure({ device, format, viewFormats: [linearFormat], alphaMode: 'opaque' });
-  const [world, [grassShader, leafShader, smokeShader, drawShader, smokeDrawShader, sharedGas, bake]] = await Promise.all([
+  const [world, [grassShader, leafShader, smokeShader, drawShader, smokeDrawShader, sharedGas, bake, nearShader]] = await Promise.all([
     createWorld(STEP), loadShaders(device),
   ]);
 
@@ -61,6 +63,7 @@ async function main() {
 
   // Share this shape buffer across the grass, leaf, smoke and drawing passes.
   const solids = buffer('solids', solidsBufferSize(world.count), GPUBufferUsage.STORAGE);
+  const lookup = await createShapeLookup(device, nearShader, solids);
 
   const compute = computeMaker(device);
   const targets = [{ format: linearFormat }];
@@ -75,7 +78,7 @@ async function main() {
   });
   const behind = { srcFactor: 'one', dstFactor: 'src-alpha' };
   const [gas, wind, stepGrass, stepLeaves, drawSolids, drawGrass, drawLeaves, drawGround, drawSmoke] = await Promise.all([
-    createTumbleSmoke(device, [sharedGas, smokeShader], solids),
+    createTumbleSmoke(device, [sharedGas, smokeShader], lookup.uses),
     bakeWind(device, bake),
     compute(grassShader, 'step_grass'),
     compute(leafShader, 'step_leaves'),
@@ -96,8 +99,8 @@ async function main() {
     Object.entries(uses).map(([at, use]) => ({ at: Number(at), use }))
   ));
   const windUses = Object.fromEntries(wind.map(({ binding, resource }) => [binding, resource]));
-  const grassGroup = group(stepGrass, { 0: stepBuffer, 1: blades, 21: solids, ...windUses });
-  const leafGroup = group(stepLeaves, { 0: stepBuffer, 1: leaves, 21: solids, ...windUses });
+  const grassGroup = group(stepGrass, { 0: stepBuffer, 1: blades, ...lookup.uses, ...windUses });
+  const leafGroup = group(stepLeaves, { 0: stepBuffer, 1: leaves, ...lookup.uses, ...windUses });
   const lit = { 0: viewBuffer, 5: gas.gas, 6: gas.smooth, 21: solids };
   const draws = [
     [drawSolids, group(drawSolids, lit), SOLID_VERTICES, world.count],
@@ -184,6 +187,7 @@ async function main() {
 
   function simulate(encoder, steps, clock) {
     const pass = encoder.beginComputePass({ timestampWrites: clock?.writes(0) });
+    lookup.record(pass);
     for (const [pipeline, uses, count] of [[stepGrass, grassGroup, BLADES], [stepLeaves, leafGroup, LEAVES]]) {
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, uses);

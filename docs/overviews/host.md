@@ -22,3 +22,4 @@ Each module shows what to do without it.
 ## Modules
 
 - scene
+- scene_grid
