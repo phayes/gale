@@ -11,7 +11,7 @@ use workgroup::config::WorkgroupConfig;
 // share `gas_passes` for air flow and `bake_curls` for fine detail. Look for each scene's
 // own passes under `smoke_`, `fire_`, `mist_` or `ship_smoke_`. The benchmark runs smoke,
 // fire, mist, `benchmark_water` and `benchmark_ground`.
-const SHADERS: [&str; 60] = [
+const SHADERS: [&str; 63] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -32,6 +32,9 @@ const SHADERS: [&str; 60] = [
     "volume",
     "benchmark_water",
     "benchmark_ground",
+    "benchmark_tiles",
+    "benchmark_ropes",
+    "benchmark_sheets",
     "ocean_waves",
     "ocean_shrink",
     "ocean_float",
@@ -96,7 +99,9 @@ const OWN_LOOP: [&str; 4] = [
 //
 // For each soft object, 128 invocations share up to 1024 points. Reserve 4 words of shared
 // memory per invocation for its work on up to 8 points.
-const WORKGROUPS: [(&str, u32, u32); 8] = [
+const WORKGROUPS: [(&str, u32, u32); 10] = [
+    ("benchmark_ropes", 32, 3 * 32),
+    ("benchmark_sheets", 128, 6 * 512 + 16),
     ("tree", 64, 7 * 64),
     ("swing", 32, 3 * 32),
     ("flag", 128, 6 * 512 + 16),

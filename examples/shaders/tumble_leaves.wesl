@@ -11,7 +11,7 @@ import nibe_gpu::transforms::quaternion::{quat_apply_rotation_vector, quat_rotat
 import package::breeze::baked_wind;
 import package::scene::{gravity, random};
 import package::tumble_scene::{TumbleStep, clearing, field_radius};
-import package::tumble_solids::touching_solid;
+import package::tumble_solids::{has_solid_near, touching_solid};
 
 /// A leaf's motion and orientation as it tumbles and settles.
 public struct TumbleLeaf {
@@ -27,6 +27,8 @@ public struct TumbleLeaf {
 
 // For collisions, treat each leaf as a sphere of this radius in metres.
 const leaf_radius = 0.02;
+// Leaves that slide over the ground more slowly than this stop, in metres per second.
+const rest_speed = 0.02;
 
 // Start the leaf flat and at rest over the clearing. Choose a random turn about the vertical
 // axis.
@@ -49,6 +51,13 @@ fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
     var leaf = leaves[id.x];
+
+    // A leaf that rests on the ground has no velocity at all. Leave it until a shape comes near.
+    // The wind doesn't reach that low.
+    let is_low = leaf.motion.position.y < 2.0 * leaf_radius;
+    if is_low && all(leaf.motion.velocity == vec3f(0.0)) && !has_solid_near(leaf.motion.position) {
+        return;
+    }
     if length(leaf.motion.position.xz) > field_radius {
         leaves[id.x] = new_leaf(id.x, mix(2.5, 4.5, random(id.x, settings.frame, 4u).x));
         return;
@@ -72,6 +81,12 @@ fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
     if landed {
         let upright = select(-1.0, 1.0, dot(normal, surface.normal) >= 0.0);
         spin = 8.0 * cross(normal, upright * surface.normal);
+
+        // Stop a slow leaf that lies flat on the ground.
+        let is_flat = abs(normal.y) > 0.999 && point.y < 2.0 * leaf_radius;
+        if is_flat && length(leaf.motion.velocity) < rest_speed {
+            leaf.motion.velocity = vec3f(0.0);
+        }
     }
     leaf.orientation = quat_apply_rotation_vector(leaf.orientation, spin * settings.dt);
     leaves[id.x] = leaf;

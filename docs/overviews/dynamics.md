@@ -21,6 +21,7 @@ moving frame to follow the masts from the deck as the hull rolls.
 - spring
 - rigid_body
 - moving_frame
+- rest
 
 ## Let rain reach a steady speed
 

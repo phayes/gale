@@ -138,6 +138,18 @@ export function createShapes(device) {
   };
 }
 
+// Return an upper estimate of how fast any part of the shapes moves, in metres per second. Each
+// group in `poses` holds its latest pose and the one `step` seconds earlier.
+export function fastestPart(poses, step) {
+  const speeds = SHAPES.flatMap(({ groups, halfSize }, object) => Array.from({ length: groups }, (_, group) => {
+    const at = (object * MOST_GROUPS + group) * POSE_FLOATS;
+    const change = (offset) => Math.hypot(...[0, 1, 2].map((i) => poses[at + offset + i] - poses[at + offset + 20 + i]));
+    const turn = Math.hypot(change(8), change(12), change(16));
+    return (change(0) + turn * Math.hypot(...halfSize)) / step;
+  }));
+  return Math.max(...speeds);
+}
+
 // Find the first rounded section under the pointer using a snapshot of the group
 // poses. Return `null` on a miss. On a hit, `object` indexes `SHAPES`, `spot` is
 // the grabbed position in the original shape and `gap` is the estimated distance

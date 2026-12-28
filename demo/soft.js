@@ -6,7 +6,7 @@ import {
   GpuTimer, SCRATCH_FEATURE, drawingTargets, fail, limit, loadConstants, loadShader, openDevice, orbit, runFrames, showFailure,
 } from './common.js';
 import { bindGroup, computeMaker } from './sea.js';
-import { SHAPES, createShapes, pick } from './soft_shapes.js';
+import { SHAPES, createShapes, fastestPart, pick } from './soft_shapes.js';
 import { add, aim, pointerRay, stepCounter } from './volume_view.js';
 
 const canvas = document.querySelector('#view');
@@ -16,6 +16,11 @@ const controls = document.querySelector('#controls');
 const STEP = 1 / 240;
 // Limit the work needed to catch up after a slow frame.
 const MOST_STEPS = 10;
+
+// Stop stepping once nothing has moved faster than this many metres per second for this many
+// frames in a row. A grab or a change to the controls starts it again.
+const REST_SPEED = 0.02;
+const REST_FRAMES = 30;
 
 // Buffer sizes in bytes, including padding for `SoftStep`, `SoftView` and
 // one `ParticleState_3d`.
@@ -91,7 +96,11 @@ async function main() {
     controls.soft.value = `× ${Number(controls.softness.value).toFixed(1)}`;
     controls.stretched.value = Number(controls.stretch.value).toFixed(1);
   };
-  controls.addEventListener('input', showValues);
+  let stillFrames = 0;
+  controls.addEventListener('input', () => {
+    stillFrames = 0;
+    showValues();
+  });
   showValues();
   let restart = true;
   controls.drop.addEventListener('click', () => { restart = true; });
@@ -166,21 +175,26 @@ async function main() {
   const countSteps = stepCounter(STEP, MOST_STEPS);
   function drawFrame(dt) {
     const { colour, depth } = fitCanvas();
-    const steps = countSteps(dt);
+    if (restart || hold) stillFrames = 0;
+    const isResting = stillFrames >= REST_FRAMES;
+    const steps = countSteps(isResting ? 0 : dt);
     for (let i = 0; i < steps; i++) writeStep(i);
     writeView();
 
     const encoder = device.createCommandEncoder();
     const clock = steps > 0 ? timer : null;
-    const physics = encoder.beginComputePass({ timestampWrites: clock?.writes(0) });
-    physics.setPipeline(step);
-    for (let i = 0; i < steps; i++) {
-      physics.setBindGroup(0, stepGroups[i][now]);
-      physics.dispatchWorkgroups(SHAPES.length);
-      now = 1 - now;
+    if (isResting) timer?.add('physics', 0);
+    if (steps > 0) {
+      const physics = encoder.beginComputePass({ timestampWrites: clock?.writes(0) });
+      physics.setPipeline(step);
+      for (let i = 0; i < steps; i++) {
+        physics.setBindGroup(0, stepGroups[i][now]);
+        physics.dispatchWorkgroups(SHAPES.length);
+        now = 1 - now;
+      }
+      physics.end();
     }
-    physics.end();
-    const readPoses = latestPoses.copy(encoder, poses[now]);
+    const readPoses = steps > 0 ? latestPoses.copy(encoder, poses[now]) : null;
 
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
@@ -205,7 +219,8 @@ async function main() {
     clock?.resolve(encoder);
     device.queue.submit([encoder.finish()]);
     clock?.collect();
-    readPoses?.().catch(showFailure);
+    readPoses?.().then(() => {      stillFrames = fastestPart(latestPoses.data, STEP) < REST_SPEED ? stillFrames + 1 : 0;
+    }).catch(showFailure);
   }
   runFrames({ canvas, device, isLost, timer, longestStep: MOST_STEPS * STEP, draw: drawFrame });
 }

@@ -170,6 +170,19 @@ public fn solid_comes_near_3d(solid: Solid_3d, seconds: f32, centre: vec3f, reac
     return sdf_box_3d(quat_rotate(turn, offset), solid.half_size) - solid.radius <= far;
 }
 
+/// Returns whether the shape moves near `centre`, so that something at rest there should wake
+/// up. This is true if the shape comes within `reach` of `centre` during the last `seconds` and
+/// any part of it moves faster than `speed`. A negative `seconds` looks ahead, as in
+/// `solid_comes_near_3d`.
+///
+/// A shape that lies still never wakes anything, so things can also rest against it. Neither
+/// does a shape that you delete or teleport away. Wake what was around it yourself.
+@must_use
+public fn solid_disturbs_3d(solid: Solid_3d, seconds: f32, centre: vec3f, reach: f32, speed: f32) -> bool {
+    let fastest = length(solid.velocity) + length(solid.spin) * solid_bounding_radius_3d(solid);
+    return fastest > speed && solid_comes_near_3d(solid, seconds, centre, reach);
+}
+
 /// Returns the radius in length units of the smallest ball centred at `solid.position` that
 /// encloses the shape. Use it to rule out distant shapes.
 @must_use

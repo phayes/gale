@@ -6,6 +6,7 @@ import gale_gpu::collision::solid::{
     solid_at_3d,
     solid_bounding_radius_3d,
     solid_comes_near_3d,
+    solid_disturbs_3d,
     solid_nearest_3d,
     solid_surface_3d
 };
@@ -165,6 +166,21 @@ fn test_comes_near_while_moving() -> vec4<bool> {
         solid_comes_near_3d(ball, 0.0, vec3f(0.0, 3.0, 0.0), 2.1),
         solid_comes_near_3d(ball, -1.0, vec3f(20.0, 3.0, 0.0), 2.1),
         solid_comes_near_3d(ball, -1.0, vec3f(0.0, 3.0, 0.0), 2.1),
+    );
+}
+
+// A shape that lies still disturbs nothing, even in contact. Neither does one below the speed
+// limit. The bar's ends move at about 0.1 x 10 = 1, although its centre rests.
+@expects(vec4(false, false, true, false))
+fn test_disturbs() -> vec4<bool> {
+    let still_ball = still(vec3f(0.0), 1.0);
+    let ball = Solid_3d(vec3f(0.0), 1.0, upright, vec3f(0.0), vec3f(0.5, 0.0, 0.0), vec3f(0.0));
+    let bar = Solid_3d(vec3f(0.0), 0.0, upright, vec3f(10.0, 0.5, 0.5), vec3f(0.0), vec3f(0.0, 0.0, 0.1));
+    return vec4(
+        solid_disturbs_3d(still_ball, 1.0, vec3f(0.0), 1.0, 0.1),
+        solid_disturbs_3d(ball, 1.0, vec3f(0.0), 1.0, 0.6),
+        solid_disturbs_3d(bar, 0.1, vec3f(9.0, 1.0, 0.0), 1.0, 0.9),
+        solid_disturbs_3d(bar, 0.1, vec3f(9.0, 5.0, 0.0), 1.0, 0.9),
     );
 }
 

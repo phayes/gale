@@ -50,10 +50,26 @@ const EFFECTS = [
   { name: 'Shared grass grid, 96 × 96', shader: 'meadow', entry: 'step_meadow', count: 96 * 96, stride: 24, perGroup: 64 },
 ];
 
+// Time ropes and sheets that hang still. Each workgroup updates one object of `size` points. Give
+// `ballSpeed` in metres per second for a ball that touches the ropes. While it moves, it keeps
+// them awake.
+const HANGING = [
+  { name: 'Ropes of 32 points at rest', shader: 'benchmark_ropes', entry: 'step_ropes', objects: 256, size: 32, ballSpeed: 0 },
+  { name: 'Ropes of 32 points beside a moving ball', shader: 'benchmark_ropes', entry: 'step_ropes', objects: 256, size: 32, ballSpeed: 1 },
+  { name: 'Flags of 512 points at rest', shader: 'benchmark_sheets', entry: 'step_sheets', objects: 64, size: 512 },
+];
+
 // One grid update runs all listed passes in order, swapping the two buffers after each pass.
-const GRIDS = [128, 256].flatMap((size) => [
+// With `rests`, tiles where nothing moves are skipped. Time those after `REST_STEPS` updates,
+// when the ball has stopped making waves. The time includes a small pass that counts the steps.
+const REST_STEPS = 3000;
+// Match `rest_steps_before_start` in `gale_gpu::dynamics::rest`.
+const FIRST_STEP = 0x10000;
+const GRIDS = [128, 256, 1024].flatMap((size) => [
   { name: `Water, ${size} × ${size}`, shader: 'benchmark_water', passes: ['step_water'], stride: 12, size },
+  { name: `Water at rest, ${size} × ${size}`, shader: 'benchmark_water', passes: ['step_water'], stride: 12, size, rests: true },
   { name: `Soft ground, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 20, size },
+  { name: `Soft ground at rest, ${size} × ${size}`, shader: 'benchmark_ground', passes: ['press_ground', 'spread_ground', 'spread_ground'], stride: 20, size, rests: true },
 ]);
 
 // Compare full smoke steps at three resolutions of the same 4 m × 6 m × 4 m box. At demo
@@ -236,29 +252,81 @@ class Benchmark {
     return result;
   }
 
-  async grid({ shader, passes, stride, size }) {
+  async hanging({ shader, entry, objects, size, ballSpeed }) {
+    const [count, step] = await Promise.all([this.pipeline('benchmark_tiles', 'count_step'), this.pipeline(shader, entry)]);
+    const moved = this.buffer(4 + 4 * objects, GPUBufferUsage.STORAGE);
+    const points = this.buffer(objects * size * 32, GPUBufferUsage.STORAGE);
+
+    // Put a ball with a radius of 0.2 m beside the ropes. Its layout is that of `Solid_3d`.
+    const ball = this.buffer(80, GPUBufferUsage.UNIFORM, new Float32Array([
+      0.3, -1, 0, 0.2, 0, 0, 0, 1, 0, 0, 0, 0, ballSpeed ?? 0, 0, 0, 0, 0, 0, 0, 0,
+    ]));
+    const counter = this.group(count, { 3: moved });
+    const group = this.group(step, { ...(ballSpeed === undefined ? {} : { 0: ball }), 1: points, 3: moved });
+    const update = (pass) => {
+      pass.setPipeline(count);
+      pass.setBindGroup(0, counter);
+      pass.dispatchWorkgroups(1);
+      pass.setPipeline(step);
+      pass.setBindGroup(0, group);
+      pass.dispatchWorkgroups(objects);
+    };
+
+    // Start awake and wait until everything hangs still.
+    this.device.queue.writeBuffer(moved, 0, new Uint32Array(1 + objects).fill(FIRST_STEP));
+    for (let i = 0; i < REST_STEPS; i += 20) await this.time(update, 20);
+    const result = await this.measure(update);
+    [moved, points, ball].forEach((buffer) => buffer.destroy());
+    return result;
+  }
+
+  async grid({ shader, passes, stride, size, rests }) {
     // Centre the ball with its bottom 10 cm below the surface. Cells are 2.5 cm wide.
     const data = new ArrayBuffer(32);
     new Float32Array(data).set([0.0125 * size, 0.2, 0.0125 * size, 0, 1 / 120]);
     new Uint32Array(data)[3] = size;
     const settings = this.buffer(32, GPUBufferUsage.UNIFORM, data);
     const copies = [0, 1].map(() => this.buffer(size * size * stride, GPUBufferUsage.STORAGE));
+    const tiles = Math.ceil(size / 8);
+    const [moved, phases] = [4 + 4 * tiles * tiles, 4 * tiles * tiles].map((size) => this.buffer(size, GPUBufferUsage.STORAGE));
     const steps = [];
-    for (const entry of passes) {
-      const pipeline = await this.pipeline(shader, entry);
-      const groups = [0, 1].map((from) => this.group(pipeline, { 0: settings, 1: copies[from], 2: copies[1 - from] }));
+    for (const [i, entry] of passes.entries()) {
+      // Only the first pass of an update notes which tiles move.
+      const pipeline = await this.pipeline(shader, rests ? `${entry}_tiles` : entry);
+      const resting = { ...(i === 0 ? { 3: moved } : {}), 4: phases };
+      const groups = [0, 1].map((from) => this.group(pipeline, {
+        0: settings, 1: copies[from], 2: copies[1 - from], ...(rests ? resting : {}),
+      }));
       steps.push({ pipeline, groups });
     }
+
+    // For a grid that can rest, find the tiles that still move before each update.
+    const checks = [];
+    if (rests) {
+      const [count, check] = await Promise.all(['count_step', 'check_tiles'].map((entry) => this.pipeline('benchmark_tiles', entry)));
+      checks.push([count, this.group(count, { 3: moved }), 1]);
+      checks.push([check, this.group(check, { 0: settings, 3: moved, 4: phases }), Math.ceil((tiles * tiles) / 64)]);
+    }
     let newest = 0;
-    const result = await this.measure((pass) => {
+    const update = (pass) => {
+      for (const [pipeline, group, groups] of checks) {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, group);
+        pass.dispatchWorkgroups(groups);
+      }
       for (const { pipeline, groups } of steps) {
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, groups[newest]);
-        pass.dispatchWorkgroups(Math.ceil(size / 8), Math.ceil(size / 8));
+        pass.dispatchWorkgroups(tiles, tiles);
         newest = 1 - newest;
       }
-    });
-    [settings, ...copies].forEach((buffer) => buffer.destroy());
+    };
+
+    // Start awake and give the waves and slopes time to settle before timing a grid at rest.
+    this.device.queue.writeBuffer(moved, 0, new Uint32Array(1 + tiles * tiles).fill(FIRST_STEP));
+    if (rests) for (let i = 0; i < REST_STEPS; i += 100) await this.time(update, 100);
+    const result = await this.measure(update);
+    [settings, moved, phases, ...copies].forEach((buffer) => buffer.destroy());
     return result;
   }
 
@@ -483,10 +551,15 @@ async function measureEffects(benchmark, gpu, wind, only, report) {
   // memory.
   const hasScratch = navigator.gpu.wgslLanguageFeatures?.has('unrestricted_pointer_parameters') ?? false;
   const effects = EFFECTS.filter(({ shader }) => hasScratch || !benchmark.constants[shader]);
-  for (const entry of [...effects, ...GRIDS].filter(({ name }) => name.toLowerCase().includes(only))) {
-    status.textContent = `Measuring on ${gpu}: ${entry.name}`;
-    const count = entry.count ?? entry.size ** 2;
-    report({ name: entry.name, count, ...await (entry.size ? benchmark.grid(entry) : benchmark.effect(entry, rock, wind)) });
+  const hanging = HANGING.filter(() => hasScratch);
+  const measures = [
+    ...effects.map((entry) => [entry, entry.count, () => benchmark.effect(entry, rock, wind)]),
+    ...hanging.map((entry) => [entry, entry.objects * entry.size, () => benchmark.hanging(entry)]),
+    ...GRIDS.map((entry) => [entry, entry.size ** 2, () => benchmark.grid(entry)]),
+  ];
+  for (const [{ name }, count, measure] of measures.filter(([entry]) => entry.name.toLowerCase().includes(only))) {
+    status.textContent = `Measuring on ${gpu}: ${name}`;
+    report({ name, count, ...await measure() });
   }
   const gases = [...SMOKE.map((entry) => ['smoke', entry]), ...FIRE.map((entry) => ['fire', entry]),...MIST.map((entry) => ['mist', entry])];
   for (const [kind, entry] of gases.filter(([name]) => name.includes(only))) {
