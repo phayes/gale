@@ -149,6 +149,10 @@ const steepest_lean = 2.5;
 // Greatest distance from the leaning axis in radii, and from the base in heights.
 const widest = 2.4;
 const highest = 1.6;
+// Greatest distance of any gas from the swaying centre, relative to the flame's width there.
+const widest_edge = 1.4;
+// Largest size of a value from `layer`: 1.6 times the largest gradient noise, sqrt(3) / 2.
+const layer_limit = 1.39;
 
 /// Returns the flame's motion and flicker after `dt` seconds. Gas takes `height / rise_speed`
 /// seconds to cross the flame. Use zero or a step from one millionth to 1,000 times this
@@ -199,31 +203,46 @@ public fn flame_sample(offset: vec3f, flame: Flame, state: FlameState) -> FlameG
     let grow = min(along, 1.0);
     let ragged = min(length(lean) / steepest_wind_lean, 1.0);
 
-    // Swing the flame from side to side, further towards the tip.
-    place += swing(place, rising, flame.seed) * (1.07 + 0.54 * ragged) * grow;
-
-    // Split the flame into tongues, each with its own slowly changing height. A bulge travels up
-    // with every flicker.
+    // Swing the flame from side to side, further towards the tip. Narrow it towards the top, where
+    // it draws in the air around it. Skip points that even the widest swing leaves outside.
+    let swing_size = (1.07 + 0.54 * ragged) * grow;
+    let width = 1.05 - 0.55 * grow;
+    if length(place) - 1.4143 * layer_limit * swing_size >= widest_edge * width {
+        return FlameGas(0.0, 0.0);
+    }
+    place += swing(place, rising, flame.seed) * swing_size;
     let away = length(place);
-    let tongue = layer(vec3f(place * 1.65, rising).xzy, vec3f(0.0), 0.4, flame.seed + 2u);
-    let puff = 1.0 + 0.15 * sin(tau * (state.phase - flicker_rate(flame) * flame.height / flame.rise_speed * age));
-    let up = along / (puff * clamp(0.78 - 0.5 * away * away + 0.75 * tongue, 0.12, 1.25));
-
-    // Narrow the flame towards the top, where it draws in the air around it.
-    let edge = away / (1.05 - 0.55 * grow);
-    if up >= 1.5 || edge >= 1.4 {
+    let edge = away / width;
+    if edge >= widest_edge {
         return FlameGas(0.0, 0.0);
     }
 
-    // Tear the edges with finer noise, more towards the tips and in wind.
+    // Split the flame into tongues, each with its own slowly changing height. A bulge travels up
+    // with every flicker.
+    let tongue = layer(vec3f(place * 1.65, rising).xzy, vec3f(0.0), 0.4, flame.seed + 2u);
+    let puff = 1.0 + 0.15 * sin(tau * (state.phase - flicker_rate(flame) * flame.height / flame.rise_speed * age));
+    let up = along / (puff * clamp(0.78 - 0.5 * away * away + 0.75 * tongue, 0.12, 1.25));
+    if up >= 1.5 {
+        return FlameGas(0.0, 0.0);
+    }
+
+    // Tear the edges with finer noise, more towards the tips and in wind. Skip each layer where it
+    // can't add any gas.
+    let smooth_body = min(1.0 - edge * edge, 1.15 * (1.0 - up));
+    let roughness = 0.12 + 0.45 * min(up, 1.0) + 0.2 * ragged;
+    if smooth_body + 1.5 * layer_limit * roughness <= 0.0 {
+        return FlameGas(0.0, 0.0);
+    }
     let coarse = layer(vec3f(place * 2.55, rising).xzy, vec3f(0.0), 1.7, flame.seed + 3u);
+    if smooth_body + (coarse + 0.5 * layer_limit) * roughness <= 0.0 {
+        return FlameGas(0.0, 0.0);
+    }
     let fine = layer(vec3f(place * 5.6, rising).xzy, vec3f(0.0), 3.4, flame.seed + 4u);
-    let rough = (0.12 + 0.45 * min(up, 1.0) + 0.2 * ragged) * (coarse + 0.5 * fine);
-    var body = min(1.0 - edge * edge, 1.15 * (1.0 - up)) + rough;
+    var body = smooth_body + roughness * (coarse + 0.5 * fine);
 
     // Fade in just above the base and out at the limits, so the edges stay soft.
     body *= clamp(along / 0.05, 0.0, 1.0) * clamp((highest - along) / 0.2, 0.0, 1.0);
-    body *= clamp((1.4 - edge) / 0.2, 0.0, 1.0) * clamp((1.5 - up) / 0.2, 0.0, 1.0);
+    body *= clamp((widest_edge - edge) / 0.2, 0.0, 1.0) * clamp((1.5 - up) / 0.2, 0.0, 1.0);
     body = clamp(body, 0.0, 1.0);
 
     let temperature = flame.temperature * (0.57 + 0.43 * pow(body, 0.8) - 0.06 * grow);
