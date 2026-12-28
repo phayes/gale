@@ -1,6 +1,6 @@
-//! Advance the fire by one fixed step. Run `move_gas`, `measure_spin` and `push_gas` in
-//! order. Then balance the flow to make room for expanding gas. The shared `gas_passes`
-//! shader measures rotation and balances the flow.
+//! Advance the fire by one fixed step. Run `move_gas`, `measure_spin`, `measure_swirl` and
+//! `push_gas` in order. Then balance the flow to make room for expanding gas. The shared
+//! `gas_passes` shader measures rotation and balances the flow.
 //!
 //! Use the same textures, sampler settings and dispatch sizes as for `smoke_step`.
 
@@ -17,8 +17,8 @@ import package::smoke_scene::solid_surface;
 // Read smoke density, temperature above ambient in kelvin, fuel and the fraction of
 // oxygen used from RGBA, in that order.
 @group(0) @binding(3) var gas: texture_3d<f32>;
-// `measure_spin` gives the direction and strength of the local rotation.
-@group(0) @binding(4) var spin: texture_3d<f32>;
+// The push from local swirls, from `measure_swirl`.
+@group(0) @binding(4) var swirl: texture_3d<f32>;
 
 @group(0) @binding(8) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(9) var gas_out: texture_storage_3d<rgba16float, write>;
@@ -66,7 +66,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     // index `y = 0`, count the outside cell twice to avoid reading below the grid.
     let below = vec3u(cell.x, max(cell.y, 1u) - 1u, cell.z);
     let across = 0.5 * (burnt.gas + burn_cell(scene, gas, below).gas);
-    var push = swirl_push(spin, cell, scene.air.spacing, 0.0, scene.air.material);
+    var push = swirl_push(swirl, cell, scene.air.material);
     push.y += gas_lift(across.x, across.y, scene.air.material);
 
     let inside = touches_inside(cell, textureDimensions(velocity));

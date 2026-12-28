@@ -1,6 +1,6 @@
 //! Advance the smoke by one fixed step as moving shapes push the air. Run `move_gas`,
-//! `measure_spin` and `push_gas` in order, then balance the flow. The shared `gas_passes`
-//! shader measures rotation and corrects the flow.
+//! `measure_spin`, `measure_swirl` and `push_gas` in order, then balance the flow. The shared
+//! `gas_passes` shader measures rotation and corrects the flow.
 //!
 //! Use the textures and bindings from `smoke_step` and bind the shape list as well.
 
@@ -33,8 +33,8 @@ struct TumbleSmoke {
 @group(0) @binding(2) var velocity: texture_3d<f32>;
 // Red stores smoke density. Green stores the temperature difference from ambient in kelvin.
 @group(0) @binding(3) var gas: texture_3d<f32>;
-// `measure_spin` supplies the local rotation and its strength.
-@group(0) @binding(4) var spin: texture_3d<f32>;
+// The push from local swirls, from `measure_swirl`.
+@group(0) @binding(4) var swirl: texture_3d<f32>;
 
 @group(0) @binding(8) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(9) var gas_out: texture_storage_3d<rgba16float, write>;
@@ -113,7 +113,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     let content = smoke_and_heat(cell);
     let below = vec3u(cell.x, max(cell.y, 1u) - 1u, cell.z);
     let across = 0.5 * (content + smoke_and_heat(below));
-    var push = swirl_push(spin, cell, smoke_spacing, 0.0, settings.material);
+    var push = swirl_push(swirl, cell, settings.material);
     push.y += gas_lift(across.x, across.y, settings.material);
 
     let inside = touches_inside(cell, textureDimensions(velocity));

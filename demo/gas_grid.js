@@ -63,15 +63,19 @@ export function runPass(encoder, { pipeline, group, groups }, size) {
 // must provide both `sharpen_air` and `sharpen_gas`. Sharpening stays off until
 // you enable it with `setSharpness`.
 //
+// Swirls weaker than `weakestSwirl` inverse seconds are not strengthened. Zero suits gas that never
+// calms down.
+//
 // Supply extra bindings for `move_gas` in `extras.move` and for `push_gas` in `extras.push`.
 // Use binding numbers as keys. For example, `extras.move = { 20: smokeWindow }` binds the
 // smoke window at binding 20 for `move_gas`.
-export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, pairs, hasCoarse = false, canSharpen = false, extras = {} }) {
+export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, pairs, hasCoarse = false, canSharpen = false, weakestSwirl = 0, extras = {} }) {
   const compute = computeMaker(device);
-  const shared = (entry) => compute(sharedShader, entry, 'auto', { spacing });
-  const [move, spin, push, measure, release, sharpenAir, sharpenGas] = await Promise.all([
+  const shared = (entry, constants = {}) => compute(sharedShader, entry, 'auto', { spacing, ...constants });
+  const [move, spin, swirl, push, measure, release, sharpenAir, sharpenGas] = await Promise.all([
     compute(stepShader, 'move_gas'),
     shared('measure_spin'),
+    shared('measure_swirl', { weakest_swirl: weakestSwirl }),
     compute(stepShader, 'push_gas'),
     shared('measure_outflow'),
     shared('release'),
@@ -82,6 +86,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   const velocityTextures = [0, 1].map((i) => volume(`velocity ${i}`, 'rgba16float'));
   const gasTextures = [0, 1].map((i) => volume(`gas ${i}`, 'rgba16float'));
   const spinTexture = volume('spin', 'rgba16float');
+  const swirlTexture = volume('swirl', 'rgba16float');
   const wallsTexture = volume('walls', 'rgba16float');
   const pressureTexture = volume('pressure', 'r32float', GPUTextureUsage.COPY_DST);
 
@@ -89,7 +94,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   const outflowTexture = volume('outflow', 'r32float', GPUTextureUsage.COPY_SRC);
   const leftTexture = volume('outflow left', 'r32float', GPUTextureUsage.COPY_SRC);
   const textures = [
-    ...velocityTextures, ...gasTextures, spinTexture, wallsTexture, pressureTexture, outflowTexture, leftTexture,
+    ...velocityTextures, ...gasTextures, spinTexture, swirlTexture, wallsTexture, pressureTexture, outflowTexture, leftTexture,
     ...(canSharpen ? ['sharp velocity', 'sharp gas'].map((label) => volume(label, 'rgba16float')) : []),
   ];
   const smooth = device.createSampler(LINEAR);
@@ -99,7 +104,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     label: `gas step ${i}`, size: stepBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   }));
 
-  const [vel0, vel1, gas0, gas1, spins, walls, pressure, outflow, left, sharpAir, sharpGas] = textures.map((texture) => texture.createView());
+  const [vel0, vel1, gas0, gas1, spins, swirls, walls, pressure, outflow, left, sharpAir, sharpGas] = textures.map((texture) => texture.createView());
   const velocity = [vel0, vel1];
   const pass = (pipeline, uses) => gasPass(device, pipeline, uses);
   const balance = await createBalance(device, sharedShader, { cells, spacing, hasCoarse }, { walls, outflow, pressure });
@@ -117,8 +122,8 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
         ...(isAirSharp ? [pass(sharpenAir, { 0: settings, 1: smooth, 2: old, 5: next, 8: sharpAir })] : []),
         ...(isGasSharp ? [pass(sharpenGas, { 0: settings, 1: smooth, 2: old, 3: gas0, 5: gas1, 9: sharpGas })] : []),
       ],
-      spin: [pass(spin, { 1: smooth, 2: air, 11: spins })],
-      push: [pass(push, { 0: settings, 2: air, 3: gas, 4: spins, 8: old, 9: gas0, 10: walls, ...extras.push })],
+      spin: [pass(spin, { 1: smooth, 2: air, 11: spins }), pass(swirl, { 4: spins, 15: swirls })],
+      push: [pass(push, { 0: settings, 2: air, 3: gas, 4: swirls, 8: old, 9: gas0, 10: walls, ...extras.push })],
       measure: [pass(measure, { 2: old, 5: walls, 12: outflow })],
       relax: balance.passes,
       release: [pass(release, { 2: old, 5: walls, 7: pressure, 8: next })],

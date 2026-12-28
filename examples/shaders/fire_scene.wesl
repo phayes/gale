@@ -123,11 +123,13 @@ public fn burn_cell(settings: FireSettings, gas: texture_3d<f32>, cell: vec3u) -
 // Estimate how much of the cell at `centre` the fuel covers, from 0 to 1. The ball has an
 // uneven edge that fades over two cells. A radius of zero or less supplies no fuel.
 fn fuel_share(air: SmokeStep, centre: vec3f, middle: vec3f, radius: f32) -> f32 {
-    if radius <= 0.0 {
+    // The noise stays below 0.87, so the ball never reaches further than 1.44 times its radius.
+    let away = distance(centre, middle);
+    if radius <= 0.0 || away > 1.44 * radius {
         return 0.0;
     }
     let lumps = gradient_noise_3d(2.2 * centre / radius - vec3f(0.0, 1.7 * air.time, 0.0), 7u);
-    return saturate(0.5 * (radius * (1.0 + 0.5 * lumps) - distance(centre, middle)) / air.spacing);
+    return saturate(0.5 * (radius * (1.0 + 0.5 * lumps) - away) / air.spacing);
 }
 
 /// Returns the light from thick smoke in linear RGB. Pass `heating` in kelvin above the

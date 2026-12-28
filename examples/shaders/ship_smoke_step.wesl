@@ -1,6 +1,6 @@
-//! Advance cannon smoke by one fixed step. Run `place_smoke`, `move_gas`, `measure_spin`
-//! and `push_gas` in order. Then balance the flow. Use `gas_passes` for `measure_spin`
-//! and the passes that balance the flow.
+//! Advance cannon smoke by one fixed step. Run `place_smoke`, `move_gas`, `measure_spin`,
+//! `measure_swirl` and `push_gas` in order. Then balance the flow. Use `gas_passes` for the
+//! passes that measure the swirls and balance the flow.
 
 import gale_gpu::collision::surface::{SurfaceSample_3d, rigid_point_velocity_3d, surface_nearest_3d};
 import gale_gpu::dynamics::rigid_body::RigidState_3d;
@@ -20,7 +20,8 @@ import package::ship_smoke::{
 @group(0) @binding(2) var velocity: texture_3d<f32>;
 // RGBA stores smoke density, temperature above ambient in kelvin, fuel and fraction of oxygen used.
 @group(0) @binding(3) var gas: texture_3d<f32>;
-@group(0) @binding(4) var spin: texture_3d<f32>;
+// The push from local swirls, from `measure_swirl`.
+@group(0) @binding(4) var swirl: texture_3d<f32>;
 @group(0) @binding(8) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(9) var gas_out: texture_storage_3d<rgba16float, write>;
 // RGB stores the open fraction of each low face in x, y, z order. Alpha stores the expansion rate
@@ -135,7 +136,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     // Use the average of the cells above and below this face to calculate lift.
     let below = vec3u(cell.x, max(cell.y, 1u) - 1u, cell.z);
     let across = 0.5 * (own[0] + burn_cell(below, dims)[0]);
-    var push = swirl_push(spin, cell, smoke_spacing, 0.0, smoke_material);
+    var push = swirl_push(swirl, cell, smoke_material);
     push.y += gas_lift(across.x, across.y, smoke_material);
 
     let pushed = select(vec3f(0.0), push, touches_inside(cell, dims)) * settings.dt;
