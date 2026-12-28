@@ -76,7 +76,7 @@ fn ground_vertex(@builtin(vertex_index) index: u32) -> Vertex {
 // Draw each blade as a camera-facing strip of seven vertices that narrows to a point.
 @vertex
 fn grass_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) blade: u32) -> Vertex {
-    let shape = tumble_blade(blade);
+    let shape = tumble_blade(blade, arrayLength(&blade_states));
     if tumble_is_bare(blade, shape) {
         return Vertex();
     }

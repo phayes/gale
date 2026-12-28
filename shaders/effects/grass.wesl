@@ -37,6 +37,17 @@
 //! blade length, and about 16% longer at the bend limit.
 //!
 //! Use one length unit throughout and measure time in seconds.
+//!
+//! ### Update many blades quickly
+//!
+//! - **Keep the blades of a workgroup together.** Give each group of 64 blades a small patch of
+//!   ground and place the blades at random within it. They then read the same part of the wind and
+//!   of your collision data. Scattering them over the whole field took 1.5 to 3 times as long in a
+//!   benchmark. Let patches overlap a little to hide their edges.
+//! - **Skip whole patches** that are out of sight or far away, from the position of the patch alone.
+//!   `gale_gpu::effects::vegetation` can move distant blades instead.
+//! - **Skip contact** where no object is within a blade's length of the root.
+//!   `gale_gpu::host::scene_grid` finds nearby objects if you have more than a few.
 
 import gale_gpu::collision::surface::SurfaceSample_3d;
 import gale_gpu::dynamics::spring::{SpringParams, anchored_spring_step_vec2f};

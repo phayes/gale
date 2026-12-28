@@ -34,15 +34,34 @@ public fn grass_spring() -> SpringParams {
     return spring_from_stiffness(stiffness, damping, 1.0);
 }
 
-/// Returns the fixed root, orientation and length for blade `index`. Separate random
-/// draws keep placement independent of length and facing.
+/// A square piece of the field that 64 blades share. One workgroup updates all of them, so it can
+/// skip a patch without looking at its blades.
+struct Patch {
+    /// Centre in x and z, in metres.
+    centre: vec2f,
+    /// Length of the sides in metres.
+    size: f32,
+}
+
+// Return the patch of blade `index` in a field of `count` blades. Neighbouring patches overlap
+// enough to hide their edges.
+fn blade_patch(index: u32, count: u32) -> Patch {
+    // Multiples of these fractions of 2^32 spread the centres evenly for any number of patches.
+    let place = vec2f((index / 64u) * vec2u(3242174889u, 2447445413u)) / 4294967296.0;
+    let size = max(1.0, 1.5 * field_size / sqrt(f32(count) / 64.0));
+    return Patch((place - 0.5) * field_size, size);
+}
+
+/// Returns the fixed root, orientation and length for blade `index` in a field of `count` blades.
+/// Separate random draws keep placement independent of length and facing.
 @must_use
-public fn blade_shape(index: u32) -> GrassShape {
-    let place = random(index, 0u, 1u);
+public fn blade_shape(index: u32, count: u32) -> GrassShape {
+    let grass_patch = blade_patch(index, count);
+    let place = grass_patch.centre + (random(index, 0u, 1u).xy - 0.5) * grass_patch.size;
     let form = random(index, 0u, 2u);
     let angle = 6.2831853 * form.x;
     return GrassShape(
-        vec3f(place.x - 0.5, 0.0, place.y - 0.5) * field_size,
+        vec3f(place.x, 0.0, place.y),
         mix(0.35, 0.65, form.y),
         vec3f(cos(angle), 0.0, sin(angle)),
         vec3f(-sin(angle), 0.0, cos(angle)),
@@ -56,12 +75,16 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= arrayLength(&blades) {
         return;
     }
-    let shape = blade_shape(id.x);
 
-    // Skip the individual update when the meadow grid supplies the entire bend.
-    if meadow_share(scene, shape.root) >= 1.0 {
+    // Skip the whole patch when the meadow grid supplies the entire bend of all its blades. The
+    // nearest corner lies half a diagonal closer to the camera than the centre.
+    let grass_patch = blade_patch(id.x, arrayLength(&blades));
+    let centre = vec3f(grass_patch.centre.x, 0.0, grass_patch.centre.y);
+    let to_camera = normalize(scene.camera - centre);
+    if meadow_share(scene, centre + 0.7071068 * grass_patch.size * to_camera) >= 1.0 {
         return;
     }
+    let shape = blade_shape(id.x, arrayLength(&blades));
 
     // Sample wind halfway up the upright blade. Scale the acceleration by blade length so the
     // same steady wind bends short and long blades through the same angle.

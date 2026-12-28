@@ -151,7 +151,7 @@ fn meadow_bend(shape: GrassShape) -> vec2f {
 @vertex
 fn grass_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) blade: u32) -> Vertex {
     // Hide blades whose roots lie under the pond, its walls, the snow, the rock or the fire bed.
-    let shape = blade_shape(blade);
+    let shape = blade_shape(blade, arrayLength(&blade_states));
     if is_covered(shape.root.xz) {
         return Vertex();
     }

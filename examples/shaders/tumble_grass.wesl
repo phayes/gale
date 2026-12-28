@@ -19,16 +19,22 @@ import package::tumble_solids::touching_solid;
 // Test contact with a sphere of radius 1 cm at each point sampled on the blade.
 const blade_radius = 0.01;
 
-/// Returns the root position, orientation and length of blade `index`. These stay fixed as
-/// the blade bends. Blades are shorter near the clearing and field edge.
+/// Returns the root position, orientation and length of blade `index` in a field of `count`
+/// blades. These stay fixed as the blade bends. Blades are shorter near the clearing and field
+/// edge.
 @must_use
-public fn tumble_blade(index: u32) -> GrassShape {
+public fn tumble_blade(index: u32, count: u32) -> GrassShape {
     let place = random(index, 0u, 1u);
     let form = random(index, 0u, 2u);
 
-    // Use the square root to spread roots evenly by area across the circular field.
-    let turn = 6.2831853 * place.x;
-    let root = field_radius * sqrt(place.y) * vec2f(cos(turn), sin(turn));
+    // Keep the 64 blades of a workgroup together in a square patch, so that they read the same
+    // wind and shapes. Place the patches in a spiral, which spreads them evenly over the circular
+    // field. They overlap enough to hide their edges.
+    let patches = f32(count) / 64.0;
+    let turn = 2.3999632 * f32(index / 64u);
+    let centre = field_radius * sqrt((f32(index / 64u) + 0.5) / patches) * vec2f(cos(turn), sin(turn));
+    let size = max(0.6, 2.7 * field_radius / sqrt(patches));
+    let root = centre + (place.xy - 0.5) * size;
     let angle = 6.2831853 * form.x;
     return GrassShape(
         vec3f(root.x, 0.0, root.y),
@@ -51,7 +57,7 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= arrayLength(&blades) {
         return;
     }
-    let shape = tumble_blade(id.x);
+    let shape = tumble_blade(id.x, arrayLength(&blades));
     if tumble_is_bare(id.x, shape) {
         return;
     }
