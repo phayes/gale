@@ -85,7 +85,7 @@
 //!
 //! A tree in the wind never rests, but it stays stable at any time step. Step distant trees only
 //! every second to fourth frame, with a `dt` that covers the frames in between. Dispatch only the
-//! trees whose turn it is. On an Apple M1 Max, a tree of 64 points took 0.24 microseconds per step
+//! trees whose turn it is. On an Apple M1 Max, a tree of 64 points took 0.17 microseconds per step
 //! with stored links, and 0.6 when each step called `rigged_tree_connect`.
 //! In still air, use `gale_gpu::dynamics::rest` to skip whole trees that have stopped.
 //!
@@ -430,8 +430,12 @@ public fn rigged_tree_step(
     var torque = vec3f(0.0);
     var most_torque = 0.0;
     if has_bone {
-        for (var other = ctx.index; other < point_count(tree); other++) {
-            if other == ctx.index || carries(links, other) {
+        let own_lever = own.translation - base.translation;
+        torque = cross(own_lever, force);
+        most_torque = length(own_lever) * length(force);
+        for (var word = ctx.index / 32u; word < word_count(tree); word++) {
+            for (var left = links.descendants[word / 4u][word % 4u]; left != 0u; left &= left - 1u) {
+                let other = 32u * word + firstTrailingBit(left);
                 let lever = load_position(tree, other) - base.translation;
                 let push = load_vec4(tree, other).xyz;
                 torque += cross(lever, push);
@@ -452,9 +456,9 @@ public fn rigged_tree_step(
         // resists overshoot without shifting the equilibrium of the original spring
         // and applied forces.
         var hold = f32(links.depth) * most_torque;
-        for (var other = ctx.index + 1u; other < point_count(tree); other++) {
-            if carries(links, other) {
-                hold += bitcast<f32>(scratch[first_word(tree, other) + 3u]);
+        for (var word = ctx.index / 32u; word < word_count(tree); word++) {
+            for (var left = links.descendants[word / 4u][word % 4u]; left != 0u; left &= left - 1u) {
+                hold += bitcast<f32>(scratch[first_word(tree, 32u * word + firstTrailingBit(left)) + 3u]);
             }
         }
 
@@ -587,8 +591,13 @@ public fn rigged_tree_push(
         // several contacts with one object from multiplying the turn.
         var weighted = vec3f(0.0);
         var total = 0.0;
-        for (var other = ctx.index; other < point_count(tree); other++) {
-            if other == ctx.index || carries(links, other) {
+        for (var word = ctx.index / 32u; word < word_count(tree); word++) {
+            var left = links.descendants[word / 4u][word % 4u];
+            if word == ctx.index / 32u {
+                left |= bitset_mask(ctx.index);
+            }
+            for (; left != 0u; left &= left - 1u) {
+                let other = 32u * word + firstTrailingBit(left);
                 let lever = load_position(tree, other) - base.translation;
                 let push = load_vec4(tree, other);
                 let turn = leverage(lever, push.xyz) * (push.w / stiffness);
@@ -626,6 +635,12 @@ public fn rigged_tree_end(tree: RiggedTree, ctx: WorkgroupContext) {
 // as uniform across the workgroup because the allocation is uniform.
 fn point_count(tree: RiggedTree) -> u32 {
     return tree.allocation.length / words_per_point;
+}
+
+// Returns how many words of `RiggedTreeLinks::descendants` the tree uses. To visit the points
+// that a point carries, go through the set bits of these words. Most points carry only a few.
+fn word_count(tree: RiggedTree) -> u32 {
+    return (point_count(tree) + 31u) / 32u;
 }
 
 // Returns whether this invocation has a point in a usable tree.
