@@ -19,6 +19,7 @@ helps you choose.
 ## Modules
 
 - surface
+- solid
 - contact
 - sweep
 

@@ -1,11 +1,14 @@
 // Choose gradients whose lengths follow from the Pythagorean theorem so the unit
 // normals are easy to calculate by hand.
 
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_2d, contact_resolve_3d};
 import gale_gpu::collision::surface::{
     SurfaceSample_2d,
     SurfaceSample_3d,
     rigid_point_velocity_2d,
     rigid_point_velocity_3d,
+    surface_empty_2d,
+    surface_empty_3d,
     surface_from_grad_2d,
     surface_from_grad_3d,
     surface_from_height_2d,
@@ -13,6 +16,7 @@ import gale_gpu::collision::surface::{
     surface_nearest_2d,
     surface_nearest_3d
 };
+import gale_gpu::dynamics::particle::{ParticleState_2d, ParticleState_3d};
 import nibe_gpu::math::float::comparison::{approx_eq_abs_vec2f, approx_eq_abs_vec3f};
 
 // Each normal component has magnitude at most 1. Allow about 8 ULP at 1.
@@ -167,4 +171,26 @@ fn test_rigid_point_velocity_2d() -> vec2f {
 @expects(vec3f(7.0, 26.0, 27.0))
 fn test_rigid_point_velocity_3d() -> vec3f {
     return rigid_point_velocity_3d(vec3f(10.0, 20.0, 30.0), vec3f(1.0, 2.0, 3.0), vec3f(4.0, 5.0, 6.0));
+}
+
+// Surfaces at 0.5 replace an empty scene that reaches 2 units, while those at 3 don't. The
+// particle overlaps the empty scene's distance of 0.01 but has nothing to push against, so
+// its velocity stays.
+@expects(array(0.5, 0.5, 2.0, 2.0, -5.0, -5.0))
+fn test_surface_empty() -> array<f32, 6> {
+    let near2 = SurfaceSample_2d(0.5, vec2f(1.0, 0.0), vec2f(0.0));
+    let far2 = SurfaceSample_2d(3.0, vec2f(1.0, 0.0), vec2f(0.0));
+    let near3 = SurfaceSample_3d(0.5, vec3f(1.0, 0.0, 0.0), vec3f(0.0));
+    let far3 = SurfaceSample_3d(3.0, vec3f(1.0, 0.0, 0.0), vec3f(0.0));
+    let material = ContactMaterial(0.5, 0.5, 0.5, 1.0);
+    let falling2 = ParticleState_2d(vec2f(0.0), vec2f(0.0, -5.0));
+    let falling3 = ParticleState_3d(vec3f(0.0), vec3f(0.0, -5.0, 0.0));
+    return array(
+        surface_nearest_2d(surface_empty_2d(2.0), near2).distance,
+        surface_nearest_3d(surface_empty_3d(2.0), near3).distance,
+        surface_nearest_2d(surface_empty_2d(2.0), far2).distance,
+        surface_nearest_3d(surface_empty_3d(2.0), far3).distance,
+        contact_resolve_2d(falling2, 0.1, surface_empty_2d(0.01), material).velocity.y,
+        contact_resolve_3d(falling3, 0.1, surface_empty_3d(0.01), material).velocity.y,
+    );
 }

@@ -23,6 +23,7 @@ helps you choose.
 | Module | What it does |
 | --- | --- |
 | [`surface`](collision/surface.md) | Describe a surface at the point where you want to test for contact. |
+| [`solid`](collision/solid.md) | Test points against moving balls, capsules and boxes, such as the shapes from a game's physics engine. |
 | [`contact`](collision/contact.md) | Let round particles bounce off surfaces and use friction to slow their slide. |
 | [`sweep`](collision/sweep.md) | Stop fast particles from passing through thin objects. |
 

@@ -6,6 +6,8 @@ import gale_gpu::collision::surface::{
     SurfaceSample_3d,
     rigid_point_velocity_2d,
     rigid_point_velocity_3d,
+    surface_empty_2d,
+    surface_empty_3d,
     surface_from_grad_2d,
     surface_from_grad_3d,
     surface_from_height_2d,
@@ -32,7 +34,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let disc_grad = sdf_circle_grad(point.xy, 1.0);
     let disc = surface_from_grad_2d(disc_grad, rigid_point_velocity_2d(vec2f(1.0, 0.0), 2.0, disc_grad.yz));
     let floor_2d = surface_from_height_2d(point.y + 1.0, 0.0, vec2f(0.0));
-    flat_surfaces[id.x] = surface_nearest_2d(disc, floor_2d);
+    flat_surfaces[id.x] = surface_nearest_2d(surface_nearest_2d(surface_empty_2d(10.0), disc), floor_2d);
 
     // Repeat in 3D with a unit ball spinning around the y axis.
     let ball_grad = sdf_sphere_grad(point, 1.0);
@@ -42,5 +44,5 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     );
     // The ground rises gently along x and passes through y = -1 at the origin.
     let ground = surface_from_height_3d(point.y + 1.0 - 0.1 * point.x, vec2f(0.1, 0.0), vec3f(0.0));
-    surfaces[id.x] = surface_nearest_3d(ball, ground);
+    surfaces[id.x] = surface_nearest_3d(surface_nearest_3d(surface_empty_3d(10.0), ball), ground);
 }
