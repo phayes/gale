@@ -1,31 +1,31 @@
-//! Share the field, its clearing, the light and the smoke grid between the shaders of the
-//! tumble demo. World positions are in metres, with the ground at `y = 0` and positive y
-//! pointing up.
+//! Share the field, lighting and smoke grid across the tumble demo's shaders. Measure
+//! positions in metres. The ground is at `y = 0` and positive y points up.
 
 import gale_gpu::fields::wind::Wind;
 import nibe_gpu::geom::box::{Box_3d_f32, box_ray_interval_3d};
 import nibe_gpu::noise::gradient::gradient_noise_2d;
 import package::smoke_scene::smoke_density;
 
-/// Settings for moving the grass and leaves by one frame. `stepSettings` in
-/// `demo/tumble_effects.js` fills 96 bytes.
+/// Settings for one grass and leaf update. `stepSettings` in `demo/tumble_effects.js` writes
+/// all 96 bytes.
 public struct TumbleStep {
-    /// Time to simulate in seconds.
+    /// Duration of this update in seconds.
     dt: f32,
-    /// Number of updates since the page opened, starting at 0.
+    /// Number of previous updates. The first update uses 0.
     frame: u32,
-    /// Breeze over the field.
+    /// Wind over the field, including gusts.
     @align(16) wind: Wind,
 }
 
-/// Camera settings for one frame, four groups of four floats. `demo/tumble.js` fills them
-/// from `aim`.
+/// Camera settings for one frame. `demo/tumble.js` writes the result of `aim` as four groups
+/// of four floats.
 public struct TumbleView {
-    /// World position of the camera.
+    /// Camera position in metres.
     eye: vec3f,
     /// Unit vector from the camera towards the centre of the picture.
     forward: vec3f,
-    /// On a plane one metre ahead, the vector from the centre to the right edge.
+    /// Vector from the image centre to the right edge on a plane one metre ahead of the
+    /// camera.
     right: vec3f,
     /// Vector from the centre to the top edge of the same plane.
     up: vec3f,
@@ -33,17 +33,17 @@ public struct TumbleView {
 
 /// Radius in metres of the round field centred at the origin.
 public const field_radius = 5.2;
-/// Centre of the bare clearing, where the smoke rises.
+/// Centre of the clearing in x and z, in metres. Smoke rises here.
 public const clearing = vec2f(0.9, 0.3);
 
 /// Width of a smoke cell in metres. Match `SPACING` in `demo/tumble_effects.js`.
 public const smoke_spacing = 0.1;
 // Cells along each axis. Match `CELLS` in `demo/tumble_effects.js`.
 const smoke_cells = vec3f(48.0);
-/// Corner of the smoke grid with the smallest x, y and z. The first inner row of cells
-/// starts at ground level.
+/// Corner with the lowest x, y and z coordinates, in metres. The centres of the first inner
+/// layer of cells lie at ground level.
 public const smoke_corner = vec3f(clearing.x - 2.4, -0.15, clearing.y - 2.4);
-/// Optical depth per metre of smoke at density 1. Larger values make it harder to see through.
+/// Optical depth per metre at smoke density 1. Increase it to let less light through.
 public const smoke_thickness = 14.0;
 
 /// Unit vector towards the sun.
@@ -53,11 +53,12 @@ public const sunlight = vec3f(2.7, 2.35, 1.85);
 /// Light from the whole sky in linear RGB.
 public const skylight = vec3f(0.42, 0.52, 0.68);
 
-/// Distance in metres from the camera to the nearest visible surface.
+/// Distance in metres along the camera axis to the near plane. Closer points are hidden.
 public const near = 0.05;
 
-/// Projects a world position to clip space. Depth is `near` divided by the distance along the
-/// camera axis, so 1 is nearest and 0 is infinitely far.
+/// Projects a world position to clip space. After division by w, depth is `near` divided by
+/// distance along the camera axis. It starts at 1 on the near plane and approaches 0 in the
+/// distance.
 @must_use
 public fn project(view: TumbleView, point: vec3f) -> vec4f {
     let offset = point - view.eye;
@@ -66,8 +67,8 @@ public fn project(view: TumbleView, point: vec3f) -> vec4f {
     return vec4f(across, above, near, dot(offset, view.forward));
 }
 
-/// Returns how much grass grows at a place on the ground, from 0 in the clearing and outside
-/// the field to 1 in deep grass.
+/// Returns grass cover from 0 for bare ground to 1 for full cover. The clearing and the
+/// ground outside the field are bare.
 @must_use
 public fn grass_cover(place: vec2f) -> f32 {
     let edge = 1.7 + 0.5 * gradient_noise_2d(1.3 * place, 3u);
@@ -75,14 +76,15 @@ public fn grass_cover(place: vec2f) -> f32 {
     return outside * (1.0 - smoothstep(field_radius - 0.8, field_radius, length(place)));
 }
 
-/// Maps a world position to coordinates in the smoke grid's textures, from 0 to 1 inside it.
+/// Maps a world position to smoke texture coordinates. Each axis runs from 0 to 1 across the
+/// grid.
 @must_use
 public fn smoke_uv(point: vec3f) -> vec3f {
     return (point - smoke_corner) / (smoke_spacing * smoke_cells);
 }
 
-/// Returns the entry and exit values of `t` for `start + t * direction` inside the smoke grid.
-/// Only the interval from 0 to 100 counts. Entry exceeds exit if the ray misses.
+/// Returns the values of `t` where the ray `start + t * direction` enters and leaves the
+/// above-ground smoke grid. The search covers 0 to 100. Entry exceeds exit on a miss.
 @must_use
 public fn smoke_span(start: vec3f, direction: vec3f) -> vec2f {
     let low = vec3f(smoke_corner.x, 0.0, smoke_corner.z);
@@ -90,8 +92,8 @@ public fn smoke_span(start: vec3f, direction: vec3f) -> vec2f {
     return box_ray_interval_3d(Box_3d_f32(low, high), start, direction, 0.0, 100.0);
 }
 
-/// Returns the fraction of sunlight that reaches `point` through the smoke, from 0 to 1.
-/// Pass the smoke density in the red channel of `gas`.
+/// Estimates the fraction of sunlight reaching `point` through smoke, from 0 to 1. Supply
+/// smoke density in the red channel of `gas` and use a positive number of steps.
 @must_use
 public fn sun_through_smoke(gas: texture_3d<f32>, smooth_sampler: sampler, point: vec3f, steps: u32) -> f32 {
     let span = smoke_span(point, sun);

@@ -1,31 +1,32 @@
-// Share settings for the grass, leaves and smoke between the tumble demo and the benchmark.
+// Configure grass, leaves and smoke the same way in the tumble demo and its benchmark.
 
 import { SCRATCH_FEATURE } from './common.js';
 import { STEP, createGasGrid } from './gas_grid.js';
 
-// Sizes in bytes of one blade, one leaf and the uniform structs in the `tumble_` shaders.
+// Buffer sizes in bytes for one blade, one leaf and each `tumble_` shader settings block.
 export const BLADE_BYTES = 16;
 export const LEAF_BYTES = 48;
 export const STEP_BYTES = 96;
 const SMOKE_BYTES = 64;
 
-// Smoke cells along each axis and their width in metres. Match `tumble_scene.wesl`.
+// Smoke grid dimensions in cells and cell width in metres. Keep both in sync with
+// `tumble_scene.wesl`.
 export const CELLS = [48, 48, 48];
 const SPACING = 0.1;
 
 // Distance in metres over which the wind pattern repeats.
 export const WIND_PERIOD = 40;
 
-// Return the name of the version of a `tumble_` shader that suits this browser. Pass true to
-// always use the version that searches the shapes with its own loop.
+// Choose a `tumble_` shader that this browser supports. Pass true to force the version that
+// loops over shapes without passing a storage buffer pointer.
 export function reactiveShader(name, useOwnLoop = false) {
   const canPassBuffers = navigator.gpu.wgslLanguageFeatures?.has(SCRATCH_FEATURE);
   return useOwnLoop || !canPassBuffers ? `${name}_own_loop` : name;
 }
 
-// Return one update's settings for the grass and leaves, laid out as `TumbleStep`. Give `dt`
-// in seconds, the number of earlier updates in `frame`, the wind's `velocity` in metres per
-// second and how far it has carried its pattern in `drift`.
+// Pack one grass and leaf update as `TumbleStep`. Give `dt` in seconds and set `frame` to
+// the number of previous updates. Supply wind `velocity` in metres per second and the wind
+// pattern's displacement in metres as `drift`.
 export function stepSettings({ dt, frame, velocity, drift }) {
   const data = new ArrayBuffer(STEP_BYTES);
   const floats = new Float32Array(data);
@@ -41,17 +42,18 @@ export function stepSettings({ dt, frame, velocity, drift }) {
   return data;
 }
 
-// Return the settings for one step of the smoke, laid out as `TumbleSmoke`. Give the wind's
-// `velocity` in metres per second, the simulated `time` in seconds and the time from the end
-// of this step to the end of the frame in `secondsAgo`.
+// Pack one smoke update as `TumbleSmoke`. Give wind `velocity` in metres per second and
+// elapsed simulation `time` in seconds. Set `secondsAgo` to the seconds left in the frame
+// after this step.
 export function smokeSettings({ velocity, time, secondsAgo }) {
-  // Air temperature, gravity, weight, swirl, fade, clearing and cooling, as in `GasMaterial`.
+  // Match the field order in `GasMaterial` for air temperature, gravity, weight, swirl,
+  // fade, clearing and cooling.
   const material = [290, 9.8, 0.2, 3, 0.12, 0.005, 0.4];
   return new Float32Array([...velocity, STEP, time, secondsAgo, 0, 0, ...material, 0]);
 }
 
-// Create the smoke grid. Pass the `gas_passes` and `tumble_smoke_step` shaders and the buffer
-// that holds the list of shapes.
+// Create the smoke grid with the `gas_passes` and `tumble_smoke_step` shaders. Supply the
+// shared shape buffer so moving objects can push the air.
 export function createTumbleSmoke(device, shaders, solids) {
   return createGasGrid(device, shaders, {
     cells: CELLS, spacing: SPACING, stepBytes: SMOKE_BYTES, sweeps: 8, relaxation: 1.7, extras: { push: { 21: solids } },

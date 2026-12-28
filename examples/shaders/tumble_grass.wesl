@@ -1,6 +1,7 @@
-//! Bend the grass in the breeze and around the shapes from the physics engine.
+//! Simulate grass bending in the wind and against moving shapes.
 //!
-//! Allocate 16 bytes per blade and start the buffer at zero for upright, stationary grass.
+//! Allocate 16 bytes per blade. Fill the buffer with zeros to start each blade upright and
+//! at rest.
 
 import gale_gpu::collision::surface::surface_empty_3d;
 import gale_gpu::dynamics::spring::spring_from_stiffness;
@@ -15,17 +16,17 @@ import package::tumble_solids::nearest_solid;
 @group(0) @binding(0) var<uniform> settings: TumbleStep;
 @group(0) @binding(1) var<storage, read_write> blades: array<SpringState_vec2f>;
 
-// Treat each contact sample as a sphere with a radius of 1 cm.
+// Test contact with a sphere of radius 1 cm at each point sampled on the blade.
 const blade_radius = 0.01;
 
-/// Returns the fixed root, orientation and length for blade `index`. Blades get shorter
-/// towards the clearing and the edge of the field.
+/// Returns the root position, orientation and length of blade `index`. These stay fixed as
+/// the blade bends. Blades are shorter near the clearing and field edge.
 @must_use
 public fn tumble_blade(index: u32) -> GrassShape {
     let place = random(index, 0u, 1u);
     let form = random(index, 0u, 2u);
 
-    // The square root spreads the roots evenly over the round field.
+    // Use the square root to spread roots evenly by area across the circular field.
     let turn = 6.2831853 * place.x;
     let root = field_radius * sqrt(place.y) * vec2f(cos(turn), sin(turn));
     let angle = 6.2831853 * form.x;
@@ -38,13 +39,13 @@ public fn tumble_blade(index: u32) -> GrassShape {
     );
 }
 
-/// Returns true if blade `index` grows on bare ground and should be left out.
+/// Returns true if the ground at blade `index` should stay bare. Skip that blade.
 @must_use
 public fn tumble_is_bare(index: u32, shape: GrassShape) -> bool {
     return grass_cover(shape.root.xz) <= random(index, 0u, 1u).z;
 }
 
-// Update one blade per invocation. The last workgroup may extend past the buffer.
+// Update one blade per invocation. Ignore extra invocations in the last workgroup.
 @compute @workgroup_size(64)
 fn step_grass(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= arrayLength(&blades) {
@@ -55,21 +56,22 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
 
-    // Scale the push by blade length so short and long blades bend through the same angle.
+    // Scale the wind force with length so the same breeze bends short and long blades by the
+    // same angle.
     let wind = baked_wind(shape.root + vec3f(0.0, 0.5 * shape.length, 0.0), settings.wind);
     let spring = spring_from_stiffness(70.0, 3.5, 1.0);
     var blade = grass_step(shape, blades[id.x], 4.0 * shape.length * wind, spring, settings.dt);
 
-    // Resolve contact at t = 0.6 first, since it can move the tip before the second test.
+    // Check the blade at t = 0.6 before testing the tip. The first contact can move the tip.
     blade = touch_solids(shape, blade, 0.6);
     blade = touch_solids(shape, blade, 1.0);
     blades[id.x] = blade;
 }
 
-// Push the blade out of the nearest shape at curve position `t`.
+// Push the blade away from the nearest shape at `t`, from 0 at the root to 1 at the tip.
 fn touch_solids(shape: GrassShape, blade: SpringState_vec2f, t: f32) -> SpringState_vec2f {
-    // Leave out the ground. A bent blade can be nearer to it than to the shape beside it.
-    // Ignoring shapes beyond twice the contact radius makes the search faster.
+    // Omit the ground so it cannot hide a nearby shape when the blade bends low. Limit the
+    // search to twice the contact radius to skip distant shapes.
     let point = quadratic_bezier_point_vec3f(grass_curve(shape, blade.position), t);
     let surface = nearest_solid(point, 0.0, surface_empty_3d(2.0 * blade_radius));
     return grass_contact(shape, blade, t, blade_radius, surface, GrassContactLimits(0.2 * shape.length, 8.0));

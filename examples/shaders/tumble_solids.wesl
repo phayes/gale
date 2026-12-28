@@ -1,27 +1,27 @@
-//! Read the shapes from the physics engine. Every shader in the tumble demo binds the same
-//! list, which `demo/tumble.js` uploads once per frame.
+//! Find surfaces and shadows using the tumble demo's shared list of shapes. `demo/tumble.js`
+//! uploads the list once per frame.
 //!
-//! Link with the WESL feature `own_loop` for browsers that can't pass a pointer to a storage
-//! buffer. Both versions give the same results.
+//! For browsers that cannot pass storage buffer pointers, link with the WESL feature
+//! `own_loop`. Both versions search the same shapes in the same order.
 
 import gale_gpu::collision::solid::{solid_nearest_3d, solid_surface_3d};
 import gale_gpu::collision::surface::SurfaceSample_3d;
 import gale_gpu::host::scene::{SceneSolids, scene_nearest_3d};
 import package::tumble_scene::sun;
 
-/// Shapes at the end of the frame.
+/// Positions, orientations and motion at the end of the frame.
 @group(0) @binding(21) public var<storage, read> solids: SceneSolids;
 
-/// Returns the nearer of `initial` and the closest shape, `seconds_ago` seconds before the
-/// end of the frame.
+/// Returns the sample with the smallest signed distance, starting with `initial`. Evaluate
+/// the shapes `seconds_ago` seconds before the frame ends. Ties keep the earlier sample.
 @if(!own_loop)
 @must_use
 public fn nearest_solid(point: vec3f, seconds_ago: f32, initial: SurfaceSample_3d) -> SurfaceSample_3d {
     return scene_nearest_3d(&solids, point, seconds_ago, initial);
 }
 
-/// Returns the nearer of `initial` and the closest shape, `seconds_ago` seconds before the
-/// end of the frame.
+/// Returns the sample with the smallest signed distance, starting with `initial`. Evaluate
+/// the shapes `seconds_ago` seconds before the frame ends. Ties keep the earlier sample.
 @if(own_loop)
 @must_use
 public fn nearest_solid(point: vec3f, seconds_ago: f32, initial: SurfaceSample_3d) -> SurfaceSample_3d {
@@ -32,8 +32,8 @@ public fn nearest_solid(point: vec3f, seconds_ago: f32, initial: SurfaceSample_3
     return nearest;
 }
 
-/// Returns roughly how much sunlight reaches `point` past the shapes, from 0 to 1. Give the
-/// index of a shape in `skipped` to ignore it, so a surface doesn't shade itself.
+/// Estimates the fraction of sunlight reaching `point`, from 0 to 1. Pass a shape's index in
+/// `skipped` to keep it from casting a shadow on itself.
 @must_use
 public fn sun_past_solids(point: vec3f, skipped: u32) -> f32 {
     var lit = 1.0;
@@ -44,8 +44,8 @@ public fn sun_past_solids(point: vec3f, skipped: u32) -> f32 {
             continue;
         }
 
-        // Measure how closely the ray to the sun passes the shape, at the point nearest its
-        // centre. Shadows soften with distance.
+        // Sample the ray to the sun where it passes closest to the shape's centre. More
+        // distant shapes cast softer shadows.
         let gap = solid_surface_3d(solid, point + along * sun).distance;
         let softness = 0.01 + 0.04 * along;
         lit *= smoothstep(-softness, softness, gap);

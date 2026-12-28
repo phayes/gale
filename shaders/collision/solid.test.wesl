@@ -1,5 +1,5 @@
-// Place the points so distances follow from 3-4-5 triangles and velocities from short
-// cross products that are easy to work out by hand.
+// Use 3-4-5 triangles for distances and simple cross products for velocities so the expected
+// results are easy to check by hand.
 
 import gale_gpu::collision::solid::{
     Solid_3d,
@@ -14,10 +14,10 @@ import nibe_gpu::transforms::quaternion::quat_rotate;
 
 const tolerance = 1e-5;
 
-// Leave directions unchanged.
+// The shape's axes line up with the scene's axes.
 const upright = vec4f(0.0, 0.0, 0.0, 1.0);
 
-// Turn x into y, y into z and z into x: a third of a turn about (1, 1, 1).
+// A third of a turn about (1, 1, 1) maps x to y, y to z and z to x.
 const cycle = vec4f(0.5, 0.5, 0.5, 0.5);
 
 fn still(half_size: vec3f, radius: f32) -> Solid_3d {
@@ -28,8 +28,8 @@ fn is_near(surface: SurfaceSample_3d, distance: f32, normal: vec3f) -> bool {
     return abs(surface.distance - distance) < tolerance && approx_eq_abs_vec3f(surface.normal, normal, tolerance);
 }
 
-// The point is 5 from the centre of a ball of radius 2. At the centre itself the depth is 2
-// and the normal falls back to the x axis.
+// The first point is 5 units from the centre, so it lies 5 − 2 = 3 units outside the ball.
+// At the centre the distance is −2 and the normal defaults to positive x.
 @expects(vec2(true))
 fn test_ball() -> vec2<bool> {
     let ball = still(vec3f(0.0), 2.0);
@@ -39,8 +39,9 @@ fn test_ball() -> vec2<bool> {
     );
 }
 
-// The straight part runs from y = -2 to 2. From its upper end at (0, 2, 0) the first point
-// is 5 away, less the radius 1. The second is 0.25 from the axis, so 0.75 deep.
+// The straight section runs from y = −2 to y = 2. The first point is 5 units from the top
+// cap's centre, so its distance is 5 − 1 = 4. The second is 0.25 from the axis, giving 0.25
+// − 1 = −0.75.
 @expects(vec2(true))
 fn test_capsule() -> vec2<bool> {
     let capsule = still(vec3f(0.0, 2.0, 0.0), 1.0);
@@ -50,8 +51,8 @@ fn test_capsule() -> vec2<bool> {
     );
 }
 
-// The first point is (3, 4, 0) from the core's corner at (2, 1), so 5 minus the rounding of
-// 0.5. The second lies 0.75 below the core's top, plus 0.5 of rounding.
+// The first point is 5 units from the core's edge at (2, 1, 0). Rounding reduces the gap to
+// 4.5. The second point lies 0.75 below the core's top, so rounding puts it 1.25 inside.
 @expects(vec2(true))
 fn test_rounded_box() -> vec2<bool> {
     let block = still(vec3f(2.0, 1.0, 1.0), 0.5);
@@ -61,9 +62,9 @@ fn test_rounded_box() -> vec2<bool> {
     );
 }
 
-// The turned box reaches 0.5, 2 and 1 along the scene's x, y and z. The closest surface point
-// is (0, 2, 0.5) from the centre. There the spin adds (0, 0, 2) x (0, 2, 0.5) = (-4, 0, 0).
-// Measuring at the query point, 1 further up, would give an x velocity of -5.
+// After rotation, the box extends 0.5, 2 and 1 units along x, y and z. At the nearest
+// surface point, spin adds (0, 0, 2) × (0, 2, 0.5) = (−4, 0, 0). Adding the centre's
+// velocity gives −3 along x. Sampling one unit higher would give −5.
 @expects(vec2(true))
 fn test_turned_box_moves_at_the_surface_point() -> vec2<bool> {
     let centre = vec3f(10.0, -20.0, 30.0);
@@ -75,8 +76,8 @@ fn test_turned_box_moves_at_the_surface_point() -> vec2<bool> {
     );
 }
 
-// Going back 0.5 s at half a turn per second undoes a quarter turn about z. The shape's x
-// axis then points along x instead of y. The centre returns by 0.5 * (2, 4, 0).
+// At half a turn per second, going back 0.5 s undoes a quarter turn about z. The shape's x
+// axis turns from y back to x. Subtract 0.5 × (2, 4, 0) from the centre's position.
 @expects(vec4(true))
 fn test_moving_back_in_time() -> vec4<bool> {
     let now = Solid_3d(vec3f(3.0, 2.0, 1.0), 0.1, cycle, vec3f(1.0), vec3f(2.0, 4.0, 0.0), vec3f(0.0, 0.0, 3.14159265));
@@ -89,8 +90,8 @@ fn test_moving_back_in_time() -> vec4<bool> {
     );
 }
 
-// A ball of radius 1 at x = 10 moves at 6 m/s. It is 9 from the origin now and was 3 away a
-// second ago. The other surface is 5 away, so the ball wins only in the past.
+// The ball moves along x at 6 m/s. Its centre is at 10 m now and was at 4 m one second ago.
+// Subtracting its 1 m radius gives gaps of 9 m and 3 m. Only the earlier gap beats 5 m.
 @expects(vec2f(5.0, 3.0))
 fn test_nearest_follows_the_shape_in_time() -> vec2f {
     let ball = Solid_3d(vec3f(10.0, 0.0, 0.0), 1.0, upright, vec3f(0.0), vec3f(6.0, 0.0, 0.0), vec3f(0.0));
@@ -101,8 +102,9 @@ fn test_nearest_follows_the_shape_in_time() -> vec2f {
     );
 }
 
-// The ball moves along z at 7, so that speed shows when it wins. It is 1 away. It loses a tie,
-// beats an empty scene and loses to a deeper overlap.
+// A z velocity of 7 identifies the ball. At the origin its distance of 1 ties the first
+// sample and beats the empty sample. At y = 1.5 its depth of 0.5 beats 0.25 but loses to
+// 0.75.
 @expects(vec4f(0.0, 7.0, 0.0, 7.0))
 fn test_nearest_order() -> vec4f {
     let ball = Solid_3d(vec3f(0.0, 2.0, 0.0), 1.0, upright, vec3f(0.0), vec3f(0.0, 0.0, 7.0), vec3f(0.0));
@@ -115,9 +117,9 @@ fn test_nearest_order() -> vec4f {
     );
 }
 
-// The point lies beyond a corner of the core, 7 from the centre and 3.5 from the corner. The
-// rounding takes off 0.5, so the box is exactly 3 away, as near as the ball around it. It must
-// beat a surface 3.25 away and lose to one 2.75 away.
+// The corner is 7 units from the centre. The point lies 3.5 units farther along the same
+// line. Rounding leaves a gap of 3, exactly the gap to the enclosing ball. The box must beat
+// 3.25 and lose to 2.75.
 @expects(vec2f(3.0, 2.75))
 fn test_nearest_reaches_the_far_corner() -> vec2f {
     let box = still(vec3f(2.0, 3.0, 6.0), 0.5);
@@ -128,7 +130,7 @@ fn test_nearest_reaches_the_far_corner() -> vec2f {
     );
 }
 
-// The core's corner is sqrt(2^2 + 3^2 + 6^2) = 7 from the centre.
+// The corner is sqrt(2^2 + 3^2 + 6^2) = 7 units from the centre. Rounding adds 0.5.
 @expects(7.5)
 fn test_bounding_radius() -> f32 {
     return solid_bounding_radius_3d(still(vec3f(2.0, 3.0, 6.0), 0.5));

@@ -37,12 +37,12 @@ fn library() -> impl Iterator<Item = (PathBuf, TranslationUnit)> {
     })
 }
 
-/// Returns the functions that other packages can import from `module`.
+/// Returns the functions in `module` that other packages can import.
 fn public_functions(module: &TranslationUnit) -> impl Iterator<Item = &Function> {
     functions(module).filter(|function| function.visibility == Visibility::Public)
 }
 
-/// Returns every function in `module`, including those only it can call.
+/// Returns all functions declared in `module`, including private ones.
 fn functions(module: &TranslationUnit) -> impl Iterator<Item = &Function> {
     module
         .global_declarations
@@ -59,7 +59,7 @@ fn compile(dir: &Path, name: &str) -> String {
     compile_with(dir, name, &[])
 }
 
-/// Compiles a module like [`compile`], with the WESL flags in `features` switched on.
+/// Compiles a module like [`compile`] with the WESL flags listed in `features` enabled.
 fn compile_with(dir: &Path, name: &str, features: &[&str]) -> String {
     let mut resolver = wesl::resolver::StandardResolver::new(dir);
     for package in gale_gpu::shader_packages() {
@@ -131,8 +131,8 @@ fn shapes_have_the_same_layout_in_rust_and_wesl() {
     let wgsl = compile(&root().join("tests/shaders"), "host_scene");
     let (module, _) = validate("host_scene", &wgsl);
 
-    // Linking adds the module path to each name, so look for the ending. For each field, list
-    // its name, WGSL type and offset. Return the size of the whole struct too.
+    // The linker prefixes each name with its module path. Match the suffix to find the
+    // struct, then read its byte size and each field's name, WGSL type and byte offset.
     let layout = |ending: &str| {
         let (_, ty) = module
             .types
@@ -160,7 +160,7 @@ fn shapes_have_the_same_layout_in_rust_and_wesl() {
         (fields, *span as usize)
     };
 
-    // Applications in other languages write these offsets by hand, so state them here as well.
+    // Check both layouts against the byte offsets that callers in other languages use.
     let (fields, size) = layout("Solid_3d");
     let expected = [
         ("position", "vec3f", 0, offset_of!(Solid3d, position)),
@@ -180,7 +180,7 @@ fn shapes_have_the_same_layout_in_rust_and_wesl() {
     }
     assert_eq!((size, size_of::<Solid3d>()), (80, 80));
 
-    // The first shape follows the count at byte 16. A second one adds 80 bytes.
+    // The count starts at byte 0. After padding, the first 80-byte shape starts at byte 16.
     let (fields, _) = layout("SceneSolids");
     let fields: Vec<_> = fields.iter().map(|f| (f.0.as_str(), f.1, f.2)).collect();
     assert_eq!(fields, [("count", "u32", 0), ("solids", "array", 16)]);
@@ -314,8 +314,8 @@ fn public_functions_have_a_consumer() {
 
 #[test]
 fn only_host_functions_take_pointers() {
-    // Applications with their own buffers use everything outside `host`, so those functions
-    // take plain values. A host function may read an application's storage buffer.
+    // Only `host` functions can take pointers, and only to read an application's storage
+    // buffer. Other functions must work with values the application supplies directly.
     let host = root().join("shaders/host");
     let mut host_pointers = 0;
     for (file, module) in library() {
@@ -362,7 +362,8 @@ fn only_host_modules_depend_on_the_host() {
             continue;
         }
 
-        // Printing the parsed module removes comments that might mention the host.
+        // Check parsed imports and code so a comment mentioning the host cannot trigger a
+        // failure.
         let imports: String = module.imports.iter().map(ToString::to_string).collect();
         assert!(
             !imports.contains("host::") && !module.to_string().contains("host::"),
@@ -374,9 +375,9 @@ fn only_host_modules_depend_on_the_host() {
 
 #[test]
 fn value_functions_work_with_released_wgpu() {
-    // The fork of naga accepts more than released versions do. These shaders use the shape
-    // list and an application's own buffer without passing pointers. The tumble demo switches
-    // to its `own_loop` shaders in browsers with the same limit.
+    // Released Naga lacks the fork's support for storage pointer parameters. Check both a
+    // custom buffer and the shared list without passing pointers. The tumble demo uses its
+    // `own_loop` shaders in browsers with the same restriction.
     let tests = root().join("tests/shaders");
     let demos = root().join("examples/shaders");
     for (dir, name) in [

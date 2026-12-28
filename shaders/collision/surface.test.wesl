@@ -173,9 +173,9 @@ fn test_rigid_point_velocity_3d() -> vec3f {
     return rigid_point_velocity_3d(vec3f(10.0, 20.0, 30.0), vec3f(1.0, 2.0, 3.0), vec3f(4.0, 5.0, 6.0));
 }
 
-// Surfaces at 0.5 replace an empty scene that reaches 2 units, while those at 3 don't. The
-// particle overlaps the empty scene's distance of 0.01 but has nothing to push against, so
-// its velocity stays.
+// With a search limit of 2, a surface at 0.5 replaces the empty sample and one at 3 does
+// not. Even at a distance of 0.01, an empty sample has no contact direction. Both particles
+// keep their velocity.
 @expects(array(0.5, 0.5, 2.0, 2.0, -5.0, -5.0))
 fn test_surface_empty() -> array<f32, 6> {
     let near2 = SurfaceSample_2d(0.5, vec2f(1.0, 0.0), vec2f(0.0));

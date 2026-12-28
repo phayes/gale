@@ -73,8 +73,8 @@ const SHADERS: [&str; 59] = [
     "tumble_draw",
 ];
 
-// Shaders to build a second time as `<name>_own_loop`. They search the list of shapes with a
-// loop of their own, for browsers that can't pass a pointer to a storage buffer.
+// Build a second version of each listed shader as `<name>_own_loop`. It loops over shapes
+// directly so browsers can use it without support for storage buffer pointer parameters.
 const OWN_LOOP: [&str; 4] = [
     "tumble_grass",
     "tumble_leaves",

@@ -1,8 +1,8 @@
-//! Share one list of moving shapes between your game and every effect.
+//! Share one buffer of moving shapes across all your effects.
 //!
-//! Each frame, upload the shapes that effects should react to, such as the player and the
-//! crates they knock over. Then ask `scene_nearest_3d` for the nearest one wherever an effect
-//! needs a surface. Grass, leaves and smoke can all use the same buffer.
+//! Upload the shapes once per frame. For example, grass, leaves and smoke can all react to
+//! the player and nearby crates. Call `scene_nearest_3d` wherever an effect needs the
+//! nearest surface.
 //!
 //! ```wesl
 //! import gale_gpu::collision::surface::SurfaceSample_3d;
@@ -20,18 +20,19 @@
 //!
 //! ### Fill the buffer
 //!
-//! From Rust, build the list with `SceneSolids` in the `gale_host` crate and write the bytes it
-//! returns to your buffer. From another language, write the number of shapes as a `u32` at byte
-//! 0 and the first shape at byte 16. Each shape takes up 80 bytes. The buffer must hold at
-//! least 96 bytes, even with no shapes in it.
+//! In Rust, build the list with `SceneSolids` from the `gale_host` crate. Copy its bytes to
+//! your storage buffer.
 //!
-//! You can keep a large buffer and change only the count. Shapes beyond the count are ignored.
+//! In other languages, write the shape count as a `u32` at byte 0. Start the first shape at
+//! byte 16 and allow 80 bytes per shape. Reserve at least 96 bytes even for an empty list.
+//!
+//! To shorten the list, update just the count. The shader ignores any remaining shapes.
 //!
 //! ### Browsers and wgpu
 //!
-//! `scene_nearest_3d` takes a pointer to a storage buffer. This needs the WGSL language feature
-//! `unrestricted_pointer_parameters`. Without it, use the same buffer and write the loop in
-//! your own shader:
+//! `scene_nearest_3d` takes a pointer to a storage buffer. This requires the WGSL feature
+//! `unrestricted_pointer_parameters`. If your compiler lacks it, keep the buffer and loop
+//! over the shapes in your shader.
 //!
 //! ```wesl
 //! import gale_gpu::collision::solid::solid_nearest_3d;
@@ -51,41 +52,44 @@
 //!
 //! ### Save time
 //!
-//! Every call goes through the whole list, so the cost grows with the number of shapes. Two
-//! things keep it low:
+//! Each call checks every shape in the list. You can reduce the work per call in two ways.
 //!
-//! - Send only shapes near something that reacts.
-//! - Start with a surface no farther away than you care about. For grass or particles, pass
-//!   `surface_empty_3d(2.0 * radius)`, where `radius` is the contact radius. Shapes beyond that
-//!   distance are skipped early. In a benchmark with 16 shapes, this halved the time for grass.
+//! - Upload only shapes close enough to affect the simulation.
+//! - Limit the search distance. For grass or particles, start with
+//!   `surface_empty_3d(2.0 * radius)`, where `radius` is the contact radius. This skips
+//!   detailed checks for distant shapes. In a benchmark with 16 shapes, it halved the time
+//!   for grass.
 //!
 //! ### Limits
 //!
-//! - Only the nearest surface counts. An object squeezed between two shapes reacts to one of them.
+//! Each call returns just one surface. An object squeezed between two shapes reacts to only
+//! one of them per call.
 
 import gale_gpu::collision::solid::{Solid_3d, solid_nearest_3d};
 import gale_gpu::collision::surface::SurfaceSample_3d;
 
-/// A list of moving shapes in a storage buffer.
+/// A storage buffer with a shape count followed by the moving shapes.
 public struct SceneSolids {
-    /// Number of shapes in use. A count beyond the end of the buffer is treated as the number
-    /// that fits.
+    /// Number of active shapes. If the count is too large, the shader uses as many shapes as
+    /// fit in the buffer.
     count: u32,
-    /// The shapes, starting at byte 16. Only the first `count` are used.
+    /// Shapes start at byte 16 and occupy 80 bytes each. Only the first `count` are active.
     solids: array<Solid_3d>,
 }
 
-/// Returns the nearest surface to `point` among `initial` and the shapes in `scene`. Give
-/// `point` in the scene, in length units.
+/// Returns the surface with the smallest signed distance to `point`, comparing `initial`
+/// with every active shape in `scene`. Give `point` in scene coordinates, in length units.
 ///
-/// Pass the ground or another surface sampled at the same `point` as `initial`. If there is
-/// none, use `gale_gpu::collision::surface::surface_empty_3d`. An empty list returns `initial`
-/// unchanged. When surfaces are equally near, `initial` wins, then the earliest shape in the
-/// list. Inside several shapes, the deepest overlap wins.
+/// Use the ground or another surface sampled at the same `point` as `initial`. If there is
+/// none, use `gale_gpu::collision::surface::surface_empty_3d`. An empty list returns
+/// `initial` unchanged.
 ///
-/// Set `seconds_ago` to zero for the shapes as uploaded. If an effect takes several steps per
-/// frame, pass the time from the end of the step to the end of the frame. The limits of
-/// `gale_gpu::collision::solid::solid_at_3d` apply.
+/// Inside several shapes, the deepest overlap wins. Equal distances favour `initial` first,
+/// then the earliest shape in the list.
+///
+/// Set `seconds_ago` to zero to use the uploaded shapes as they are. For several steps per
+/// frame, pass the seconds remaining between the end of the step and the end of the frame.
+/// The limits of `gale_gpu::collision::solid::solid_at_3d` apply.
 @must_use
 public fn scene_nearest_3d(
     scene: ptr<storage, SceneSolids>,

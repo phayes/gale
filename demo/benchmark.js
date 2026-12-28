@@ -1,13 +1,13 @@
-// Measure GPU time per simulation update in microseconds. Click Run or add `?run` to the URL
-// to start automatically. Use `?run=shapes` to time only the rows with shapes from a physics
-// engine. The console prints `BENCHMARK` followed by a JSON object on one line.
+// Measure GPU time in microseconds per simulation update. Click Run or add `?run` to the URL
+// to start automatically. Use `?run=shapes` to time only the shared shape list tests. The
+// console prints `BENCHMARK` followed by the results as one line of JSON.
 //
-// Browsers can round GPU timestamps. To reduce the effect of rounding, time a batch of updates
-// and divide by the batch size. A `~` marks a median batch time below `TARGET_MS` even at
-// `MOST_REPEATS` updates.
+// Browsers may round GPU timestamps. Timing several updates together and dividing by the
+// batch size reduces the effect. A `~` marks a median batch time below `TARGET_MS` even at
+// the limit of `MOST_REPEATS` updates.
 //
-// The capsule, wind pattern and balls stay fixed between updates. A moving scene may take
-// longer if more objects collide.
+// The capsule, wind pattern and balls stay in place between updates. A moving scene may take
+// longer if it causes more collisions.
 
 import { VIEW_BYTES as MIST_VIEW_BYTES, WINDOW_SHADERS, createMistWindow, layerFloats } from './mist_window.js';
 import { FIRE_SHADERS, createFireBox } from './fire_box.js';
@@ -76,7 +76,7 @@ const MIST = [
   { cells: [128, 16, 128], sharpen: 'nothing', passes: ['step'] },
 ];
 
-// Time the tumble demo's grass, leaves and smoke with this many shapes in the list.
+// Compare grass, leaf and smoke update times as the number of shapes increases.
 const SHAPE_COUNTS = [0, 1, 4, 16, 64];
 const SHAPE_BLADES = 100_000;
 const SHAPE_LEAVES = 100_000;
@@ -113,13 +113,15 @@ function sceneData(hasMeadow) {
   return scene;
 }
 
-// Return the place of item `i` out of `count`, spread evenly over a disc of `radius` metres.
+// Return the x and z coordinates of item `i`. Spread `count` items evenly across a disc
+// whose radius is `radius` metres.
 function spread(i, count, radius) {
   const away = radius * Math.sqrt((i + 0.5) / count);
   return [away * Math.cos(2.399963 * i), away * Math.sin(2.399963 * i)];
 }
 
-// Scatter balls, capsules and boxes over the field, each turned a different way and spinning.
+// Alternate balls, capsules and boxes across the field. Vary their orientations but give all
+// shapes the same velocity and spin.
 function scatteredSolids(count) {
   return Array.from({ length: count }, (_, i) => {
     const [x, z] = spread(i, count, 4);
@@ -347,7 +349,8 @@ class Benchmark {
     [grid, viewBuffer].forEach((resource) => resource.destroy());
   }
 
-  // Time the grass, leaves and smoke around `count` moving shapes that stay in place.
+  // Time grass, leaves and smoke with `count` shapes. Reuse the same positions and
+  // orientations each update while supplying nonzero velocities and spins.
   async shapes(count, windEntries, report) {
     const list = packSolids(scatteredSolids(count));
     const solids = this.buffer(list.byteLength, GPUBufferUsage.STORAGE, list);
@@ -355,7 +358,7 @@ class Benchmark {
     const settings = this.buffer(STEP_BYTES, GPUBufferUsage.UNIFORM, stepSettings({ dt: 1 / 60, frame: 1, velocity, drift: [0, 0, 0] }));
     const title = `${count} shape${count === 1 ? '' : 's'}`;
 
-    // Spread the leaves over the field, up to 1 m above the ground, with no rotation.
+    // Start the leaves flat and at rest at heights from 0.02 m to just under 1.02 m.
     const leafData = new Float32Array((SHAPE_LEAVES * LEAF_BYTES) / 4);
     for (let i = 0; i < SHAPE_LEAVES; i++) {
       const [x, z] = spread(i, SHAPE_LEAVES, 5);
@@ -379,7 +382,7 @@ class Benchmark {
       states.destroy();
     }
 
-    // Only `push` looks at the shapes.
+    // Time both the full smoke step and `push`, the only stage that reads the shape list.
     const shaders = await Promise.all(['gas_passes', reactiveShader('tumble_smoke_step')].map((name) => this.module(name)));
     const smoke = await createTumbleSmoke(this.device, shaders, solids);
     smoke.writeStep(0, smokeSettings({ velocity: [0.3, 0, 0.1], time: 0, secondsAgo: 0 }));
@@ -462,11 +465,12 @@ async function measureAll(adapter, device) {
   console.log(`BENCHMARK ${JSON.stringify({ gpu, results })}`);
 }
 
-// Time every effect that has its own scene.
+// Time individual effect scenes separately from the shared shape list tests.
 async function measureEffects(benchmark, gpu, wind, report) {
   const rock = await benchmark.bakeRock();
 
-  // Skip ropes, flags and trees if the browser lacks the WGSL feature their shaders require.
+  // Skip ropes, flags and trees when the browser cannot pass pointers to shared workgroup
+  // memory.
   const hasScratch = navigator.gpu.wgslLanguageFeatures?.has('unrestricted_pointer_parameters') ?? false;
   const effects = EFFECTS.filter(({ shader }) => hasScratch || !benchmark.constants[shader]);
   for (const entry of [...effects, ...GRIDS]) {

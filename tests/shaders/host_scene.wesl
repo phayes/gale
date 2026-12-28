@@ -1,11 +1,11 @@
-// Let loose particles collide with the ground and every shape in a shared list.
+// Check each particle against the ground and a shared list of moving shapes.
 
 import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
 import gale_gpu::collision::surface::SurfaceSample_3d;
 import gale_gpu::dynamics::particle::ParticleState_3d;
 import gale_gpu::host::scene::{SceneSolids, scene_nearest_3d};
 
-// Use a group of its own to show that the application chooses where the list goes.
+// Bind the list in a separate group to show that the application chooses the binding.
 @group(1) @binding(3) var<storage, read> scene: SceneSolids;
 @group(0) @binding(0) var<storage, read_write> particles: array<ParticleState_3d>;
 

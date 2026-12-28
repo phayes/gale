@@ -1,10 +1,9 @@
-//! Send moving shapes from your game to Gale's effects.
+//! Pack moving shapes from your game into a GPU buffer for Gale's effects.
 //!
-//! Your physics engine moves the player, vehicles and crates. This crate packs their shapes
-//! into bytes for the GPU, where grass, leaves and smoke react to them. It works with any
-//! physics engine and any graphics library.
+//! Grass, leaves and smoke can all react to the same shapes, such as a player or a moving
+//! crate. You can use any physics engine and graphics library.
 //!
-//! Build a [`SceneSolids`] each frame and write its bytes to a storage buffer:
+//! Refill a [`SceneSolids`] each frame and write its bytes to a storage buffer.
 //!
 //! ```
 //! use gale_host::{SceneSolids, Solid3d};
@@ -26,50 +25,52 @@
 //! assert_eq!(scene.as_bytes().len(), 16 + 2 * 80);
 //! ```
 //!
-//! In your shader, read the buffer with `gale_gpu::host::scene`. If you prefer your own buffer
-//! layout, [`Solid3d`] matches `Solid_3d` in `gale_gpu::collision::solid` and can be copied into
-//! any buffer with `bytemuck`.
+//! Read the list in your shader with `gale_gpu::host::scene`. For a custom buffer layout,
+//! [`Solid3d`] matches `Solid_3d` in `gale_gpu::collision::solid`. You can copy individual
+//! shapes with `bytemuck`.
 //!
-//! Use one unit of length throughout, seconds and radians. Coordinates are right-handed.
-//! Quaternions are in x, y, z, w order.
+//! Use the same unit for all lengths. Measure time in seconds and angles in radians. Use
+//! right-handed coordinates and supply quaternions in x, y, z, w order.
 
 use bytemuck::{Pod, Zeroable};
 
-/// A ball, capsule or box and how it moves at one instant.
+/// A ball, capsule or box with its position, orientation and motion at one instant.
 ///
-/// Every shape is a box, the core, grown by `radius` in every direction. Growing it rounds its
-/// edges and corners. The constructors set this up for each kind of shape.
+/// Each constructor starts with a box called the core and extends it by `radius` in every
+/// direction. A ball has a point for its core. A capsule has a line segment.
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct Solid3d {
-    /// Centre of the shape in the scene.
+    /// Position of the shape's centre in scene coordinates.
     pub position: [f32; 3],
-    /// How far the shape extends beyond its core. Must be nonnegative.
+    /// Distance from the core to the surface. Must be zero or greater.
     pub radius: f32,
-    /// A unit quaternion that rotates vectors from the shape's axes to the scene's axes.
+    /// A unit quaternion that rotates the shape's axes into scene coordinates.
     pub orientation: [f32; 4],
-    /// Half the size of the core along each of the shape's axes. Must be nonnegative.
+    /// Half the core's size along each of the shape's axes. Each component must be
+    /// nonnegative.
     pub half_size: [f32; 3],
     unused_0: u32,
-    /// Velocity at `position`, per second. For a spinning body, this can differ from the
-    /// velocity at its centre of mass. [`with_motion`](Self::with_motion) converts it for you.
+    /// Velocity at `position` in length units per second. If your engine gives the velocity
+    /// at the centre of mass, [`with_motion`](Self::with_motion) converts it for you.
     pub velocity: [f32; 3],
     unused_1: u32,
-    /// Points along the rotation axis in the scene. Its length is the speed in radians per
-    /// second. Point your right thumb along it and your fingers curl the way the shape turns.
+    /// Rotation axis in scene coordinates. The vector's length gives the speed in radians
+    /// per second. Point your right thumb along the vector. Your fingers curl in the
+    /// direction of rotation.
     pub spin: [f32; 3],
     unused_2: u32,
 }
 
 impl Solid3d {
-    /// Creates a ball at rest.
+    /// Creates a stationary ball with the given centre and nonnegative radius.
     pub fn sphere(position: [f32; 3], radius: f32) -> Self {
         Self::rounded_cuboid(position, [0.0, 0.0, 0.0, 1.0], [0.0; 3], radius)
     }
 
-    /// Creates a capsule at rest: a cylinder along the shape's y axis with a rounded cap on
-    /// each end. The caps are not part of `half_length`, so the whole capsule is
-    /// `2 * (half_length + radius)` long.
+    /// Creates a stationary capsule along its own y axis. Give half the length of the
+    /// straight section as `half_length`. Including the two rounded caps, the total length
+    /// is `2 * (half_length + radius)`. Both dimensions must be nonnegative.
     pub fn capsule(
         position: [f32; 3],
         orientation: [f32; 4],
@@ -79,13 +80,14 @@ impl Solid3d {
         Self::rounded_cuboid(position, orientation, [0.0, half_length, 0.0], radius)
     }
 
-    /// Creates a box with sharp edges at rest. Give half its size along each axis.
+    /// Creates a stationary box with sharp edges. Give half the size along each of its axes.
     pub fn cuboid(position: [f32; 3], orientation: [f32; 4], half_size: [f32; 3]) -> Self {
         Self::rounded_cuboid(position, orientation, half_size, 0.0)
     }
 
-    /// Creates a box with rounded edges at rest. The rounding is not part of `half_size`, so
-    /// the whole box reaches `half_size + radius` from its centre along each axis.
+    /// Creates a stationary box with rounded edges. Set `half_size` to half the core's size
+    /// along each axis, excluding the rounding. The surface reaches `half_size + radius`
+    /// from the centre along each axis.
     pub fn rounded_cuboid(
         position: [f32; 3],
         orientation: [f32; 4],
@@ -101,17 +103,17 @@ impl Solid3d {
         }
     }
 
-    /// Sets the shape moving with a body.
+    /// Returns the shape with the velocity and spin it has as part of a moving body.
     ///
-    /// Pass the velocity at the body's centre of mass and its spin, as most physics engines
-    /// report them, and the position of the centre of mass in the scene. A shape away from the
-    /// centre of mass swings around it, and this adds that motion to its velocity.
+    /// Pass the position and velocity of the body's centre of mass in scene coordinates.
+    /// Give the velocity in length units per second and the spin in radians per second. If
+    /// the shape's centre is offset, its velocity includes the motion around the centre of
+    /// mass.
     ///
     /// If a body has several shapes, call this for each of them with the same arguments.
     ///
-    /// After moving a body by hand, such as teleporting it, pass the velocity it should have
-    /// afterwards. Don't work it out from the distance it jumped, or it will fling away
-    /// everything it touches.
+    /// After a teleport, pass the velocity the body should have after the jump. Computing
+    /// speed from the jump distance can make the body knock nearby objects away.
     #[must_use]
     pub fn with_motion(
         mut self,
@@ -119,7 +121,8 @@ impl Solid3d {
         spin: [f32; 3],
         centre_of_mass: [f32; 3],
     ) -> Self {
-        // Add the cross product of the spin and the offset from the centre of mass.
+        // Spin adds a sideways velocity equal to the cross product of spin and the offset
+        // from the centre of mass.
         let [x, y, z] = std::array::from_fn(|i| self.position[i] - centre_of_mass[i]);
         self.velocity = [
             velocity[0] + spin[1] * z - spin[2] * y,
@@ -131,16 +134,16 @@ impl Solid3d {
     }
 }
 
-/// Bytes before the first shape. The number of shapes comes first, as a `u32`.
+/// Header size in bytes. The first `u32` stores the shape count.
 const HEADER: usize = 16;
 
-/// A list of shapes, laid out as `SceneSolids` in `gale_gpu::host::scene`.
+/// A list of shapes ready to upload as `SceneSolids` in `gale_gpu::host::scene`.
 ///
-/// Keep one list and refill it each frame, so it reuses its memory.
+/// Clear and refill the same list each frame to reuse its memory.
 #[derive(Clone, Debug)]
 pub struct SceneSolids {
-    /// The header, then the shapes. There is always room for one shape, since WebGPU refuses
-    /// a smaller binding.
+    /// WebGPU requires space for the header and at least one shape, even when the count is
+    /// zero.
     bytes: Vec<u8>,
     count: usize,
 }
@@ -154,8 +157,8 @@ impl SceneSolids {
         }
     }
 
-    /// Returns the size in bytes of a buffer that holds up to `capacity` shapes. The buffer may
-    /// be larger than the current list.
+    /// Returns the buffer size in bytes for up to `capacity` shapes. Allow 16 bytes for the
+    /// header and 80 bytes per shape, with a minimum of 96 bytes even for an empty list.
     pub const fn buffer_size(capacity: usize) -> usize {
         let capacity = if capacity == 0 { 1 } else { capacity };
         HEADER + capacity * size_of::<Solid3d>()
@@ -190,10 +193,10 @@ impl SceneSolids {
     }
 
     /// Returns the bytes to write at the start of the storage buffer. An empty list still
-    /// returns 96 bytes, the smallest buffer the shader accepts.
+    /// supplies the 96 bytes the shader requires.
     ///
-    /// Write these bytes even when the list is empty, or effects keep reacting to the shapes
-    /// from the last frame.
+    /// Upload an empty list too. Its zero count stops effects from reacting to last frame's
+    /// shapes.
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }

@@ -1,15 +1,16 @@
-// Run the Rapier physics engine for the tumble demo and list its shapes for the GPU.
+// Use Rapier to move the tumble demo's objects and prepare their shapes for the GPU.
 
 import RAPIER from './vendor/rapier/rapier.mjs';
 import { velocityAt } from './scene_solids.mjs';
 
-// Bodies stay inside a ring of invisible walls this many metres from the centre.
+// Distance in metres from the field centre to the inside face of each invisible wall.
 const WALLS = 4.5;
-// Limits on how fast a held body follows the pointer, in metres per second.
+// Maximum target speed for the point being dragged, in metres per second.
 const FASTEST_HOLD = 9;
 
-// Describe each body by the shapes attached to it and where it starts. Each shape is a core
-// box grown by `radius`, as in Gale's `Solid_3d`. Move it from the body's origin with `at`.
+// Each body has a starting position and one or more shapes. Extend each core box by `radius`
+// on all sides, as in Gale's `Solid_3d`. Use `at` for the shape's offset from the body's
+// origin in metres.
 const ball = (radius) => ({ halfSize: [0, 0, 0], radius });
 const capsule = (halfLength, radius) => ({ halfSize: [0, halfLength, 0], radius });
 const box = (halfSize, radius = 0) => ({ halfSize, radius });
@@ -25,7 +26,8 @@ const BODIES = [
   { shapes: [capsule(0.36, 0.17)], start: [-0.4, 3.2, 1.5] },
   { shapes: [box([0.13, 0.13, 0.13], 0.02)], start: [1.9, 2.4, -1.3] },
 
-  // A hammer. Its heavy head puts the centre of mass far from the middle of either shape.
+  // The hammer's heavy head shifts the centre of mass towards the head and away from the
+  // middle of the handle.
   { shapes: [{ ...capsule(0.42, 0.045), density: 1 }, { ...box([0.22, 0.09, 0.09], 0.03), at: [0, 0.5, 0], density: 4 }], start: [0.2, 3.9, -0.7] },
 ];
 
@@ -46,9 +48,9 @@ function rotate({ x, y, z, w }, [a, b, c]) {
 
 const cross = ([a, b, c], [x, y, z]) => [b * z - c * y, c * x - a * z, a * y - b * x];
 
-// Return the mass a body seems to have when pushed along `direction` at a point `lever` away
-// from its centre of mass. A push at the end of a hammer also turns it, so the end moves as
-// easily as a much lighter object.
+// Return the effective mass for a push along `direction`. The vector `lever` runs from the
+// centre of mass to the point being pushed. A sideways push on a hammer handle also turns
+// the hammer, so the handle moves more easily.
 function massAlong(body, lever, direction) {
   const size = Math.hypot(...direction);
   if (size === 0) return body.mass();
@@ -67,13 +69,13 @@ function colliderFor({ halfSize, radius, at = [0, 0, 0], density = 1 }) {
   return shape.setTranslation(...at).setDensity(density).setFriction(0.7).setRestitution(0.25);
 }
 
-// Start the physics engine with every body in the air. Advance it by `step` seconds at a time.
+// Start all bodies in the air. Each physics update advances the world by `step` seconds.
 export async function createWorld(step) {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -9.8, z: 0 });
   world.timestep = step;
 
-  // Lay the ground with its top at y = 0 and surround the field with eight walls.
+  // Set the ground surface at y = 0 and enclose the field with eight walls.
   const thick = 2;
   world.createCollider(RAPIER.ColliderDesc.cuboid(20, thick, 20).setTranslation(0, -thick, 0).setFriction(0.8));
   for (let i = 0; i < 8; i++) {
@@ -84,15 +86,16 @@ export async function createWorld(step) {
       .setRotation(turned([0, 1, 0], -angle)));
   }
 
-  // Sweep moving bodies along their path so a hard throw can't pass through the ground.
+  // Check for collisions along each body's path so fast throws are less likely to pass
+  // through the ground.
   const bodies = BODIES.map(({ shapes }) => {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setAngularDamping(0.5).setCcdEnabled(true));
     shapes.forEach((shape) => world.createCollider(colliderFor(shape), body));
     return { body, shapes };
   });
 
-  // Put a body somewhere else at once, at rest or with the given spin. The new velocity is
-  // the body's real one. It has nothing to do with the distance it jumped.
+  // Move the body instantly. Reset its linear velocity to zero and apply only the requested
+  // spin so the jump adds no speed.
   function place(index, position, rotation = turned([0, 1, 0], 0), spin = [0, 0, 0]) {
     const { body } = bodies[index];
     body.setTranslation(vector(position), true);
@@ -102,7 +105,7 @@ export async function createWorld(step) {
     hasJumped = true;
   }
 
-  // Rapier's ray test sees a moved body at its old place until the next step.
+  // After a jump, Rapier's ray test still sees the old position until the next step.
   let hasJumped = false;
   let hold = null;
   const release = () => {
@@ -110,14 +113,14 @@ export async function createWorld(step) {
     hold = null;
   };
 
-  // Pull the held point towards the pointer. Let go of the body to throw it.
+  // Pull the grabbed point towards the pointer. Releasing it preserves the body's motion.
   function pull() {
     const { body, spot, target } = hold;
     const now = rotate(body.rotation(), spot).map((value, i) => value + list(body.translation())[i]);
     const wanted = target.map((value, i) => 12 * (value - now[i]));
     const slow = Math.min(1, FASTEST_HOLD / Math.max(Math.hypot(...wanted), 1e-6));
 
-    // Close half of the gap in speed each step, and hold the body up against gravity.
+    // Aim to halve the velocity difference each step and offset the pull of gravity.
     const moving = list(body.velocityAtPoint(vector(now)));
     const gap = wanted.map((value, i) => slow * value - moving[i]);
     const lever = now.map((value, i) => value - list(body.worldCom())[i]);
@@ -129,7 +132,7 @@ export async function createWorld(step) {
   const engine = {
     count: BODIES.reduce((sum, { shapes }) => sum + shapes.length, 0),
 
-    // Lift every body back to where it started and let it fall, turning as it goes.
+    // Return every body to its starting position and give it a spin as it falls.
     drop() {
       release();
       BODIES.forEach(({ start }, i) => {
@@ -138,19 +141,19 @@ export async function createWorld(step) {
       });
     },
 
-    // Move the big ball straight to the top of the smoke, at rest.
+    // Return the large ball to its starting position above the smoke source, at rest.
     teleport() {
       if (hold?.body === bodies[0].body) release();
       place(0, BODIES[0].start);
     },
 
-    // Take hold of the first body along a ray. Return the hit's distance as a multiple of
-    // `direction`, or null if the ray misses every body. Right after `drop` or `teleport`,
-    // nothing can be grabbed until the next step.
+    // Grab the first movable body the ray hits. Multiply `direction` by the returned value
+    // to get the offset from the start to the hit. A miss returns null. After `drop` or
+    // `teleport`, grabs return null until the next step.
     grab(start, direction) {
       if (hasJumped) return null;
 
-      // Look through the invisible walls.
+      // Ignore the fixed walls and ground when picking an object.
       const ray = new RAPIER.Ray(vector(start), vector(direction));
       const hit = world.castRay(ray, 100, true, RAPIER.QueryFilterFlags.EXCLUDE_FIXED);
       if (!hit) return null;
@@ -163,7 +166,8 @@ export async function createWorld(step) {
       return hit.timeOfImpact;
     },
 
-    // Move the held point towards `target`. Does nothing after `release`.
+    // Pull the grabbed point towards `target` on subsequent steps. Ignore drags after
+    // `release`.
     drag(target) {
       if (hold) hold.target = target;
     },
@@ -177,15 +181,16 @@ export async function createWorld(step) {
       hasJumped = false;
     },
 
-    // Return every shape as it is now, ready for `packSolids`. A body made of several shapes
-    // gives one entry for each.
+    // Return the current shapes for `packSolids`. Each shape gets its own entry, even when
+    // several belong to one body.
     solids() {
       return bodies.flatMap(({ body, shapes }) => {
-        // Rapier reports the velocity at the centre of mass.
+        // Rapier gives the velocity at the centre of mass. Each shape needs the velocity at
+        // its own centre.
         const motion = { velocity: list(body.linvel()), spin: list(body.angvel()), centreOfMass: list(body.worldCom()) };
 
-        // Place each shape from its body. A Rapier collider stays behind until the next step
-        // when its body teleports.
+        // Compute each shape's position from the body. After a teleport, Rapier updates the
+        // attached collision shapes on the next step.
         const origin = list(body.translation());
         const rotation = body.rotation();
         const orientation = [rotation.x, rotation.y, rotation.z, rotation.w];

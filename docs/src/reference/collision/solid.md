@@ -4,12 +4,10 @@
 
 [Source](https://github.com/phayes/gale/blob/master/shaders/collision/solid.wesl)
 
-Test points against moving balls, capsules and boxes, such as the shapes from a game's
-physics engine.
+Find the nearest surface of a moving ball, capsule or box.
 
-One record, `Solid_3d`, describes every shape. Store your shapes in any buffer you like
-and keep the nearest surface as you go through them. The result works with every Gale
-effect that takes a `SurfaceSample_3d`.
+Store one `Solid_3d` per shape in your own buffer. Check each shape in turn and keep the
+nearest surface. Pass the result to any Gale effect that takes a `SurfaceSample_3d`.
 
 ```wesl
 import gale_gpu::collision::solid::{Solid_3d, solid_nearest_3d};
@@ -27,12 +25,12 @@ fn scene(point: vec3f) -> SurfaceSample_3d {
 }
 ```
 
-To use a ready-made list instead, see `gale_gpu::host::scene`.
+For a shared list with a predefined layout, see `gale_gpu::host::scene`.
 
 ### Choose a shape
 
-Each shape is a box, the core, grown by `radius` in every direction. Growing it rounds
-its edges and corners.
+Start with a box called the core. Extend it by `radius` in every direction to round its
+edges and corners. The core can shrink to a line for a capsule or a point for a ball.
 
 | Shape | `half_size` | `radius` |
 |---|---|---|
@@ -43,17 +41,17 @@ its edges and corners.
 
 ### Convert from a physics engine
 
-- **Use the shape's centre, not the centre of mass.** Many engines report the velocity at
-  the centre of mass. If the shape's centre lies elsewhere, find its velocity with
+- **Use the velocity at the shape's centre.** Many engines give you the velocity at the
+  body's centre of mass. If the centres differ, convert the velocity with
   `gale_gpu::collision::surface::rigid_point_velocity_3d`.
-- **Split up bodies made of several shapes.** Add one record per shape. They share a spin,
-  but each has its own position and velocity.
+- **Add one record per shape.** Shapes on the same body share its spin. Each has its own
+  centre and velocity.
 - **Use right-handed coordinates.** If your engine is left-handed, convert positions,
   orientations, velocities and spins first.
-- **Give a teleported shape its real velocity.** Don't derive a velocity from the jump, or
-  the shape will fling away everything it touches.
-- **Keep shapes near the origin.** At 1000 length units from it, positions are only
-  accurate to about 0.00006 units.
+- **After a teleport, use the velocity after the jump.** Estimating speed from the jump
+  distance can make the shape knock nearby objects away.
+- **Keep shapes near the origin.** Positions lose precision with distance. At 1000 length
+  units, the spacing between positions is about 0.00006 units.
 
 ## Structs
 
@@ -70,24 +68,25 @@ public struct Solid_3d {
 }
 ```
 
-A ball, capsule or box and how it moves at one instant. Each record takes up 80 bytes in
-a buffer.
+The size, position, orientation and motion of a ball, capsule or box at one instant. Each
+shape occupies 80 bytes in a buffer.
 
 - `position` Centre of the shape in the scene, in length units.
 
-- `radius` How far the shape extends beyond its core, in length units. Must be nonnegative.
+- `radius` Distance from the core to the surface in length units. Must be zero or greater.
 
-- `orientation` A unit quaternion that rotates vectors from the shape's axes to the scene's axes.
-  Use `vec4f(0.0, 0.0, 0.0, 1.0)` when the two sets of axes line up.
+- `orientation` A unit quaternion that rotates the shape's axes into scene coordinates. Use
+  `vec4f(0.0, 0.0, 0.0, 1.0)` for no rotation.
 
-- `half_size` Half the size of the core along each of the shape's axes, in length units. Each
-  component must be nonnegative. Use zero for a ball.
+- `half_size` Half the core's size along each of the shape's axes, in length units. Each component
+  must be zero or greater. Set all three to zero for a ball.
 
-- `velocity` Velocity at `position` along the scene's axes, in length units per second. This can
-  differ from the velocity at the body's centre of mass.
+- `velocity` Velocity at `position` in scene coordinates, in length units per second. A spinning
+  body's centre of mass may move at a different velocity.
 
-- `spin` Points along the rotation axis in the scene. Its length is the speed in radians per
-  second. Point your right thumb along `spin` and your fingers curl the way the shape turns.
+- `spin` Rotation axis in scene coordinates. The vector's length gives the speed in radians
+  per second. Point your right thumb along `spin`. Your fingers curl in the direction
+  of rotation.
 
 ## Functions
 
@@ -98,15 +97,16 @@ a buffer.
 public fn solid_surface_3d(solid: Solid_3d, point: vec3f) -> SurfaceSample_3d
 ```
 
-Returns the distance from `point` to the shape, the direction out of it and the velocity
-at the closest point of its surface. Give `point` in the scene, in length units.
+Returns the signed distance from `point` to the surface and the outward normal and
+velocity at the closest surface point. Give `point` in scene coordinates, in length
+units.
 
-The distance is exact inside and outside, apart from rounding. The normal always has
-unit length.
+Distance is negative inside and positive outside. It is exact apart from rounding. The
+normal is a unit vector pointing out of the shape.
 
-Where several directions are equally good, such as at the centre of a ball or on the axis
-of a capsule, the normal points along one of the shape's own axes. The same happens within
-about 1e-15 length units of such a place.
+When several directions are equally close, the normal follows one of the shape's axes.
+This happens at a ball's centre or along a capsule's axis. The same fallback can apply
+within about 1e-15 length units of these points.
 
 ### `solid_at_3d`
 
@@ -115,11 +115,13 @@ about 1e-15 length units of such a place.
 public fn solid_at_3d(solid: Solid_3d, seconds: f32) -> Solid_3d
 ```
 
-Returns the shape as it will be after `seconds`, or as it was if `seconds` is negative.
-Use this when an effect takes several steps per frame, so contacts follow the shape.
+Estimates the shape's position and orientation after `seconds`. A negative value of
+`seconds` looks back in time. Use this to follow a shape across several steps in one
+frame.
 
-The shape keeps its velocity and spin, so the result is wrong if it bounced or teleported
-in that time. A shape whose centre circles the centre of mass is also only approximate.
+This assumes constant velocity and spin. It cannot account for a bounce or teleport. If
+the shape's centre circles the body's centre of mass, the estimate follows a straight
+line instead.
 
 The turn, `length(solid.spin) * abs(seconds)`, must not exceed 2π radians.
 
@@ -135,19 +137,20 @@ public fn solid_nearest_3d(
 ) -> SurfaceSample_3d
 ```
 
-Returns the nearer of `initial` and the shape, as seen from `point`. Call it for each of
-your shapes in turn, passing the previous result as `initial`.
+Returns the sample with the smaller signed distance, keeping `initial` on a tie. To
+search several shapes at `point`, pass each result to the next call as `initial`.
 
-Start with the ground or another surface at the same `point`. If there is none, use
-`gale_gpu::collision::surface::surface_empty_3d`. When both are equally near, `initial`
-stays. Inside several shapes, the deepest overlap wins.
+Start with the ground or another surface sampled at the same `point`. If there is none,
+use `gale_gpu::collision::surface::surface_empty_3d`. Inside both objects, the deeper
+overlap wins because its distance is more negative. Equal depths keep `initial`.
 
-A shape too far away to beat `initial` costs little. To save time, start with
-`surface_empty_3d` and the largest distance that matters to you, such as twice the contact
-radius.
+The search can quickly skip shapes too far away to replace `initial`. To limit the
+search, give `surface_empty_3d` the largest distance you care about, such as twice the
+contact radius.
 
-Set `seconds_ago` to zero for the shape as given. For a step that ends before the frame
-does, pass the time left until the end of the frame. The limits of `solid_at_3d` apply.
+Set `seconds_ago` to zero to use the shape as given. If the shape describes the end of
+the frame, pass the seconds remaining after the current step. The limits of `solid_at_3d`
+apply.
 
 ### `solid_bounding_radius_3d`
 
@@ -156,5 +159,5 @@ does, pass the time left until the end of the frame. The limits of `solid_at_3d`
 public fn solid_bounding_radius_3d(solid: Solid_3d) -> f32
 ```
 
-Returns the radius of the smallest ball around `solid.position` that contains the shape.
-Use it to skip shapes that are too far away to matter.
+Returns the radius in length units of the smallest ball centred at `solid.position` that
+encloses the shape. Use it to rule out distant shapes.

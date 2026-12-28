@@ -1,7 +1,6 @@
-// Three balls of radius 1 lie on the x axis at 10, 20 and 30. They move along z at 1, 2 and 3,
-// so the velocity shows which one was chosen. Each test calls the pointer function and a loop
-// written out here, as in an application that can't pass pointers. Both must give the same
-// numbers.
+// Three balls of radius 1 start at x = 10, 20 and 30. Their z velocities of 1, 2 and 3
+// identify the selected ball. Check both the storage pointer and the explicit loop against
+// the same expected values.
 
 import gale_gpu::collision::solid::solid_nearest_3d;
 import gale_gpu::collision::surface::{SurfaceSample_3d, surface_empty_3d};
@@ -10,8 +9,8 @@ import gale_gpu::host::scene::{SceneSolids, scene_nearest_3d};
 @group(1) @binding(0) var<storage, read_write> words: array<u32>;
 @group(1) @binding(1) var<storage, read> scene: SceneSolids;
 
-// Write each field at the byte offset documented for other languages. The count is at 0 and
-// each ball takes 80 bytes from byte 16. Always write all three balls, whatever the count.
+// Write the count at byte 0 and three 80-byte records starting at byte 16. Keeping all three
+// records lets the tests vary the count independently of the buffer size.
 fn fill(count: u32) {
     words[0] = count;
     for (var i = 0u; i < 3u; i++) {
@@ -50,12 +49,12 @@ fn with_loop(point: vec3f, seconds_ago: f32, initial: SurfaceSample_3d) -> Surfa
     return nearest;
 }
 
-// A surface that moves along z at 9.
+// A z velocity of 9 distinguishes the starting surface from all three balls.
 fn other(distance: f32) -> SurfaceSample_3d {
     return SurfaceSample_3d(distance, vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 9.0));
 }
 
-// The buffer still holds three balls, but the list is empty.
+// A zero count must preserve the starting surface even at the centre of the first ball.
 @buffer(words, 64u, 0u)
 @buffer_view(scene, words)
 @setup(fill_none)
@@ -67,7 +66,8 @@ fn test_empty_list() -> vec4f {
     return vec4f(ours.distance, ours.velocity.z, loops.distance, loops.velocity.z);
 }
 
-// The point touches the third ball, which is beyond the count. The second is 10 away.
+// The count excludes the third ball even though it touches the point. The second ball is
+// nearest at 31 − 20 − 1 = 10.
 @buffer(words, 64u, 0u)
 @buffer_view(scene, words)
 @setup(fill_two)
@@ -79,7 +79,8 @@ fn test_balls_beyond_the_count() -> vec4f {
     return vec4f(ours.distance, ours.velocity.z, loops.distance, loops.velocity.z);
 }
 
-// The last ball counts. No ball beyond it may appear at the origin, where the first is 9 away.
+// An oversized count must still include the third ball and stop there. At the origin the
+// first ball is nearest, with a gap of 9.
 @buffer(words, 64u, 0u)
 @buffer_view(scene, words)
 @setup(fill_too_many)
@@ -95,8 +96,8 @@ fn test_count_beyond_the_buffer() -> vec4f {
     );
 }
 
-// Halfway between the first two balls, both are 4 away. The first wins, and so does another
-// surface at the same distance.
+// At x = 15 both surfaces are 4 units away. The first ball wins their tie. A starting
+// surface at distance 4 takes priority over both.
 @buffer(words, 64u, 0u)
 @buffer_view(scene, words)
 @setup(fill_two)
@@ -111,7 +112,8 @@ fn test_ties() -> vec4f {
     );
 }
 
-// Five seconds ago the second ball was at z = -10, right at the point. Now it is 9 away.
+// Five seconds ago the second ball's centre was at the point, giving a distance of −1. It
+// has moved 10 units along z, leaving a gap of 9.
 @buffer(words, 64u, 0u)
 @buffer_view(scene, words)
 @setup(fill_two)

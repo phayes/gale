@@ -1,5 +1,5 @@
-// Read the same list as `host_scene` without passing a pointer, for browsers and wgpu versions
-// that lack `unrestricted_pointer_parameters`.
+// Search the same list as `host_scene` with an explicit loop. This works in browsers and
+// wgpu versions without `unrestricted_pointer_parameters`.
 
 import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
 import gale_gpu::collision::solid::solid_nearest_3d;

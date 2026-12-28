@@ -1,6 +1,6 @@
-//! Draw the field, grass, leaves and shapes of the tumble demo. Clear depth to 0 and keep
-//! fragments with greater depth so nearer surfaces hide farther ones. The shapes come from
-//! the same list that the grass, leaves and smoke react to.
+//! Draw the tumble demo's field, grass, leaves and moving shapes. Use the same shape list as
+//! the simulations. Clear depth to 0 and keep greater depth values so nearby surfaces hide
+//! distant ones.
 
 import gale_gpu::collision::surface::surface_empty_3d;
 import gale_gpu::effects::grass::grass_curve;
@@ -24,31 +24,32 @@ import package::tumble_solids::{nearest_solid, solids, sun_past_solids};
 @group(0) @binding(5) var gas: texture_3d<f32>;
 @group(0) @binding(6) var smooth_sampler: sampler;
 
-// Colour of the distance in linear RGB. `BACKGROUND` in `demo/tumble.js` holds the colour
-// after the shader adjusts its brightness for display.
+// Distant ground colour in linear RGB. `BACKGROUND` in `demo/tumble.js` approximates this
+// colour after adjustment for display.
 const background = vec3f(0.42, 0.52, 0.60);
 
-// Marks a vertex that belongs to no shape.
+// Marks vertices that do not belong to a moving shape.
 const no_solid = 0xffffffffu;
 
-// Quads along each side of a cube face. Half of the others round each edge of a shape and
-// the middle one spans its flat part.
+// Number of quads across a cube face. The middle quad spans the flat section. Four quads on
+// either side follow the rounded edges.
 const face_quads = 9u;
 
 struct Vertex {
     @builtin(position) position: vec4f,
     // Position in the world, in metres.
     @location(0) point: vec3f,
-    // Light leaving a blade or leaf, or the base colour of the ground or a shape.
+    // Lit colour for a blade or leaf. For ground and shapes, this is the colour before
+    // lighting.
     @location(1) colour: vec3f,
     @location(2) normal: vec3f,
-    // Position relative to the shape's centre, along the shape's own axes.
+    // Offset from the shape's centre in metres along its own axes.
     @location(3) local: vec3f,
-    // Index of the shape, or `no_solid`.
+    // Shape index, or `no_solid` for the ground, grass and leaves.
     @location(4) @interpolate(flat) solid: u32,
 }
 
-// Return one of six triangle vertices for a square spanning -1 to 1 on each axis.
+// Return one vertex of the two triangles that form a square from −1 to 1 on each axis.
 fn corner(index: u32) -> vec2f {
     const corners = array<vec2f, 6>(
         vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
@@ -57,14 +58,14 @@ fn corner(index: u32) -> vec2f {
     return corners[index];
 }
 
-// Return a vertex of a thin object that catches light from all sides. Finding its shadow
-// here costs less than finding it for every pixel.
+// Light a blade or leaf from either side. Calculate shadows once per vertex to avoid
+// repeating the work for every pixel.
 fn thin_vertex(point: vec3f, colour: vec3f, facing: f32) -> Vertex {
     let lit = facing * sun_past_solids(point, no_solid);
     return Vertex(project(view, point), point, colour * (lit * sunlight + skylight), vec3f(0.0), vec3f(0.0), no_solid);
 }
 
-// Cover the ground with an 80 m square.
+// Draw the ground as a square 80 m on each side.
 @vertex
 fn ground_vertex(@builtin(vertex_index) index: u32) -> Vertex {
     let place = 40.0 * corner(index);
@@ -85,13 +86,13 @@ fn grass_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) blad
     let across = normalize_or_zero_vec3f(cross(quadratic_bezier_tangent_vec3f(curve, t), view.eye - point));
     let half_width = 0.0075 * (1.0 - t) * select(-1.0, 1.0, index % 2u == 1u);
 
-    // Vary the green by blade, shade the root and brighten blades as they lean.
+    // Give each blade a different green. Darken the root and brighten the blade as it bends.
     let green = mix(vec3f(0.055, 0.13, 0.018), vec3f(0.19, 0.27, 0.05), random(blade, 0u, 9u).x);
     let lean = length(blade_states[blade].position) / shape.length;
     return thin_vertex(point + across * half_width, green * mix(0.2, 1.0, t) * (0.8 + 0.5 * lean), 0.7);
 }
 
-// Rotate a 6 by 9 cm rectangle with the leaf and light both faces.
+// Draw each leaf as a 6 cm by 9 cm rectangle that rotates with the leaf. Light both sides.
 @vertex
 fn leaf_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) id: u32) -> Vertex {
     let leaf = leaf_states[id];
@@ -102,19 +103,19 @@ fn leaf_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) id: u
     return thin_vertex(point, colour, abs(dot(normal, sun)));
 }
 
-// Return a coordinate on a cube face and the side of the shape it belongs to. Lines 0 to
-// `face_quads` cover -1 to 1. The two middle lines share coordinate 0 but take opposite
-// sides, which leaves a gap for the flat part.
+// Return the grid line's coordinate and the side of the core it belongs to. Lines 0 through
+// `face_quads` span −1 to 1. Both middle lines map to 0 on the sphere. Moving them to
+// opposite sides of the core creates the flat section.
 fn face_line(line: u32) -> vec2f {
     const rounded = f32(face_quads / 2u);
     let is_high = line > face_quads / 2u;
     let across = f32(line) - select(0.0, 1.0, is_high);
 
-    // The tangent evens out the size of the quads once they curve around a ball.
+    // Tangent spacing makes the quads more even in size when wrapped around a ball.
     return vec2f(tan(0.7853982 * (across / rounded - 1.0)), select(-1.0, 1.0, is_high));
 }
 
-// Wrap six grids of quads around each shape. Stretch a ball at its middle to fit the core.
+// Form a sphere from six grids of quads. Shift its sections apart to fit the core.
 @vertex
 fn solid_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) id: u32) -> Vertex {
     const face_vertices = 6u * face_quads * face_quads;
@@ -124,8 +125,8 @@ fn solid_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) id: 
     let u = face_line(line.x);
     let v = face_line(line.y);
 
-    // Rotate the axes so each pair of faces points along x, y or z. Swap u and v on the
-    // negative faces to keep every triangle facing outwards.
+    // Align each pair of faces with one axis. Swap u and v on negative faces to keep the
+    // triangles facing outwards.
     let side = select(-1.0, 1.0, face < 3u);
     let first = select(v, u, face < 3u);
     let second = select(u, v, face < 3u);
@@ -150,7 +151,8 @@ fn solid_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) id: 
     return Vertex(project(view, point), point, colour, quat_rotate(solid.orientation, direction), local, id);
 }
 
-// Shade a blade of grass or a leaf, whose light was found for each vertex.
+// Use the lighting calculated at the blade or leaf vertices and adjust the colour for
+// display.
 @fragment
 fn paint_thin(in: Vertex) -> @location(0) vec4f {
     return vec4f(tone_map_aces_narkowicz_vec3f(in.colour), 1.0);
@@ -166,7 +168,7 @@ fn paint_ground(in: Vertex) -> @location(0) vec4f {
     let scorched = mix(0.25, 1.0, smoothstep(0.1, 0.55, distance(place, clearing)));
     let colour = earth * scorched * (1.0 + 0.3 * mottle);
 
-    // Only the field has anything to cast a shadow. Dim the sky close to a shape too.
+    // Skip shadow checks far from the field. Near shapes, reduce skylight too.
     var lit = 1.0;
     var open = 1.0;
     if away < 9.0 {
@@ -177,7 +179,7 @@ fn paint_ground(in: Vertex) -> @location(0) vec4f {
     return vec4f(tone_map_aces_narkowicz_vec3f(mix(background, light, exp(-0.004 * away * away))), 1.0);
 }
 
-// Shade a shape, painted in two tones by quarter so its spin is easy to see.
+// Alternate two colours around the shape's four quarters to make its spin visible.
 @fragment
 fn paint_solid(in: Vertex) -> @location(0) vec4f {
     let quarter = in.local.x * in.local.z;
@@ -189,7 +191,7 @@ fn paint_solid(in: Vertex) -> @location(0) vec4f {
     let lit = sun_past_solids(start, in.solid) * sun_through_smoke(gas, smooth_sampler, start, 8u);
     let sunny = max(dot(normal, sun), 0.0) * lit;
 
-    // Blend from light reflected off the ground to light from the sky above.
+    // Use more reflected ground light on downward faces and more skylight on upward faces.
     let around = mix(vec3f(0.16, 0.13, 0.08), skylight, 0.5 + 0.5 * normal.y);
     let half_way = normalize(sun + normalize(view.eye - in.point));
     let gloss = 0.25 * pow(max(dot(normal, half_way), 0.0), 60.0) * lit;

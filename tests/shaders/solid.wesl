@@ -1,5 +1,5 @@
-// Find the nearest shape to each point in the application's own buffer, without the list type
-// from `host::scene`. Skip shapes beyond the current nearest surface.
+// Search an application's own shape buffer without using the list in `host::scene`. Skip a
+// shape if its enclosing ball cannot improve the current result.
 
 import gale_gpu::collision::solid::{
     Solid_3d,
@@ -28,7 +28,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         }
     }
 
-    // Test the first shape again where it will be in 1/60 s.
+    // If the first shape will contain the point in 1/60 s, use that future sample.
     let soon = solid_surface_3d(solid_at_3d(solids[0], 1.0 / 60.0), point);
     if soon.distance < 0.0 {
         nearest = soon;

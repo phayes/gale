@@ -25,4 +25,4 @@ Each module shows what to do without it.
 
 | Module | What it does |
 | --- | --- |
-| [`scene`](host/scene.md) | Share one list of moving shapes between your game and every effect. |
+| [`scene`](host/scene.md) | Share one buffer of moving shapes across all your effects. |

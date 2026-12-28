@@ -1,9 +1,9 @@
-// Drop shapes from the Rapier physics engine into grass, leaves and smoke. Every effect
-// reacts to one list of shapes, uploaded once per frame.
+// Drop objects into grass, leaves and smoke. Rapier moves the objects and all three effects
+// read the same shape list, uploaded once per frame.
 //
-// Run `cargo run --locked --example link_demo` from the repository root to build the
-// shaders, then serve `demo/` and open `tumble.html`. Add `?own-loop` to the address to use
-// the shaders for browsers that can't pass a pointer to a storage buffer.
+// Build the shaders with `cargo run --locked --example link_demo` from the repository root.
+// Serve `demo/` and open `tumble.html`. Add `?own-loop` to try the fallback for browsers
+// that cannot pass storage buffer pointers.
 
 import {
   GpuTimer, drawingTargets, limit, loadShader, openDevice, orbit, runFrames, showFailure,
@@ -25,15 +25,17 @@ const BLADES = 80_000;
 const LEAVES = 1100;
 // Size of `TumbleView` in bytes.
 const VIEW_BYTES = 64;
-// Triangle vertices per shape, matching `solid_vertex` in `tumble_draw.wesl`.
+// Each shape has six faces with 9 × 9 quads per face and six vertices per quad. Match
+// `solid_vertex` in `tumble_draw.wesl`.
 const SOLID_VERTICES = 6 * 6 * 9 * 9;
 
 const SAMPLES = 4;
 const LOOK_AT = [0.25, 0.7, 0.15];
-// Colour of the distant ground after tone mapping in `tumble_draw.wesl`.
+// Approximate the distant ground colour after `tumble_draw.wesl` adjusts it for display.
 const BACKGROUND = { r: 0.55, g: 0.63, b: 0.68, a: 1 };
 
-// Load the shaders that suit this browser. Both sets read the same buffer.
+// Choose shaders based on browser support for storage buffer pointers. Both versions use the
+// same shape buffer.
 async function loadShaders(device) {
   const useOwnLoop = new URLSearchParams(location.search).has('own-loop');
   const reactive = ['tumble_grass', 'tumble_leaves', 'tumble_smoke_step', 'tumble_draw'];
@@ -57,7 +59,7 @@ async function main() {
   const blades = buffer('blades', BLADES * BLADE_BYTES, GPUBufferUsage.STORAGE);
   const leaves = buffer('leaves', LEAVES * LEAF_BYTES, GPUBufferUsage.STORAGE);
 
-  // The one list of shapes. Grass, leaves, smoke and drawing all bind this buffer.
+  // Share this shape buffer across the grass, leaf, smoke and drawing passes.
   const solids = buffer('solids', solidsBufferSize(world.count), GPUBufferUsage.STORAGE);
 
   const compute = computeMaker(device);
@@ -89,7 +91,7 @@ async function main() {
     }),
   ]);
 
-  // Each pipeline's layout holds only the bindings that its entry point uses.
+  // Bind only the resources the pipeline's entry point uses.
   const group = (pipeline, uses) => bindGroup(device, pipeline.getBindGroupLayout(0), (
     Object.entries(uses).map(([at, use]) => ({ at: Number(at), use }))
   ));
@@ -119,8 +121,8 @@ async function main() {
     return aim(canvas, { ...look, distance }, LOOK_AT, () => 0.15);
   };
 
-  // Handle a grab before `orbit` sees the event. The held point keeps its distance from the
-  // camera. A miss lets the camera rotate.
+  // Try to grab an object before `orbit` handles the event. Drag at the original depth along
+  // the camera axis. A miss lets the user rotate the camera.
   let held = null;
   canvas.addEventListener('pointerdown', (event) => {
     if (held) return;
@@ -151,7 +153,7 @@ async function main() {
   let frame = 0;
   let time = 0;
   function writeSettings(steps) {
-    // Carry the gusts along with the wind and wrap them where the pattern repeats.
+    // Move the gust pattern with the wind. Wrap each offset at the repeat distance.
     const speed = Number(controls.wind.value);
     const velocity = [0.96 * speed, 0, 0.28 * speed];
     const dt = steps * STEP;
@@ -159,7 +161,8 @@ async function main() {
     device.queue.writeBuffer(stepBuffer, 0, stepSettings({ dt, frame, velocity, drift }));
     frame++;
 
-    // The smoke takes one or two shorter steps. Halve the wind so the plume stays upright.
+    // Use one or two fixed steps per update for smoke. Halve the wind speed to keep the
+    // plume upright.
     const breeze = velocity.map((value) => 0.5 * value);
     for (let i = 0; i < steps; i++) {
       time += STEP;
@@ -167,7 +170,7 @@ async function main() {
     }
   }
 
-  // Advance the physics engine, then upload its shapes and the settings for each effect.
+  // Finish all physics steps before uploading the frame's shapes and effect settings.
   let engineTime = 0;
   function update(steps) {
     const start = performance.now();
@@ -190,8 +193,8 @@ async function main() {
     pass.end();
   }
 
-  // Draw the solid scene, then the smoke over it. Rebuild the smoke's bind group whenever the
-  // canvas changes size and brings a new depth texture.
+  // Draw the smoke last so it can stop at visible surfaces. Resizing the canvas replaces the
+  // depth texture, so bind the new texture before drawing smoke.
   const fitCanvas = drawingTargets(device, canvas, linearFormat, SAMPLES);
   let smokeDepth;
   let smokeGroup;

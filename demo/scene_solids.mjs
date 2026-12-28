@@ -1,20 +1,23 @@
-// Pack moving shapes into the bytes that Gale's `SceneSolids` reads from a storage buffer.
+// Pack moving shapes into the storage buffer layout used by Gale's `SceneSolids`.
 
-// The list starts with the number of shapes. The first shape starts at byte 16.
+// Write the count at byte 0. The first 80-byte shape starts at byte 16.
 const HEADER_BYTES = 16;
 const SOLID_BYTES = 80;
 
-// Return the size in bytes of a buffer for up to `capacity` shapes. WebGPU needs room for at
-// least one.
+// Return the buffer size in bytes for up to `capacity` shapes. Even an empty list needs 96
+// bytes for the header and one shape.
 export function solidsBufferSize(capacity) {
   return HEADER_BYTES + SOLID_BYTES * Math.max(capacity, 1);
 }
 
-// Return the list as an `ArrayBuffer`, ready for `writeBuffer`.
+// Return the shape list as an `ArrayBuffer` ready to upload with `writeBuffer`.
 //
-// Give each shape's centre in `position`, its unit quaternion in `orientation` as
-// `[x, y, z, w]`, half the size of its core box in `halfSize` and its rounding in `radius`.
-// Give `velocity` at `position`, and `spin` in radians per second. See `Solid_3d`.
+// Put the shape's centre in `position`. Supply a unit quaternion in `orientation` using
+// `[x, y, z, w]` order. Set `halfSize` to half the core box's dimensions and `radius` to the
+// distance added on all sides.
+//
+// Give `velocity` at `position` in length units per second and `spin` in radians per second.
+// See `Solid_3d` for the shape conventions.
 export function packSolids(solids) {
   const bytes = new ArrayBuffer(solidsBufferSize(solids.length));
   const view = new DataView(bytes);
@@ -32,8 +35,9 @@ export function packSolids(solids) {
   return bytes;
 }
 
-// Return the velocity at `point` of a body that moves at `velocity` at its centre of mass and
-// turns with `spin`. Use it to find a shape's velocity at its own centre.
+// Return the body's velocity at `point`. Start with `velocity` at the centre of mass and add
+// the motion due to `spin`. Use this for shapes whose centres move around the centre of
+// mass.
 export function velocityAt(point, { velocity, spin, centreOfMass }) {
   const [x, y, z] = point.map((value, i) => value - centreOfMass[i]);
   return [

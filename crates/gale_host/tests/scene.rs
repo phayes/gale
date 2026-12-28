@@ -1,11 +1,11 @@
-//! Check how shapes move and how the list packs them.
+//! Check shape velocities and the bytes that shaders read from the scene buffer.
 
 use gale_host::{SceneSolids, Solid3d};
 
 const UPRIGHT: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
-/// Two shapes that differ in every field, so a wrong offset or stride shows. The demo's
-/// JavaScript packs the same two shapes in `demo/scene_solids.test.mjs`.
+/// Every field differs between the two shapes to expose misplaced fields or an incorrect
+/// record size. The JavaScript test uses the same pair in `demo/scene_solids.test.mjs`.
 fn two_solids() -> [Solid3d; 2] {
     [
         Solid3d::rounded_cuboid([1.0, 2.0, 3.0], [0.5; 4], [4.0, 5.0, 6.0], 0.25).with_motion(
@@ -18,7 +18,7 @@ fn two_solids() -> [Solid3d; 2] {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    // One line of 16 bytes is one line of the WGSL layout.
+    // Print 16 bytes per line so each shape starts on a new line.
     bytes
         .chunks(16)
         .map(|row| {
@@ -32,8 +32,8 @@ fn hex(bytes: &[u8]) -> String {
 
 #[test]
 fn a_shape_swings_around_the_centre_of_mass() {
-    // The shape is 2 along x from the centre of mass. Turning about z at 2 rad/s moves it
-    // along y at 4.
+    // The shape's centre is 2 units along x from the centre of mass. Spinning about z at 2
+    // rad/s adds 4 units per second along y.
     let solid = Solid3d::sphere([3.0, 0.0, 0.0], 1.0).with_motion(
         [1.0, 0.0, 0.0],
         [0.0, 0.0, 2.0],
@@ -42,7 +42,7 @@ fn a_shape_swings_around_the_centre_of_mass() {
     assert_eq!(solid.velocity, [1.0, 4.0, 0.0]);
     assert_eq!(solid.spin, [0.0, 0.0, 2.0]);
 
-    // Use all three axes: (1, 2, 3) x (4, 5, 6) = (-3, 6, -3).
+    // With all three axes in use, spin adds (1, 2, 3) × (4, 5, 6) = (−3, 6, −3).
     let solid = Solid3d::sphere([4.0, 5.0, 6.0], 1.0).with_motion(
         [10.0, 20.0, 30.0],
         [1.0, 2.0, 3.0],
@@ -66,7 +66,7 @@ fn an_empty_list_still_fills_the_smallest_buffer() {
     assert_eq!(scene.as_bytes(), [0; 96]);
     assert_eq!(SceneSolids::buffer_size(0), 96);
 
-    // After clearing, the count must be zero and the next shape must start at byte 16 again.
+    // Clearing resets the count to zero. The next shape must start at byte 16.
     scene.extend(two_solids());
     scene.clear();
     assert_eq!(scene.as_bytes().len(), 96);

@@ -169,12 +169,12 @@ Pass the velocity of the surface in length units per second as `velocity`.
 public fn surface_empty_2d(max_distance: f32) -> SurfaceSample_2d
 ```
 
-Returns a sample that stands for no surface within `max_distance` length units. Use it as
-the starting value when you look for the nearest of several surfaces.
+Returns an empty sample to start a nearest-surface search. Choose a positive, finite
+`max_distance` in length units, greater than the contact radius.
 
-Any surface nearer than `max_distance` replaces it in `surface_nearest_2d`. If none does,
-the zero normal tells the contact functions to do nothing. Choose a positive, finite
-distance greater than the contact radius of your objects.
+Only a surface closer than `max_distance` replaces this sample in `surface_nearest_2d`
+when you pass it first. If the sample stays empty, its zero normal tells contact
+functions to leave the particle unchanged.
 
 ### `surface_empty_3d`
 
@@ -183,12 +183,12 @@ distance greater than the contact radius of your objects.
 public fn surface_empty_3d(max_distance: f32) -> SurfaceSample_3d
 ```
 
-Returns a sample that stands for no surface within `max_distance` length units. Use it as
-the starting value when you look for the nearest of several surfaces.
+Returns an empty sample to start a nearest-surface search. Choose a positive, finite
+`max_distance` in length units, greater than the contact radius.
 
-Any surface nearer than `max_distance` replaces it in `surface_nearest_3d`. If none does,
-the zero normal tells the contact functions to do nothing. Choose a positive, finite
-distance greater than the contact radius of your objects.
+Only a surface closer than `max_distance` replaces this sample in `surface_nearest_3d`
+when you pass it first. If the sample stays empty, its zero normal tells contact
+functions to leave the particle unchanged.
 
 ### `surface_nearest_2d`
 
