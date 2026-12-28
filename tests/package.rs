@@ -39,6 +39,11 @@ fn library() -> impl Iterator<Item = (PathBuf, TranslationUnit)> {
 
 /// Returns the functions that other packages can import from `module`.
 fn public_functions(module: &TranslationUnit) -> impl Iterator<Item = &Function> {
+    functions(module).filter(|function| function.visibility == Visibility::Public)
+}
+
+/// Returns every function in `module`, including those only it can call.
+fn functions(module: &TranslationUnit) -> impl Iterator<Item = &Function> {
     module
         .global_declarations
         .iter()
@@ -46,7 +51,6 @@ fn public_functions(module: &TranslationUnit) -> impl Iterator<Item = &Function>
             GlobalDeclaration::Function(function) => Some(function),
             _ => None,
         })
-        .filter(|function| function.visibility == Visibility::Public)
 }
 
 /// Compiles module `name` in `dir` to WGSL with the same package registrations
@@ -315,7 +319,7 @@ fn only_host_functions_take_pointers() {
     let host = root().join("shaders/host");
     let mut host_pointers = 0;
     for (file, module) in library() {
-        for function in public_functions(&module) {
+        for function in functions(&module) {
             for parameter in &function.parameters {
                 let ty = parameter.ty.to_string().replace(' ', "");
                 if !ty.starts_with("ptr") {

@@ -105,7 +105,8 @@ The distance is exact inside and outside, apart from rounding. The normal always
 unit length.
 
 Where several directions are equally good, such as at the centre of a ball or on the axis
-of a capsule, the normal points along one of the shape's own axes.
+of a capsule, the normal points along one of the shape's own axes. The same happens within
+about 1e-15 length units of such a place.
 
 ### `solid_at_3d`
 

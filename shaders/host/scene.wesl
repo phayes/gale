@@ -57,7 +57,7 @@
 //! - Send only shapes near something that reacts.
 //! - Start with a surface no farther away than you care about. For grass or particles, pass
 //!   `surface_empty_3d(2.0 * radius)`, where `radius` is the contact radius. Shapes beyond that
-//!   distance are skipped early. In Gale's demo with 16 shapes, this halved the time for grass.
+//!   distance are skipped early. In a benchmark with 16 shapes, this halved the time for grass.
 //!
 //! ### Limits
 //!

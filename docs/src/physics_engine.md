@@ -28,7 +28,7 @@ a browser with WebGPU.
 3. It uploads the list with the rest of the frame's data.
 4. Gale's effects run on the GPU, and you draw the frame.
 
-Nothing comes back, so the CPU never waits for the GPU.
+Nothing comes back, so your game never waits for results from the GPU.
 
 ## Send the shapes
 
@@ -124,9 +124,10 @@ wrong for a shape that bounced within the frame. When that shows, upload one lis
 ## Know the cost
 
 Every blade, leaf and smoke cell checks the whole list, so the time grows with its length.
-These are GPU times on an Apple M1 Max, in microseconds:
+These are GPU times on an Apple M1 Max, in microseconds. The benchmark scatters its shapes over
+the demo's field:
 
-| Shapes | 100,000 blades of grass | 100,000 leaves | Smoke, 48 × 48 × 48 cells |
+| Shapes | About 70,000 blades of grass | 100,000 leaves | Smoke, 48 × 48 × 48 cells |
 |---:|---:|---:|---:|
 | 0 | 29 | 28 | 310 |
 | 1 | 34 | 29 | 320 |
@@ -140,7 +141,7 @@ A few dozen shapes near the player are cheap. Beyond that:
   the grass.
 - **Say how near is near enough.** Start the search with `surface_empty_3d` and a small distance,
   such as twice the contact radius. Gale then skips most shapes after a quick check. With 16
-  shapes this halved the time for grass.
+  shapes, this took grass from 183 to 96 microseconds. The table includes it.
 
 To measure your own GPU, open the [benchmark](demo/benchmark.html) and click Run.
 

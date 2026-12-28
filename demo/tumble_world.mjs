@@ -44,6 +44,21 @@ function rotate({ x, y, z, w }, [a, b, c]) {
   return [a + w * s + y * u - z * t, b + w * t + z * s - x * u, c + w * u + x * t - y * s];
 }
 
+const cross = ([a, b, c], [x, y, z]) => [b * z - c * y, c * x - a * z, a * y - b * x];
+
+// Return the mass a body seems to have when pushed along `direction` at a point `lever` away
+// from its centre of mass. A push at the end of a hammer also turns it, so the end moves as
+// easily as a much lighter object.
+function massAlong(body, lever, direction) {
+  const size = Math.hypot(...direction);
+  if (size === 0) return body.mass();
+  const turn = cross(lever, direction.map((value) => value / size));
+  const { m11, m12, m13, m22, m23, m33 } = body.effectiveWorldInvInertia();
+  const [x, y, z] = turn;
+  const spinning = m11 * x * x + m22 * y * y + m33 * z * z + 2 * (m12 * x * y + m13 * x * z + m23 * y * z);
+  return 1 / (body.invMass() + spinning);
+}
+
 function colliderFor({ halfSize, radius, at = [0, 0, 0], density = 1 }) {
   const [x, y, z] = halfSize;
   let shape;
@@ -84,8 +99,11 @@ export async function createWorld(step) {
     body.setRotation(rotation, true);
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     body.setAngvel(vector(spin), true);
+    hasJumped = true;
   }
 
+  // Rapier's ray test sees a moved body at its old place until the next step.
+  let hasJumped = false;
   let hold = null;
   const release = () => {
     hold?.body.setAngularDamping(0.5);
@@ -99,10 +117,11 @@ export async function createWorld(step) {
     const wanted = target.map((value, i) => 12 * (value - now[i]));
     const slow = Math.min(1, FASTEST_HOLD / Math.max(Math.hypot(...wanted), 1e-6));
 
-    // A push away from the centre of mass also turns the body, so the point moves more than
-    // the mass alone suggests. Correct only part of the difference each step.
+    // Close half of the gap in speed each step, and hold the body up against gravity.
     const moving = list(body.velocityAtPoint(vector(now)));
-    const push = wanted.map((value, i) => 0.25 * body.mass() * (slow * value - moving[i]));
+    const gap = wanted.map((value, i) => slow * value - moving[i]);
+    const lever = now.map((value, i) => value - list(body.worldCom())[i]);
+    const push = gap.map((value) => 0.5 * massAlong(body, lever, gap) * value);
     push[1] += 9.8 * step * body.mass();
     body.applyImpulseAtPoint(vector(push), vector(now), true);
   }
@@ -126,8 +145,11 @@ export async function createWorld(step) {
     },
 
     // Take hold of the first body along a ray. Return the hit's distance as a multiple of
-    // `direction`, or null if the ray misses every body.
+    // `direction`, or null if the ray misses every body. Right after `drop` or `teleport`,
+    // nothing can be grabbed until the next step.
     grab(start, direction) {
+      if (hasJumped) return null;
+
       // Look through the invisible walls.
       const ray = new RAPIER.Ray(vector(start), vector(direction));
       const hit = world.castRay(ray, 100, true, RAPIER.QueryFilterFlags.EXCLUDE_FIXED);
@@ -152,6 +174,7 @@ export async function createWorld(step) {
     step() {
       if (hold) pull();
       world.step();
+      hasJumped = false;
     },
 
     // Return every shape as it is now, ready for `packSolids`. A body made of several shapes

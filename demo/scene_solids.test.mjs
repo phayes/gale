@@ -78,5 +78,57 @@ test('a held body follows the pointer and keeps its speed when released', async 
   world.drag([0, 3.5, 0]);
   for (let i = 0; i < 8; i++) world.step();
   world.release();
-  assert.ok(world.solids()[0].velocity[1] > 2);
+  assert.ok(!world.isHolding());
+  const thrown = world.solids()[0].velocity[1];
+  assert.ok(thrown > 2);
+
+  // In free flight, only gravity changes the speed: 9.8 m/s² for 0.1 s.
+  world.drag([0, 0.5, 0]);
+  for (let i = 0; i < 6; i++) world.step();
+  assert.ok(Math.abs(world.solids()[0].velocity[1] - (thrown - 0.98)) < 0.05);
+});
+
+test('a hammer held by the end of its handle hangs still', async () => {
+  const world = await createWorld(1 / 60);
+  for (let i = 0; i < 240; i++) world.step();
+
+  // Grab the handle 0.4 from its middle, on the side away from the head.
+  const [handle, head] = world.solids().slice(-2);
+  const along = handle.position.map((value, i) => value - head.position[i]);
+  const end = handle.position.map((value, i) => value + (0.4 * along[i]) / Math.hypot(...along));
+  assert.ok(world.grab([end[0], 5, end[2]], [0, -1, 0]) > 0);
+  const target = [end[0], 1.8, end[2]];
+  world.drag(target);
+  let fastest = 0;
+
+  // Give the hammer 20 seconds to stop swaying.
+  for (let i = 0; i < 1200; i++) {
+    world.step();
+    fastest = Math.max(fastest, Math.hypot(...world.solids().at(-1).spin));
+  }
+
+  // It must swing up without whirling, then hang with its head straight below the hand.
+  const [hanging, below] = world.solids().slice(-2);
+  assert.ok(fastest < 15, `it spun at ${fastest} rad/s`);
+  assert.ok(Math.hypot(...below.velocity) < 0.1, `it still moves at ${below.velocity}`);
+  assert.ok(Math.hypot(hanging.position[0] - target[0], hanging.position[2] - target[2]) < 0.1);
+  assert.ok(below.position[1] < hanging.position[1]);
+});
+
+test('a ball that just jumped cannot be grabbed at its old place', async () => {
+  const world = await createWorld(1 / 60);
+  for (let i = 0; i < 240; i++) world.step();
+  const [x, , z] = world.solids()[0].position;
+  world.teleport();
+  world.grab([x, 5, z], [0, -1, 0]);
+  assert.ok(!world.isHolding());
+
+  // It can be grabbed at its new place after the next step.
+  world.step();
+  const [newX, , newZ] = world.solids()[0].position;
+  assert.ok(world.grab([newX, 5, newZ], [0, -1, 0]) > 0);
+
+  // Dropping everything lets go.
+  world.drop();
+  assert.ok(!world.isHolding());
 });

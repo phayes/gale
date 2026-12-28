@@ -13,8 +13,8 @@ application keeps control of the buffers, dispatches and rendering.
 
 **Your physics engine runs the gameplay. Gale adds the visual physics around it.**
 An engine such as Rapier or Jolt moves the characters, vehicles and crates on the CPU.
-Each frame, you send their shapes to the GPU once, and every Gale effect can react to
-them. Effects never push back, so the CPU never waits for the GPU.
+Each frame, you send their shapes to the GPU once, and effects such as grass, leaves and
+smoke react to them. Effects never push back, so your game never waits for results from the GPU.
 
 **[Explore a windy meadow](https://phayes.github.io/gale/demo/)**,
 **[steer a boat through a storm](https://phayes.github.io/gale/demo/ocean.html)**,

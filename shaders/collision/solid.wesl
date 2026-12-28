@@ -81,7 +81,8 @@ public struct Solid_3d {
 /// unit length.
 ///
 /// Where several directions are equally good, such as at the centre of a ball or on the axis
-/// of a capsule, the normal points along one of the shape's own axes.
+/// of a capsule, the normal points along one of the shape's own axes. The same happens within
+/// about 1e-15 length units of such a place.
 @must_use
 public fn solid_surface_3d(solid: Solid_3d, point: vec3f) -> SurfaceSample_3d {
     // Measure to the core along the shape's own axes, then take off the rounding.

@@ -16,7 +16,7 @@ a pointer to them. Pointers to storage buffers need the WGSL language feature
 `unrestricted_pointer_parameters`. In a browser, check for it first:
 
 ```js
-navigator.gpu.wgslLanguageFeatures.has('unrestricted_pointer_parameters')
+navigator.gpu?.wgslLanguageFeatures?.has('unrestricted_pointer_parameters')
 ```
 
 Each module shows what to do without it.
