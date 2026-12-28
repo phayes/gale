@@ -49,6 +49,13 @@ fn step_jelly(point: ParticleState_3d, rest: vec3f, dt: f32, ctx: WorkgroupConte
 Call `soft_body_total` once per group, always in the same order in every invocation. Pass
 `ShapeSums_3d()` for groups that your points don't belong to.
 
+### Skip objects at rest
+
+Store the step in which any point last moved, once per object or once per pile of objects that
+touch. `gale_gpu::dynamics::rest` then decides when they may sleep. With only a few objects,
+read the largest speed back on the CPU instead and stop recording the passes. That takes no
+GPU time at all. Wake them when the player grabs one, a setting changes or a shape comes near.
+
 These functions need the WGSL language feature `unrestricted_pointer_parameters`.
 
 ## Functions

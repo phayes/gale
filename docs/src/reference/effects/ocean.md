@@ -123,6 +123,13 @@ another. Where two tiles meet in wavelength, use a cutoff of at least 4 grid spa
 the larger tile. Aim to fit at least three cycles of the longest waves in the largest
 tile. In strong winds the dominant waves can be over 200 m long.
 
+### Save time
+
+The sea never rests, and its cost doesn't depend on the weather. To make it cheaper, use
+fewer points per tile or fewer tiles. When no part of the sea is in view and nothing floats on
+it, skip it altogether. The waves depend only on the time, so they carry on in the right place.
+Only the foam has to build up again.
+
 ## Structs
 
 ### `OceanSea`

@@ -380,6 +380,29 @@ flat or make the diagonal links softer.
 Diagonal links also resist stretching a little. For cloth that drapes freely, give them
 a much larger compliance than the stretch links.
 
+The time grows with the number of steps. A sheet of 32 by 16 points, 5 cm apart, swings from
+one side for three seconds. "Off" is the mean distance from a run with 4800 steps per second.
+The time is for 64 such sheets and one frame of 1/60 s on an Apple M1 Max.
+
+| Steps per second | Microseconds | Longest link | Off |
+|---|---|---|---|
+| 1200 | 532 | 0.6% too long | 0.6 cm |
+| 600 | 297 | 2.3% | 0.8 cm |
+| 360 | 205 | 5.3% | 1.4 cm |
+| 240 | 162 | 9.8% | 2.3 cm |
+| 120 | 116 | 31% | 6.2 cm |
+
+Try 600 for cloth near the camera, 360 further away and 240 in the distance. Always solve all
+links in every step. Solving the diagonal and bending links only every other step makes the
+sheet unstable.
+
+### Skip sheets at rest
+
+A sheet that hangs still doesn't need solving. Store the step in which any of its points last
+moved and let `gale_gpu::dynamics::rest` decide when the whole sheet may sleep. Wake it when a
+pin moves, the wind picks up or a shape comes near. On an Apple M1 Max, 64 flags of 512 points
+took 6 microseconds per frame at rest and 311 in the wind.
+
 ### Rules for calling
 
 The whole workgroup participates in `cloth_begin`, `cloth_begin_with`,
@@ -403,18 +426,19 @@ of 4 words per invocation is often too small. Count the points in the grid,
 then divide by 32 and round up to get the number of groups of points.
 
 - Reserve 6 words per point plus 1 per group in `workgroup::scratch`.
-  The flat pattern needs no extra space.
+- Add 1 word per point unless the flat pattern is a parallelogram with straight edges, such
+  as a rectangle.
 - If `tears` is true, add 1 word per point.
 - If `max_pins` is positive, add 1 word per group, 3 per reserved pin and
   1 for elapsed time. Count at most one reserved pin per point.
 
-A 23 by 22 grid has 506 points in 16 groups. It needs 3052 words, or 3144
+A rectangle of 23 by 22 points has 506 points in 16 groups. It needs 3052 words, or 3144
 with room to record forces at 25 pins and 3204 for 45 pins. Add 506 words
-to any of these totals to allow tearing.
+to any of these totals to allow tearing, and another 506 for an uneven pattern.
 
 WebGPU guarantees 16 KB of workgroup memory. After the allocator takes its
 share, 4088 words remain if the shader uses no other workgroup memory. With
-force recording off, that fits 677 points, or 581 if the sheet can tear.
+force recording off, that fits a rectangle of 677 points, or 581 if it can tear.
 
 If the sheet does not fit, `cloth_ok` returns false. Use
 `workgroup::scratch::scratch_report_exhaustion` to report how many more
@@ -491,7 +515,8 @@ public struct Cloth {
     front: u32,
     cut: ClothCut,
     pull_room: u32,
-    tears: bool
+    tears: bool,
+    even: bool
 }
 ```
 
@@ -511,6 +536,8 @@ A sheet of cloth shared by one workgroup in scratch memory. Create it with
 - `pull_room` Maximum number of pins with force records. Zero disables recording.
 
 - `tears` Whether the sheet can tear, even if all its links are still intact.
+
+- `even` Whether all grid cells have the same shape and size when laid flat.
 
 ### `ClothMaterial`
 

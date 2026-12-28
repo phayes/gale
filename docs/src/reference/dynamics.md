@@ -25,6 +25,7 @@ moving frame to follow the masts from the deck as the hull rolls.
 | [`spring`](dynamics/spring.md) | Simulate a point that springs back to a fixed rest position. |
 | [`rigid_body`](dynamics/rigid_body.md) | Simulate objects that keep their shape as they move and turn, such as planks and signs. |
 | [`moving_frame`](dynamics/moving_frame.md) | Simulate objects relative to a moving, turning carrier, such as a ship carrying rigging. |
+| [`rest`](dynamics/rest.md) | Let things that have stopped moving cost almost nothing until something disturbs them. |
 
 ## Let rain reach a steady speed
 

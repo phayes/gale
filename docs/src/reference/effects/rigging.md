@@ -131,6 +131,13 @@ Use `RiggingDamping` to slow motion relative to the frame, much like air resista
 `spin` damping. A long spar held along its axis can spin around it without any joint or rope
 slowing it down. The frame feels no load from damping.
 
+### Skip structures at rest
+
+Forces travel through the whole structure, so let all its bodies and ropes sleep and wake
+together. `gale_gpu::dynamics::rest` decides when. A crane or a mast in still air can sleep.
+Wake it when a load, the wind or the frame changes. A ship at sea never rests. Far from the
+camera, give it fewer steps instead.
+
 ### Let things break
 
 Choose how much load each part can take and record broken parts in your own buffer. Gale

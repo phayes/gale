@@ -153,8 +153,8 @@ shots. Try firing across the wind to see it carry the smoke away.
   four times a second and read the answer a few frames later. After half a second with nothing
   left, stop simulating, lighting and drawing the smoke. Start again on the next order to fire, and
   ignore any check from before it. As a backup, stop 60 seconds after the last order.
-- **Do less work on cold smoke.** Four seconds after the last order to fire, halve the number of
-  pressure updates from 8 pairs to 4.
+- **Do less work on cold smoke.** Four seconds after the last order to fire, use one pair of pressure
+  passes instead of two.
 
 The demo fires no cannonballs. The smoke casts no shadows on the ship or the sea.
 

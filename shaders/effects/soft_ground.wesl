@@ -176,6 +176,15 @@
 //! wrong way and leave a lopsided rim, especially where a wide object just rested on one side.
 //! If an object covers the whole grid, material has nowhere to go and may leave uneven ground
 //! when the object lifts.
+//!
+//! ### Skip untouched ground
+//!
+//! Most ground lies still. Split the grid into tiles of 8 × 8 cells and let
+//! `gale_gpu::dynamics::rest` find those that can sleep. A tile moves while its surface slides or
+//! while loose material is left in it. If old marks should keep fading, visit the sleeping tiles
+//! in turns, for example each one every 64 steps, and pass all the time since the last visit to
+//! `ground_refill`. On an Apple M1 Max, 1024 × 1024 cells took 56 microseconds per step at rest
+//! and 268 otherwise. Grids of 128 × 128 cells and smaller cost less than the check.
 
 import nibe_gpu::math::float::stable::expm1_f32;
 import nibe_gpu::sdf::propagation::distance_from_neighbours_2d;

@@ -61,6 +61,13 @@ moves. For trembling twigs, lower `omega` and use little damping. A steady
 sideways acceleration `a` turns a stem of length `l` by about
 `a / (l * omega * omega)` radians.
 
+### Save time on distant plants
+
+Plants have no resting state to skip, because the wind always moves them a little. A step
+costs about as much as finding out whether it is needed. Instead, skip whole patches that the
+camera can't see. The springs are stable at any time step, so distant plants can also take one
+long step every few frames.
+
 ### Units
 
 Use one length unit throughout. Angles are in radians and time in seconds. The limits in

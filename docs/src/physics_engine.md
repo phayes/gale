@@ -123,25 +123,28 @@ wrong for a shape that bounced within the frame. When that shows, upload one lis
 
 ## Know the cost
 
-Every blade, leaf and smoke cell checks the whole list, so the time grows with its length.
-These are GPU times on an Apple M1 Max, in microseconds. The benchmark scatters its shapes over
-the demo's field:
+With `scene_nearest_3d`, every blade, leaf and smoke cell checks the whole list, so the time grows
+with its length. From about five shapes, use [`host::scene_grid`](reference/host/scene_grid.md)
+instead. It notes once per frame which shapes are near each part of the scene, and every effect
+then checks only those.
 
-| Shapes | About 70,000 blades of grass | 100,000 leaves | Smoke, 48 × 48 × 48 cells |
-|---:|---:|---:|---:|
-| 0 | 29 | 28 | 310 |
-| 1 | 34 | 29 | 320 |
-| 4 | 49 | 33 | 340 |
-| 16 | 96 | 51 | 430 |
-| 64 | 280 | 136 | 790 |
+These are GPU times with the grid on an Apple M1 Max, in microseconds. The benchmark scatters its
+shapes over the demo's field:
 
-A few dozen shapes near the player are cheap. Beyond that:
+| Shapes | Filling the grid | 100,000 blades of grass | 100,000 leaves | Smoke, 48 × 48 × 48 cells |
+|---:|---:|---:|---:|---:|
+| 0 | 3 | 33 | 17 | 157 |
+| 1 | 4 | 34 | 21 | 157 |
+| 4 | 6 | 36 | 27 | 158 |
+| 16 | 12 | 39 | 33 | 160 |
+| 64 | 23 | 54 | 43 | 174 |
 
-- **Send only shapes near something that reacts.** A crate behind a wall costs as much as one in
-  the grass.
+Without the grid, 64 shapes made grass and leaves take about three times as long. To save more:
+
+- **Send only shapes near something that reacts.** A crate behind a wall still has to be uploaded
+  and noted.
 - **Say how near is near enough.** Start the search with `surface_empty_3d` and a small distance,
-  such as twice the contact radius. Gale then skips most shapes after a quick check. With 16
-  shapes, this took grass from 183 to 96 microseconds. The table includes it.
+  such as twice the contact radius. Gale then skips most shapes after a quick check.
 
 To measure your own GPU, open the [benchmark](demo/benchmark.html) and click Run.
 

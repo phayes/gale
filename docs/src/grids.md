@@ -8,9 +8,13 @@ cells. This page explains what the grids have in common, and how to set one up.
 
 | To make | Use | Reads neighbours | Bytes per cell |
 |---|---|---|---|
-| Ripples and wakes on still water | [`effects::ripples`](reference/effects/ripples.md) | Yes | 12 |
-| Tracks and footprints in snow, sand or mud | [`effects::soft_ground`](reference/effects/soft_ground.md) | Yes | 20 |
+| Ripples and wakes on still water | [`effects::ripples`](reference/effects/ripples.md) | Yes | 12, or 8 packed |
+| Tracks and footprints in snow, sand or mud | [`effects::soft_ground`](reference/effects/soft_ground.md) | Yes | 20, or 12 packed |
 | Large areas of distant grass and crops | [`effects::vegetation`](reference/effects/vegetation.md) | No | 24 |
+
+Packing pays off in large grids, where reading and writing the cells takes most of the time. With
+1024 × 1024 cells on an Apple M1 Max, it took a step of water from 56 to 33 microseconds and one
+of soft ground from 375 to 268.
 
 Each function updates one cell. Your application owns the buffers and decides how
 large the grid is, where it lies and when it runs.

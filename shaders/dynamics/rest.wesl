@@ -105,17 +105,17 @@
 //! |---|---:|---:|
 //! | 256 ropes of 32 points | 32 | 5 |
 //! | 64 flags of 512 points | 311 | 7 |
-//! | Water, 1024 × 1024 cells | 56 | 24 |
-//! | Sand, 256 × 256 cells | 38 | 16 |
-//! | Sand, 1024 × 1024 cells | 375 | 61 |
+//! | Water, 256 × 256 cells | 6 | 9 |
+//! | Water, 1024 × 1024 cells | 33 | 23 |
+//! | Sand, 256 × 256 cells | 30 | 15 |
+//! | Sand, 1024 × 1024 cells | 268 | 56 |
 //!
 //! Every dispatch costs about 3 microseconds here, however little it does. A single small pond
-//! gains nothing from tiles. Instead, copy the largest number back to the CPU now and then. When
-//! everything rests, stop recording the effect until something wakes it.
+//! even loses time to the tiles. Instead, copy the largest number back to the CPU now and then.
+//! When everything rests, stop recording the effect until something wakes it.
 //!
 //! An indirect dispatch over a list of awake groups avoids starting the others. Browsers check
-//! its size first, which took about 7 microseconds here. It paid off only for the largest grids:
-//! 33 instead of 61 microseconds for the sand with 1024 × 1024 cells.
+//! its size first, which took about 7 microseconds here. It paid off only for the largest grids.
 
 /// The group moves. Update it as usual.
 public const rest_awake = 0u;

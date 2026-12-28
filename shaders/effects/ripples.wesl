@@ -104,6 +104,16 @@
 //! `nibe_gpu::diff::stencil::central_gradient_2d`. To let leaves land on the water, pass the
 //! height and slope to `gale_gpu::collision::surface::surface_from_height_3d`.
 //!
+//! ### Skip still water
+//!
+//! Water needs a little damping to come to rest. For grids of 512 × 512 cells and more, split the
+//! grid into tiles and let `gale_gpu::dynamics::rest` find those that can sleep. Smaller grids
+//! cost less than the check: 3 microseconds for 128 × 128 cells on an Apple M1 Max. For those,
+//! look at the largest height and velocity on the CPU now and then. When both are too small to
+//! see, stop recording the steps until something touches the water or it rains.
+//!
+//! ### Open edges
+//!
 //! Use `ripple_edge_damping` where the grid ends but the water should seem to continue.
 
 import nibe_gpu::diff::stencil::central_laplacian_2d;

@@ -152,6 +152,51 @@ Set `seconds_ago` to zero to use the shape as given. If the shape describes the 
 the frame, pass the seconds remaining after the current step. The limits of `solid_at_3d`
 apply.
 
+### `solid_comes_near_3d`
+
+```wesl
+@must_use
+public fn solid_comes_near_3d(
+    solid: Solid_3d,
+    seconds: f32,
+    centre: vec3f,
+    reach: f32,
+) -> bool
+```
+
+Returns whether the shape comes within `reach` of `centre` at any time during the last
+`seconds`. Use it to find the shapes that matter to a group of points or to a part of a
+grid. Set `centre` and `reach` to a ball that encloses all of them, plus the largest
+distance at which a shape matters.
+
+A negative `seconds` looks ahead by that time instead. Use this to wake something before a
+shape hits it.
+
+The result can be true for a moving shape that only passes close by, but it is never false
+for one that comes within `reach`. For a shape that is still, it is exact apart from
+rounding. The limits of `solid_at_3d` apply.
+
+### `solid_disturbs_3d`
+
+```wesl
+@must_use
+public fn solid_disturbs_3d(
+    solid: Solid_3d,
+    seconds: f32,
+    centre: vec3f,
+    reach: f32,
+    speed: f32,
+) -> bool
+```
+
+Returns whether the shape moves near `centre`, so that something at rest there should wake
+up. This is true if the shape comes within `reach` of `centre` during the last `seconds` and
+any part of it moves faster than `speed`. A negative `seconds` looks ahead, as in
+`solid_comes_near_3d`.
+
+A shape that lies still never wakes anything, so things can also rest against it. Neither
+does a shape that you delete or teleport away. Wake what was around it yourself.
+
 ### `solid_bounding_radius_3d`
 
 ```wesl

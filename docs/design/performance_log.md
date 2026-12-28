@@ -13,10 +13,11 @@ noted.
 | Shared collision grid | Done |
 | Rest: ropes, cloth, water, soft ground, soft objects, leaves | Done |
 | Drawing: flames, soft shadows, gas | Done |
-| Rest: gas, grass, trees, hair, rigging | To do or to explain |
-| Other layouts and settings | Not started |
-| Benchmark page: hair, soft objects, sails, rigging | Not started |
-| Remaining ideas | Not started |
+| Rest: every effect has a way to rest or a reason why not | Done |
+| Settings with their cost and error | Done, in [Quality and speed](../src/quality_and_speed.md) |
+| Other layouts: hair, short ropes, packed grids, larger workgroups | Done |
+| Benchmark page: hair | Done. Soft objects, sails and rigging only through `?profile` |
+| Remaining ideas | In progress |
 
 ## Rules
 
@@ -58,10 +59,12 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 - [x] Pressure in 8 × 8 × 8 blocks in workgroup memory, shifted between passes.
 - [x] Multigrid or a coarse first solve for pressure.
 - [x] Shared collision grid for the shape list.
-- [ ] Update grass less often by distance.
+- [-] Update grass less often by distance. With the shared collision grid, choosing the patches
+  cost more (83 µs) than it saved (74 µs before).
 - [-] Shear and bending every other step in cloth. It is unstable. See the results.
-- [ ] Long ocean waves less often.
-- [ ] 16-bit numbers.
+- [-] Long ocean waves less often. Not built: it could save at most about 0.1 ms and would need
+  interpolation to hide the jumps.
+- [x] 16-bit numbers. Water cells take 8 bytes instead of 12, soft ground 12 instead of 20.
 - [x] Sails: work out areas once. Rest lengths are still found in every pass.
 - [x] Grass contact: test the root's distance first. It helped in the meadow. In the tumble demo it
   was slower than the collision grid.
@@ -69,15 +72,25 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 - [x] Find out why a pressure pass is slow. See the results.
 - [x] Volume drawing: measure and skip empty space.
 - [ ] Volume drawing: fewer samples far away.
-- [ ] Ropes: one lane per short rope.
-- [ ] Hair: keep the strand in local variables.
-- [ ] Water and snow: several steps in one dispatch.
+- [x] Ropes: one lane per short rope. Better up to about 16 points. See `effects/rope.wesl`.
+- [x] Hair: keep the strand in local variables. 16,384 strands went from 385 to 210 µs.
+- [-] Water and snow: several steps in one dispatch. Soft ground of 1024 × 1024 cells went from
+  373 to 983 µs, since every group also has to work out a border around its cells.
 - [-] Rigging: regroup the ropes. Waiting between passes costs nothing next to a rope solve, which
   takes 6 to 7 µs. A cheaper solve and fewer steps gave more. Averaging wasn't tried.
 
 ### New
 
-- [ ] Fewer pressure sweeps when the flow is calm, with the old pressure as a start. (Codex)
+- [x] Fewer pressure sweeps when the flow is calm, with the old pressure as a start. A steady fire
+  now runs one pair of passes. (Codex)
+- [x] Rigging: solve ropes without pulleys directly. 101 of the ship's 109 ropes have none. The
+  rigging went from 950 to 660 µs.
+- [-] Cloth: 256 lanes per sheet. A plain sheet went from 297 to 224 µs, but the flags from 311
+  to 348 and the sails from 1160 to 1372.
+- [ ] Tight map of the gas, widened in three passes along the axes. (Codex)
+- [ ] Skip moving the gas in empty tiles. (Codex)
+- [ ] Rigging: work out how a body responds to a push once per rope instead of twice. (Codex)
+- [ ] Light half of the smoke's volume in each frame.
 - [x] Soft objects: the stretchy fit works out the rotation a second time. (Codex)
 - [x] Swirl push evaluates the same cells up to four times. Store the result once. A smoke step
   went from 422 to 379 µs. (Codex)
@@ -115,9 +128,9 @@ At 1024 × 768 and two pixels per point, in ms per frame. "Before" is `master` a
 
 | Demo | Before | Now | What changed most |
 |---|---:|---:|---|
-| Ship | 8.9 | 4.9 | sails 2.96 → 1.16, rigging 2.87 → 0.95 |
+| Ship | 8.9 | 4.5 | sails 2.96 → 1.1, rigging 2.87 → 0.66 |
 | Meadow | 7.6 | 5.0 | campfire 4.4 → 2.0 |
-| Fire | 6.4 | 3.2 | pressure 2.16 → 0.8, march 1.97 → 1.3, paint 1.77 → 0.45 |
+| Fire | 6.4 | 2.8 | pressure 2.16 → 0.4 in a steady fire, march 1.97 → 1.3, paint 1.77 → 0.45 |
 | Soft objects | 4.5 | 2.3, or 1.6 at rest | drawing 3.5 → 1.6, step 0.99 → 0.63, or 0 at rest |
 | Tumble | 3.3 | 3.0 | |
 | Smoke | 2.7 | 2.0 | pressure 0.73 → 0.24 |
@@ -168,9 +181,9 @@ Filling the grid takes 23 µs with 64 shapes. It pays off from about five shapes
 |---|---:|---:|
 | 256 ropes of 32 points | 32 | 5 |
 | 64 flags of 512 points | 311 | 6.5 |
-| Water, 1024 × 1024 | 56 | 24 |
-| Sand, 256 × 256 | 38 | 16 |
-| Sand, 1024 × 1024 | 375 | 61 |
+| Water, 1024 × 1024 | 33 (56 before packing) | 23 |
+| Sand, 256 × 256 | 30 (38) | 15 |
+| Sand, 1024 × 1024 | 268 (375) | 56 |
 | 100,000 leaves | 33 | 11.5 |
 | Four soft objects | 634 | 0 |
 
@@ -195,26 +208,8 @@ Each workgroup's 64 blades now stand in one small patch.
 ### Steps per second
 
 `?run=settings` on the benchmark page lets a rope and a sheet swing for three seconds. It compares
-each with a very fine run. "Off" is the mean distance between the two, and the stretch is the worst
-of the three seconds.
-
-| 256 ropes of 32 points, steps per frame | µs | Stretch | Off |
-|---|---:|---:|---:|
-| 32 | 55 | 0.1% | 2.3 cm |
-| 16 | 35 | 0.3% | 2.3 cm |
-| 8 | 25 | 1.4% | 2.8 cm |
-| 6 | 22 | 2.6% | 3.5 cm |
-| 4 | 20 | 5.9% | 6.1 cm |
-| 2 | 17 | 24% | 23 cm |
-| 1 | 16 | 94% | 96 cm |
-
-| 64 sheets of 512 points, steps per frame | µs | Stretch | Off |
-|---|---:|---:|---:|
-| 20 | 532 | 0.2% | 0.6 cm |
-| 10 | 297 | 0.8% | 0.8 cm |
-| 6 | 206 | 1.8% | 1.4 cm |
-| 4 | 161 | 3.2% | 2.3 cm |
-| 2 | 117 | 8.9% | 6.2 cm |
+each with a very fine run. The tables with the worst stretch and the mean distance from that run are
+in [Quality and speed](../src/quality_and_speed.md#steps-per-second).
 
 - **Solving shear and bending every other step doesn't work.** Their links are stiff, so each solve
   closes the whole gap that built up over two steps. The velocity then counts it as built up in

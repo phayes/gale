@@ -11,6 +11,7 @@
 - [Open sea](open_sea.md)
 - [Tall ship](tall_ship.md)
 - [Smoke and fire](smoke_and_fire.md)
+- [Quality and speed](quality_and_speed.md)
 
 # WESL reference
 
@@ -30,6 +31,7 @@
   - [drag](reference/dynamics/drag.md)
   - [moving_frame](reference/dynamics/moving_frame.md)
   - [particle](reference/dynamics/particle.md)
+  - [rest](reference/dynamics/rest.md)
   - [rigid_body](reference/dynamics/rigid_body.md)
   - [spring](reference/dynamics/spring.md)
 - [effects](reference/effects.md)
@@ -56,6 +58,7 @@
   - [wind](reference/fields/wind.md)
 - [host](reference/host.md)
   - [scene](reference/host/scene.md)
+  - [scene_grid](reference/host/scene_grid.md)
 - [solvers](reference/solvers.md)
   - [gas](reference/solvers/gas.md)
   - [xpbd](reference/solvers/xpbd.md)

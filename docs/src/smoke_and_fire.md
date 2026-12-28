@@ -168,7 +168,7 @@ Drag the ball through the smoke.
 For smoke that billows and swirls, use [`solvers::gas`](reference/solvers/gas.md). It moves
 smoke and heat through a box of 3D textures, in several passes per step. This costs far more
 than a trail of puffs. The demo's box holds 64 × 96 × 64 cells and takes about 22 MB. One step
-takes about 0.9 ms on an Apple M1 Max.
+takes about 0.4 ms on an Apple M1 Max.
 
 These example shaders make up the demo:
 
@@ -203,14 +203,16 @@ the gas swell and rise, and the soot in it glows.
   gas needs more to flow out. Subtract `FireStep.expansion` from the net outflow, the rate at which air leaves
   a cell minus the rate at which it enters, before you adjust the pressure. Without this, a fireball only rises, like
   hot smoke.
-- **Adjust the pressure more often than for smoke.** Each round updates the even cells and then the odd ones.
-  The demo runs 24 rounds per step instead of 8.
+- **Adjust the pressure more thoroughly than for smoke.** The demo first solves the pressure in a grid with a
+  quarter of the cells along each axis, which carries it quickly through the whole box. Then it refines the
+  result with two pairs of passes. Smoke needs one pair and no coarse grid. One second after a fireball
+  stops burning new fuel, one pair is enough for the fire as well.
 - **Light the scene with the fire.** The demo adds up the glow in 96 blocks of the grid and treats each block as
   a small lamp. The lamps cast no shadows.
 - **Choose the size of the box first.** The grid stays in place, so the fireball leaves through the top. Fade
   the smoke near the edges to hide them.
 
-The demo's grid holds 64 × 96 × 64 cells of 0.18 m. One step takes about 2.3 ms on an Apple M1 Max, mostly
+The demo's grid holds 64 × 96 × 64 cells of 0.18 m. One step takes about 0.8 ms on an Apple M1 Max, mostly
 for the pressure. There is no blast wave, and fire doesn't spread to other objects. The
 [design page](https://github.com/phayes/gale/blob/master/docs/design/fireballs.md) lists the other limits.
 

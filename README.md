@@ -46,6 +46,8 @@ in a browser with WebGPU.
   masts, ropes and sails that drive a ship through the waves.
 - [Smoke and fire](https://phayes.github.io/gale/smoke_and_fire.html):
   how to build and draw a campfire, billowing smoke, a fireball and ground mist.
+- [Quality and speed](https://phayes.github.io/gale/quality_and_speed.html):
+  which settings trade accuracy for speed, and how to let things rest.
 - Reference: [collision](https://phayes.github.io/gale/reference/collision.html),
   [constraints](https://phayes.github.io/gale/reference/constraints.html),
   [dynamics](https://phayes.github.io/gale/reference/dynamics.html),

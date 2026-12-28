@@ -83,6 +83,11 @@
 //!
 //! Watch for thin plates hitting the water flat. At 6 m/s, a plate 1 cm thick with a drag
 //! coefficient of 1 has a drag rate of 300 per second before the mass adjustment.
+//!
+//! ### Rest on calm water
+//!
+//! Objects on waves never rest. On a still pond, `gale_gpu::dynamics::rest` can put them to
+//! sleep. Wake an object when a ripple reaches it or something touches it.
 
 import gale_gpu::collision::surface::rigid_point_velocity_3d;
 import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, RigidState_3d, rigid_force_at_3d, rigid_load_add_3d};

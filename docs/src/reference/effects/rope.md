@@ -79,6 +79,32 @@ angle from vertical is `drag_rate * wind_speed / gravity`.
 Check the swing at your chosen time step. The solver also removes some
 energy, so the swing fades faster, especially with long steps and very light drag.
 
+### Skip ropes at rest
+
+A rope that hangs still doesn't need solving. Store the step in which any of its points last
+moved and let `gale_gpu::dynamics::rest` decide when the whole rope may sleep. Wake it when
+its support moves, the wind picks up or a shape comes near. On an Apple M1 Max, 256 ropes of
+32 points took 5 microseconds per frame at rest and 32 while they moved.
+
+### Simulate many short ropes
+
+For thousands of strands with up to about 16 points, such as hair or fringes, let one
+invocation solve a whole strand instead of using this module. Copy the strand into a private
+array, take all steps of the frame there and write it back at the end. Solve each link with
+`gale_gpu::constraints::distance` and each bend with `gale_gpu::constraints::bend`, from the
+root to the tip.
+
+These are microseconds per frame of 16 steps on an Apple M1 Max:
+
+| Ropes | Points | One invocation per rope | One workgroup per rope |
+|---|---|---|---|
+| 4096 | 8 | 25 | 254 |
+| 4096 | 16 | 114 | 260 |
+| 4096 | 32 | 283 | 279 |
+| 256 | 8 | 17 | 30 |
+| 256 | 16 | 90 | 30 |
+| 256 | 32 | 183 | 35 |
+
 ### Rules for calling
 
 `rope_begin`, `rope_share_masses`, `rope_relax_xpbd` and `rope_end` are collective. Every

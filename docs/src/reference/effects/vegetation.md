@@ -78,6 +78,9 @@ help with sway, but trampling tests the resting plant, which ignores wind.
 Keep both `dt * recovery` and `dt * rate` for trampling well below 1, for example below 0.1.
 Longer steps can change the shape of the path.
 
+Update every cell in each step. The wind keeps plants moving, and looking for cells at rest
+costs about as much as updating them. To save time, use larger cells or cover less ground.
+
 ## Structs
 
 ### `VegetationCell`

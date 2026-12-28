@@ -72,6 +72,16 @@
 //!    `nibe_gpu::diff::stencil::face_gradient_3d`. Pass it to `gas_release` to correct
 //!    the velocities.
 //!
+//! ### Balance the flow faster
+//!
+//! Step 4 takes most of the time if every pass visits the whole grid. It is much faster to copy
+//! blocks of 8 × 8 × 8 cells into workgroup memory and update each block several times before
+//! writing it back. Move the blocks by half their width in every second pass.
+//! `examples/shaders/gas_passes.wesl` does this. In a grid of 64 × 96 × 64 cells on an
+//! Apple M1 Max, two passes with 4 updates each replaced 8 even-odd pairs. The time fell from 655
+//! to 156 microseconds, and the smoke looked the same. Don't go below 2 updates per pass, or
+//! errors build up. Violent flows, such as explosions, also need the coarse grid in that example.
+//!
 //! ### Stop when the air is clear
 //!
 //! Each step updates the whole grid, even when only a few wisps remain.

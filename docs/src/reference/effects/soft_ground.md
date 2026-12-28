@@ -17,6 +17,10 @@ Allocate two buffers, each with one `GroundCell` (20 bytes) per cell. Start with
 untouched ground. Read from one buffer and write to the other. Swap them after every pass,
 including each spread pass.
 
+For large grids, store `ground_pack(cell)` in an `array<array<u32, 3>>` and read cells with
+`ground_unpack`. A step of 1024 × 1024 cells then took 270 instead of 375 microseconds on an
+Apple M1 Max.
+
 ### Run a step
 
 Run these passes in order for each step.
@@ -179,6 +183,15 @@ wrong way and leave a lopsided rim, especially where a wide object just rested o
 If an object covers the whole grid, material has nowhere to go and may leave uneven ground
 when the object lifts.
 
+### Skip untouched ground
+
+Most ground lies still. Split the grid into tiles of 8 × 8 cells and let
+`gale_gpu::dynamics::rest` find those that can sleep. A tile moves while its surface slides or
+while loose material is left in it. If old marks should keep fading, visit the sleeping tiles
+in turns, for example each one every 64 steps, and pass all the time since the last visit to
+`ground_refill`. On an Apple M1 Max, 1024 × 1024 cells took 56 microseconds per step at rest
+and 268 otherwise. Grids of 128 × 128 cells and smaller cost less than the check.
+
 ## Constants
 
 ### `ground_open`
@@ -242,6 +255,27 @@ How far the ground gives way, how much packs down and how steep a rim it can hol
 - `slump_rate` How fast steeper slopes slide down, per second. Must be nonnegative.
 
 ## Functions
+
+### `ground_pack`
+
+```wesl
+@must_use
+public fn ground_pack(cell: GroundCell) -> array<u32, 3>
+```
+
+Packs a cell into 12 bytes instead of 20. Large grids update faster this way.
+
+The height keeps its precision. The other values lose some, about 1 part in 1000. They must be
+below 65,000 in size, except for a `ceiling` of `ground_open`, which stays far above the ground.
+
+### `ground_unpack`
+
+```wesl
+@must_use
+public fn ground_unpack(cell: array<u32, 3>) -> GroundCell
+```
+
+Returns the cell that `ground_pack` packed.
 
 ### `ground_press`
 

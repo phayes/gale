@@ -18,6 +18,10 @@ change. For what works today, read
   the distance from any point to a surface. Gale does not accept triangle
   meshes. Converting them is a job for another tool, such as Pecania, a
   companion library for GPU meshes.
+- **Speed before accuracy.** An effect has to look right, not match a measurement. Where
+  the two conflict, the application chooses, with
+  [settings](https://phayes.github.io/gale/quality_and_speed.html) whose cost and error are
+  documented.
 - **The simplest method that works.** Ropes, hair and cloth use XPBD, a method
   that moves points until their constraints are met. Grass, plants and rigged
   trees use damped springs, with one spring per joint in a rigged tree. Loose
@@ -128,8 +132,11 @@ See [issue 9](https://github.com/phayes/gale/issues/9) for the design.
 
 Because gameplay never depends on an effect, distant effects can be much
 cheaper. Gale should support full simulation nearby, less frequent updates or
-shared fields further away, and simple wind animation in the distance. Resting
-elements should cost almost nothing.
+shared fields further away, and simple wind animation in the distance.
+
+**Anything at rest must cost almost nothing.** Every new effect needs a way to skip what has
+stopped moving, or a documented reason why it can't. See
+[issue 10](https://github.com/phayes/gale/issues/10).
 
 ## Later, if something needs it
 

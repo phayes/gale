@@ -114,7 +114,8 @@ fn main() -> Result<()> {
          - [Water, tracks and fields of grass](grids.md)\n\
          - [Open sea](open_sea.md)\n\
          - [Tall ship](tall_ship.md)\n\
-         - [Smoke and fire](smoke_and_fire.md)\n\n# WESL reference\n\n"
+         - [Smoke and fire](smoke_and_fire.md)\n\
+         - [Quality and speed](quality_and_speed.md)\n\n# WESL reference\n\n"
     );
     let mut pages = BTreeMap::new();
     for group in groups.keys().filter(|group| !group.contains('/')) {
