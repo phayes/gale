@@ -41,6 +41,10 @@ This takes about two minutes.
 Start with [a boat on open sea](open_sea.md#float-a-boat). This page adds the parts that are
 special to a ship with masts.
 
+The demo simulates the whole ship in Gale to show what it can do. In a game where the hull
+matters, let [your physics engine](physics_engine.md) move it. Gale can still move the masts,
+ropes, sails and smoke.
+
 ## Choose the parts
 
 | To make | Use |

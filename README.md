@@ -11,17 +11,20 @@ scene: grass that bends around a character, leaves in the wind, rain that
 bounces, and a campfire that leans with every gust. You import functions into your own compute shaders. Your
 application keeps control of the buffers, dispatches and rendering.
 
-Effects react to gameplay objects, but never push back on them. If you need
-gameplay physics, use an engine such as Rapier or Jolt.
+**Your physics engine runs the gameplay. Gale adds the visual physics around it.**
+An engine such as Rapier or Jolt moves the characters, vehicles and crates on the CPU.
+Each frame, you send their shapes to the GPU once, and every Gale effect can react to
+them. Effects never push back, so the CPU never waits for the GPU.
 
 **[Explore a windy meadow](https://phayes.github.io/gale/demo/)**,
 **[steer a boat through a storm](https://phayes.github.io/gale/demo/ocean.html)**,
 **[sail a tall ship, or wreck her](https://phayes.github.io/gale/demo/ship.html)**,
 **[stir a column of smoke](https://phayes.github.io/gale/demo/smoke.html)**,
 **[set off a fireball](https://phayes.github.io/gale/demo/fire.html)**,
-**[walk through morning mist](https://phayes.github.io/gale/demo/mist.html)** or
-**[throw a jelly around](https://phayes.github.io/gale/demo/soft.html)** in a
-browser with WebGPU.
+**[walk through morning mist](https://phayes.github.io/gale/demo/mist.html)**,
+**[throw a jelly around](https://phayes.github.io/gale/demo/soft.html)** or
+**[throw crates from a physics engine through grass, leaves and smoke](https://phayes.github.io/gale/demo/tumble.html)**
+in a browser with WebGPU.
 
 **Status:** early development. Expect breaking changes.
 
@@ -31,6 +34,8 @@ browser with WebGPU.
   a first shader.
 - [Building a frame](https://phayes.github.io/gale/building_a_frame.html):
   units, the order of the steps, and limits on the time step.
+- [Beside a physics engine](https://phayes.github.io/gale/physics_engine.html):
+  how to send your game's moving shapes to every effect, and what it costs.
 - [Ropes, cloth and plants](https://phayes.github.io/gale/connected_objects.html):
   which effect to choose, and how to set it up.
 - [Water, tracks and fields of grass](https://phayes.github.io/gale/grids.html):
@@ -45,7 +50,8 @@ browser with WebGPU.
   [constraints](https://phayes.github.io/gale/reference/constraints.html),
   [dynamics](https://phayes.github.io/gale/reference/dynamics.html),
   [effects](https://phayes.github.io/gale/reference/effects.html),
-  [fields](https://phayes.github.io/gale/reference/fields.html) and
+  [fields](https://phayes.github.io/gale/reference/fields.html),
+  [host](https://phayes.github.io/gale/reference/host.html) and
   [solvers](https://phayes.github.io/gale/reference/solvers.html).
 
 ## Use Gale
@@ -67,6 +73,10 @@ Then import functions by module path:
 import gale_gpu::dynamics::spring::spring_from_stiffness;
 ```
 
+To send shapes from a Rust physics engine, add the [`gale_host`](crates/gale_host) crate too.
+It packs them into the layout that the shaders read, and depends on neither the engine nor the
+graphics library.
+
 Gale is tested with a [fork of wgpu](https://github.com/phayes/wgpu), at the commit
 pinned in [`Cargo.toml`](Cargo.toml), and in Chrome. Released versions of wgpu are
 not tested.
@@ -81,13 +91,16 @@ ship on the same sea. `smoke_step`, `smoke_light` and `smoke_draw` make a column
 billowing smoke. `fire_step`, `fire_light` and `fire_draw` make fireballs and a large fire,
 and those that start with `mist_` make low mist. All three use `gas_passes`.
 Those that start with `soft_` make a jelly and other soft objects to throw around.
+Those that start with `tumble_` make grass, leaves and smoke that react to shapes from the
+Rapier physics engine.
 The [meadow](https://phayes.github.io/gale/demo/),
 [ocean](https://phayes.github.io/gale/demo/ocean.html),
 [tall ship](https://phayes.github.io/gale/demo/ship.html),
 [smoke](https://phayes.github.io/gale/demo/smoke.html),
 [fire](https://phayes.github.io/gale/demo/fire.html),
-[mist](https://phayes.github.io/gale/demo/mist.html) and
-[soft object](https://phayes.github.io/gale/demo/soft.html) demos run them in a browser
+[mist](https://phayes.github.io/gale/demo/mist.html),
+[soft object](https://phayes.github.io/gale/demo/soft.html) and
+[physics engine](https://phayes.github.io/gale/demo/tumble.html) demos run them in a browser
 that supports WebGPU. To run them from your own checkout:
 
 ```sh
@@ -97,8 +110,8 @@ python3 -m http.server 4180 --bind 127.0.0.1 --directory demo
 
 Then open <http://localhost:4180>, <http://localhost:4180/ocean.html>,
 <http://localhost:4180/ship.html>, <http://localhost:4180/smoke.html>,
-<http://localhost:4180/fire.html>, <http://localhost:4180/mist.html> or
-<http://localhost:4180/soft.html>. To time the effects on your GPU, open
+<http://localhost:4180/fire.html>, <http://localhost:4180/mist.html>,
+<http://localhost:4180/soft.html> or <http://localhost:4180/tumble.html>. To time the effects on your GPU, open
 <http://localhost:4180/benchmark.html> while nothing else is using it.
 
 ## Develop

@@ -109,6 +109,7 @@ fn main() -> Result<()> {
     let mut summary = format!(
         "{HEADER}# Summary\n\n[Introduction](introduction.md)\n\n\
          - [Building a frame](building_a_frame.md)\n\
+         - [Beside a physics engine](physics_engine.md)\n\
          - [Ropes, cloth and plants](connected_objects.md)\n\
          - [Water, tracks and fields of grass](grids.md)\n\
          - [Open sea](open_sea.md)\n\

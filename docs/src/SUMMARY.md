@@ -5,6 +5,7 @@
 [Introduction](introduction.md)
 
 - [Building a frame](building_a_frame.md)
+- [Beside a physics engine](physics_engine.md)
 - [Ropes, cloth and plants](connected_objects.md)
 - [Water, tracks and fields of grass](grids.md)
 - [Open sea](open_sea.md)

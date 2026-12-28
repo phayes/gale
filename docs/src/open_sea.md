@@ -47,6 +47,9 @@ The sea depends only on the time. Wrap your clock at the `repeat_time` that you 
 
 ## Float a boat
 
+This suits boats that are only decoration. If the player steers the boat or can stand on it, let
+[your physics engine](physics_engine.md) move the hull instead.
+
 Describe the hull as a few boxes. Store
 [one divided by its mass and by its moments of inertia](reference/dynamics/rigid_body.md#rigidbody_3d).
 In every step, find the water at

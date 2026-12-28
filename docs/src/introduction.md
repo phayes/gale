@@ -6,6 +6,11 @@ bounces, and a campfire that leans with every gust. You import its functions int
 [WESL](https://wesl-lang.dev/) compute shaders. Your application keeps control
 of the buffers, the dispatches and the rendering.
 
+Your physics engine runs the gameplay, and Gale adds the visual physics around it. An engine
+such as Rapier or Jolt moves the characters, vehicles and crates. Each frame, you send their
+shapes to the GPU, and Gale's grass, leaves and smoke react to them. Effects never push back.
+[Beside a physics engine](physics_engine.md) shows how.
+
 <figure class="gale-demo">
 <iframe src="demo/index.html?embed" title="Gale demo: a windy meadow with a campfire, a pond, a flag and a tree" loading="lazy"></iframe>
 <figcaption>
@@ -64,7 +69,9 @@ fn step_balls(@builtin(global_invocation_id) id: vec3u) {
 | Wind with gusts | [`fields::wind`](reference/fields/wind.md) |
 | Explosions, magnets, whirlwinds | [`fields::force`](reference/fields/force.md) |
 | Hot air above a fire | [`fields::plume`](reference/fields/plume.md) |
-| Collisions with shapes | [`collision::surface`](reference/collision/surface.md), then [`collision::contact`](reference/collision/contact.md) |
+| Effects that react to shapes from a physics engine | [`host::scene`](reference/host/scene.md) |
+| Collisions with balls, capsules and boxes in your own buffer | [`collision::solid`](reference/collision/solid.md) |
+| Collisions with other shapes | [`collision::surface`](reference/collision/surface.md), then [`collision::contact`](reference/collision/contact.md) |
 | Bullets, pebbles and other fast objects that hit thin shapes | [`collision::sweep`](reference/collision/sweep.md) |
 | Grass | [`effects::grass`](reference/effects/grass.md) |
 | Ferns, flowers and bushes | [`effects::plant`](reference/effects/plant.md) |
@@ -96,5 +103,5 @@ The [example shaders](https://github.com/phayes/gale/tree/master/examples/shader
 put everything together: grass, leaves, rain, hair, ferns, a tree with a rope swing, a flag,
 a pond, snow, a rock and a campfire that share a scene with one moving shape.
 
-Effects react to your scene, but never push back on it. For gameplay physics, use
-an engine such as Rapier or Jolt.
+Most demos simulate everything in Gale, even the tall ship. They show what it can do, not how
+a game has to use it. Keep anything that matters to gameplay in your physics engine.

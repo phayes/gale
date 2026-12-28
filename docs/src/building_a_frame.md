@@ -36,7 +36,11 @@ it, and how fast the surface moves. A
 [`SurfaceSample_3d`](reference/collision/surface.md#surfacesample_3d) holds them. The
 distance is negative inside the shape.
 
-Nibe's [distance functions with gradients](https://github.com/phayes/nibe/blob/master/docs/lib/sdf.md)
+In a game, most moving shapes come from the physics engine. Upload them once per frame, and
+every effect can search the same list. Send the positions that you draw, so that effects line
+up with what the player sees. [Beside a physics engine](physics_engine.md) shows how.
+
+For shapes of your own, Nibe's [distance functions with gradients](https://github.com/phayes/nibe/blob/master/docs/lib/sdf.md)
 give the first two for spheres, boxes, capsules and their combinations. Pass their
 result to [`surface_from_grad_3d`](reference/collision/surface.md#surface_from_grad_3d).
 

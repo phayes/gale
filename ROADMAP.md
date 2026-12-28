@@ -1,8 +1,8 @@
 # Roadmap
 
-Gale makes scenes respond physically: grass bends around a character, leaves
-blow about, water ripples. It is for effects made of many cheap elements that
-react to a few moving shapes.
+Your physics engine runs the gameplay. Gale adds the visual physics around it: grass
+bends around a character, leaves blow about, water ripples. It is for effects made of
+many cheap elements that react to a few moving shapes.
 
 This page describes planned work, in order. It has no dates, and plans can
 change. For what works today, read
@@ -12,7 +12,8 @@ change. For what works today, read
 
 - **Building blocks, not an engine.** Gale provides shader functions. Your
   application owns the buffers, dispatches, frame loop and rendering.
-- **One-way.** Gameplay objects push effects around. Effects never push back.
+- **One-way.** A physics engine on the CPU owns the gameplay objects. They push effects
+  around, and effects never push back.
 - **Collision through signed distance fields.** A signed distance field gives
   the distance from any point to a surface. Gale does not accept triangle
   meshes. Converting them is a job for another tool, such as Pecania, a
@@ -85,6 +86,9 @@ Done:
 - Ships with masts, taut ropes and sails that push the hull.
 - A demo of a tall ship to trim and steer, whose masts, ropes and sails break in a storm.
 
+The boats and the ship simulated in Gale are demos. In a game, the physics engine would own a
+hull that matters to gameplay.
+
 Next, add wakes and spray around boats. The ship's wake is only drawn, and disturbs nothing.
 Breaking waves and splashes may follow, using a small 3D region of water around the camera.
 
@@ -99,6 +103,26 @@ Breaking waves and splashes may follow, using a small 3D region of water around 
 - Shape matching, which pulls a group of points back towards its original shape, for soft
   decorative objects of any size.
 - A demo of a jelly, a ball, a cushion and a worm to throw around.
+
+## 8. Working with a physics engine
+
+Done:
+
+- One list of moving balls, capsules and boxes that every effect can search, and the
+  functions to search a list of your own.
+- A Rust crate, `gale_host`, that packs the shapes for the GPU.
+- A demo where grass, leaves and smoke react to shapes from Rapier.
+
+Next, in no fixed order:
+
+- [Reading results back](https://github.com/phayes/gale/issues/5) on the CPU, for games that ask for it.
+- [Sending commands](https://github.com/phayes/gale/issues/6) that change an effect's state.
+- Snow, sand and water that react to the same list. They need to know the underside of a
+  shape and how much of a cell it fills.
+- Complex shapes, such as statues, stored as grids of distances.
+- Adapters that fill the list from Rapier, Jolt or Bevy.
+
+See [issue 9](https://github.com/phayes/gale/issues/9) for the design.
 
 ## Across all stages: level of detail
 
