@@ -6,9 +6,10 @@ import nibe_gpu::filtering::dither::bayer_threshold;
 import nibe_gpu::geom::box::box_ray_interval_3d;
 import nibe_gpu::light::medium::beer_lambert;
 import package::fire_scene::glow;
-import package::ocean_scene::view_angle;
 import package::ocean_sky::{exposed, in_haze};
 import package::ship_look::{scene, view};
+import package::ship_mist::even_mist;
+import package::ship_screen::{block_distance, depth_samples, sample_distance, screen_corner, view_ray};
 import package::ship_smoke::{SmokeWindow, least_smoke, smoke_spacing, smoke_thickness, window_box, window_uv};
 import package::smoke_scene::smoke_fade;
 import package::upsample::enlarge;
@@ -19,8 +20,6 @@ import package::upsample::enlarge;
 // Use the curl texture from `bake_curls` with a sampler that repeats on all three axes.
 @group(0) @binding(13) var detail: texture_3d<f32>;
 @group(0) @binding(14) var repeating_sampler: sampler;
-// Multisampled depth of the scene before adding smoke.
-@group(0) @binding(15) var scene_depth: texture_depth_multisampled_2d;
 // Bind the colour and stopping depth from `march` here for `blend`.
 @group(0) @binding(16) var smoke_colour: texture_2d<f32>;
 @group(0) @binding(17) var smoke_stop: texture_2d<f32>;
@@ -31,9 +30,6 @@ const march_steps = 110.0;
 // Width of one repeat of the curl pattern and the scale of its displacement, both in metres.
 const detail_width = 26.0;
 const detail_shift = 0.7;
-// Camera near plane in metres. Match `ocean_camera.wesl`.
-const near_plane = 0.3;
-
 struct Smoke {
     // RGB stores light from the smoke. Alpha is the fraction of background light that gets through.
     @location(0) colour: vec4f,
@@ -45,15 +41,7 @@ struct Smoke {
 // Draw one triangle large enough to fill the screen.
 @vertex
 fn screen_vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
-    return vec4f(f32(index & 1u) * 4.0 - 1.0, f32(index >> 1u) * 4.0 - 1.0, 0.0, 1.0);
-}
-
-// Return the viewing direction through a full-size pixel. One unit along this ray advances
-// one metre along the camera axis.
-fn view_ray(pixel: vec2f) -> vec3f {
-    let place = pixel / vec2f(textureDimensions(scene_depth)) * 2.0 - 1.0;
-    let top = tan(0.5 * view_angle);
-    return top * (scene.aspect * place.x * view.axes[0] - place.y * view.axes[1]) - view.axes[2];
+    return screen_corner(index);
 }
 
 // Return the entry and exit depths of the ray through the grid. A miss puts entry after exit.
@@ -61,34 +49,16 @@ fn smoke_span(ray: vec3f) -> vec2f {
     return box_ray_interval_3d(window_box(&window), view.eye, ray, 0.0, 1000.0);
 }
 
-// Convert one depth sample to metres along the camera axis.
-fn sample_distance(pixel: vec2u, index: u32) -> f32 {
-    let place = min(pixel, textureDimensions(scene_depth) - 1u);
-    return near_plane / max(textureLoad(scene_depth, place, index), 1e-6);
-}
-
 // Sample the smoke along one ray per 2 × 2 block of pixels.
 @fragment
 fn march(@builtin(position) position: vec4f) -> Smoke {
     let cell = vec2u(position.xy);
-    let block = 2u * cell;
-    let ray = view_ray(vec2f(block) + 1.0);
+    let ray = view_ray(vec2f(2u * cell) + 1.0);
     let span = smoke_span(ray);
     if span.x >= span.y {
         return Smoke(vec4f(0.0, 0.0, 0.0, 1.0), 0.0);
     }
-
-    // Alternate between the nearest and farthest depths in a checkerboard. At the edge of
-    // a mast or rope, `blend` can then use rays that stop at it and rays that pass behind it.
-    var range = vec2f(1e6, 0.0);
-    for (var i = 0u; i < 4u; i++) {
-        for (var j = 0u; j < textureNumSamples(scene_depth); j++) {
-            let hit = sample_distance(block + vec2u(i & 1u, i >> 1u), j);
-            range = vec2f(min(range.x, hit), max(range.y, hit));
-        }
-    }
-    let hit = select(range.y, range.x, ((cell.x + cell.y) & 1u) == 0u);
-    let stop = clamp(hit, span.x, span.y);
+    let stop = clamp(block_distance(cell), span.x, span.y);
     return Smoke(collect(ray, span.x, stop, cell), stop);
 }
 
@@ -145,7 +115,7 @@ fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
     }
 
     // For each depth sample, favour nearby rays that stopped at a similar depth.
-    let samples = textureNumSamples(scene_depth);
+    let samples = depth_samples();
     var smoke = vec4f(0.0);
     var unmatched = 0.0;
     var unmatched_stop = span.y;
@@ -184,7 +154,14 @@ fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
         0.045, 0.900, 0.030,
         0.025, 0.050, 0.950,
     );
-    let seen = in_haze(spill * smoke.rgb / cover, -normalize(ray), distance, scene.storm);
+    var seen = in_haze(spill * smoke.rgb / cover, -normalize(ray), distance, scene.storm);
+
+    // The scene already includes mist. Fade the smoke according to how much mist lies
+    // between it and the camera.
+    if scene.mist > 0.0 {
+        let mist = even_mist(view.eye, ray, 0.5 * (span.x + span.y), scene.mist);
+        seen = mist.rgb + mist.a * seen;
+    }
     return vec4f(cover * exposed(seen).rgb, smoke.a);
 }
 

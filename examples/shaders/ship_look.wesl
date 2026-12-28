@@ -55,9 +55,12 @@ public fn shadow_clip(position: vec3f) -> vec4f {
 public fn sun_reaches(position: vec3f, normal: vec3f) -> f32 {
     let place = shadow_clip(position + 0.05 * normal + 0.05 * sun);
     let uv = vec2f(0.5 + 0.5 * place.x, 0.5 - 0.5 * place.y);
-    if any(abs(place.xy) > vec2f(0.99)) || place.z >= 1.0 || place.z <= 0.0 {
+    if any(abs(place.xy) > vec2f(0.99)) || place.z >= 1.0 {
         return 1.0;
     }
+
+    // Keep testing for shadows beyond the map's far edge so the ship can shade distant mist.
+    let depth = max(place.z, 1e-4);
 
     // Average over a few texels to soften the edge.
     let texel = 1.0 / vec2f(textureDimensions(shadow_map));
@@ -65,7 +68,7 @@ public fn sun_reaches(position: vec3f, normal: vec3f) -> f32 {
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let offset = 1.2 * vec2f(f32(x), f32(y)) * texel;
-            total += textureSampleCompareLevel(shadow_map, shadow_edges, uv + offset, place.z);
+            total += textureSampleCompareLevel(shadow_map, shadow_edges, uv + offset, depth);
         }
     }
     return total / 9.0;

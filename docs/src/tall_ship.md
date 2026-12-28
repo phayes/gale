@@ -23,6 +23,7 @@ You are the crew: trim the sails, steer, and take in sail before a storm breaks 
 - **Sails** takes in part of every sail.
 - Choose **Fire left side** or **Fire right side** to fire all 27 cannons on that side.
   Each side reloads in 7 seconds. You can fire the other side while you wait.
+- Set **Wind** to 0 and mist gathers over the sea. It clears when the wind picks up.
 - **Speed** is how fast she moves forwards, and drops below zero when she drifts backwards.
   **Heading** is where her bow points, measured like **From**.
 
@@ -158,6 +159,24 @@ shots. Try firing across the wind to see it carry the smoke away.
 
 The demo fires no cannonballs. The smoke casts no shadows on the ship or the sea.
 
+## Bring in the mist
+
+The mist is not simulated. It is drawn over the finished scene, and costs nothing while the wind
+keeps it away.
+
+- **Lay banks on the water.** [`mist_density`](reference/effects/mist.md#mist_density) gives their
+  shape. Add up the mist along each line of sight, down to the ship or the sea. Shift the sample
+  points with two sizes of curl that drift at different speeds, so the banks keep changing shape.
+- **Add a thin veil above them.** It has no patches and thins out with height, so its total along a
+  line of sight has an exact formula. It pales the masts a little and hides the horizon.
+- **Follow the wind slowly.** The mist takes 20 seconds to gather below 0.5 m/s and 7 seconds to
+  clear above 3 m/s. Let the banks grow higher as they thicken.
+- **Keep it moving.** Move the banks with the wind, plus a slow drift of their own for calm air.
+- **Shade it.** Use the shadow map, so that the ship casts her shadow into the mist.
+
+The ship passes through the mist without pushing it aside. For mist that parts around moving
+things, see [ground mist](smoke_and_fire.md#add-ground-mist).
+
 ## Run a frame
 
 The demo runs these passes in order:
@@ -171,7 +190,8 @@ The demo runs these passes in order:
 6. While the smoke simulation is active, move the air and add burning gas from each firing gun.
 7. Draw the shadow map, then use it to light the smoke. When a check is due, look for smoke that
    is left.
-8. Draw the sea, the ship and her ropes. Use their depths to draw only the smoke in front of them.
+8. Draw the sea, the ship and her ropes. Use their depths to draw only the mist and smoke in front
+   of them, mist first.
 
 The demo simulates the hull, 26 masts, yards and other poles, 109 ropes, 20 sails and 4 flags. The
 other ropes follow the parts they are tied to and are only drawn. The bow wave and the wake are

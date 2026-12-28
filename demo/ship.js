@@ -6,6 +6,8 @@ import {
   GpuTimer, SCRATCH_FEATURE, drawingTargets, fail, limit, loadConstants, loadShader, openDevice, orbit, runFrames, showFailure,
 } from './common.js';
 import { REPEAT_TIME, SCENE_BYTES, VIEW_BYTES, bindGroup, computeMaker, createSea } from './sea.js';
+import { createCurls } from './gas_grid.js';
+import { createShipMist } from './ship_mist.js';
 import { SMOKE_SHADERS, createShipSmoke } from './ship_smoke.js';
 import { bakeWind } from './wind.js';
 
@@ -176,12 +178,12 @@ async function main() {
   const sceneBuffer = buffer('scene', SCENE_BYTES, UNIFORM | COPY_DST);
   const viewBuffer = buffer('view', VIEW_BYTES, STORAGE);
   const names = [
-    'ocean_camera', 'ship_float', 'ship_sails', 'ship_press', 'ship_rig', 'ship_ropes', 'ship_foam', 'ship_sea', 'ship_mesh', 'ship_cloth', 'ship_lines', 'bake_wind', ...SMOKE_SHADERS,
+    'ocean_camera', 'ship_float', 'ship_sails', 'ship_press', 'ship_rig', 'ship_ropes', 'ship_foam', 'ship_sea', 'ship_mesh', 'ship_cloth', 'ship_lines', 'bake_wind', 'bake_curls', 'ship_mist_draw', ...SMOKE_SHADERS,
   ];
   const [constants, ship, ...modules] = await Promise.all([loadConstants(), loadShip(), ...names.map((name) => loadShader(device, name))]);
-  const [camera, float, sails, press, rig, ropes, foam, seaDraw, mesh, cloth, lines, windBake, ...smokeShaders] = modules;
-  const [sea, textures, windEntries] = await Promise.all([
-    createSea(device, constants, sceneBuffer), loadTextures(device, ship.layers), bakeWind(device, windBake),
+  const [camera, float, sails, press, rig, ropes, foam, seaDraw, mesh, cloth, lines, windBake, curlBake, mistDraw, ...smokeShaders] = modules;
+  const [sea, textures, windEntries, curls] = await Promise.all([
+    createSea(device, constants, sceneBuffer), loadTextures(device, ship.layers), bakeWind(device, windBake), createCurls(device, curlBake),
   ]);
 
   // Copy the ship's buffers to the GPU.
@@ -350,8 +352,11 @@ async function main() {
   const stack = (texture) => texture.createView({ dimension: '2d-array' });
   const flat = (texture) => texture.createView({ dimension: '2d', baseArrayLayer: 0, arrayLayerCount: 1 });
   const shadowEdges = device.createSampler({ compare: 'greater', magFilter: 'linear', minFilter: 'linear' });
-  const smokeBuffers = { scene: sceneBuffer, view: viewBuffer, ship: shipBuffer, hullWidths: stored.hull_widths, instances: stored.instances };
-  const smoke = await createShipSmoke(device, smokeShaders, smokeBuffers, [shadowMap, shadowEdges], linearFormat);
+  const overlayBuffers = { scene: sceneBuffer, view: viewBuffer, ship: shipBuffer, hullWidths: stored.hull_widths, instances: stored.instances };
+  const [smoke, mist] = await Promise.all([
+    createShipSmoke(device, smokeShaders, overlayBuffers, curls, [shadowMap, shadowEdges], linearFormat),
+    createShipMist(device, mistDraw, overlayBuffers, curls, [shadowMap, shadowEdges], linearFormat),
+  ]);
   const lookGroup = bindGroup(device, lookLayout, [
     shadowMap,
     shadowEdges,
@@ -436,6 +441,7 @@ async function main() {
     floats.set([300000 * 0.25 ** anger, 1 + 1.1 * anger], 21);
     floats.set(gustDrift, 24);
     floats.set(firingAges, 26);
+    floats.set([...mist.drift, mist.amount], 28);
     device.queue.writeBuffer(sceneBuffer, 0, scene);
   }
 
@@ -477,6 +483,7 @@ async function main() {
     // Apply the selected wind immediately so a previous storm cannot damage the new ship.
     wind.speed = Number(controls.wind.value);
     wind.direction = turn(Number(controls.direction.value));
+    mist.settle(windVelocity());
   });
   const fitCanvas = drawingTargets(device, canvas, linearFormat, SAMPLES);
   function drawFrame(dt) {
@@ -486,7 +493,11 @@ async function main() {
     time = (time + dt) % REPEAT_TIME;
     moveGuns(dt);
     const windChanges = moveWind(dt) || frame === 0;
+    mist.step(dt, windVelocity());
     writeScene(dt, frame);
+
+    // Draw mist first so the smoke pass can account for mist between the smoke and the camera.
+    const overlays = [mist, smoke].filter((overlay) => overlay.isActive);
 
     const encoder = device.createCommandEncoder();
     const physics = encoder.beginComputePass({ timestampWrites: timer?.writes(0) });
@@ -537,12 +548,12 @@ async function main() {
         storeOp: 'discard',
       }],
 
-      // Depth runs from 1 at the near plane towards 0 at infinity. Save it when the smoke
-      // pass needs to know where each ray meets the scene.
+      // Save depth when smoke or mist needs to stop at the ship or water. A depth of 1
+      // marks the nearest visible plane. Values approach 0 in the distance.
       depthStencilAttachment: {
-        view: depth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: smoke.isActive ? 'store' : 'discard',
+        view: depth.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: overlays.length ? 'store' : 'discard',
       },
-      timestampWrites: smoke.isActive ? undefined : lastWrites,
+      timestampWrites: overlays.length ? undefined : lastWrites,
     });
     pass.setBindGroup(0, seaGroups[now]);
     pass.setPipeline(sky);
@@ -558,13 +569,13 @@ async function main() {
     pass.setPipeline(linePipeline);
     pass.draw(6, count('rope_segments'));
 
-    // Write depth for thicker ropes so smoke behind them stays out of sight.
-    if (smoke.isActive) {
+    // Record the depth of thicker ropes so mist and smoke behind them don't show through.
+    if (overlays.length) {
       pass.setPipeline(lineDepth);
       pass.draw(6, count('rope_segments'));
     }
     pass.end();
-    if (smoke.isActive) smoke.draw(encoder, picture, depth, lastWrites);
+    overlays.forEach((overlay, i) => overlay.draw(encoder, picture, depth, i === overlays.length - 1 ? lastWrites : undefined));
     timer?.resolve(encoder);
     shipLog.copy(encoder);
     device.queue.submit([encoder.finish()]);

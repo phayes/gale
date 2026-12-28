@@ -54,6 +54,10 @@ public struct OceanScene {
     /// and y is right (starboard). Use `long_ago` from `ship_guns.wesl` for a side that
     /// has never fired.
     firing_ages: vec2f,
+    /// Distance in metres that the banks have drifted along the x and z axes, respectively.
+    mist_drift: vec2f,
+    /// Thickness of the sea mist, from 0 for clear air to 1 for the densest mist.
+    mist: f32,
 }
 
 /// The ship's wind pattern repeats every `gust_period` metres. Keep this equal to
