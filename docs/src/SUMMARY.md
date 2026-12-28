@@ -53,6 +53,8 @@
   - [force](reference/fields/force.md)
   - [plume](reference/fields/plume.md)
   - [wind](reference/fields/wind.md)
+- [host](reference/host.md)
+  - [scene](reference/host/scene.md)
 - [solvers](reference/solvers.md)
   - [gas](reference/solvers/gas.md)
   - [xpbd](reference/solvers/xpbd.md)

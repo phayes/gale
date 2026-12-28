@@ -6,7 +6,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use wesl::syntax::{GlobalDeclaration, Visibility};
+use wesl::syntax::{Function, GlobalDeclaration, TranslationUnit, Visibility};
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -27,6 +27,26 @@ fn shaders(dir: &Path) -> Vec<PathBuf> {
     }
     found.sort();
     found
+}
+
+/// Returns the path and parsed source of every module in the library.
+fn library() -> impl Iterator<Item = (PathBuf, TranslationUnit)> {
+    shaders(&root().join("shaders")).into_iter().map(|file| {
+        let module = fs::read_to_string(&file).unwrap().parse().unwrap();
+        (file, module)
+    })
+}
+
+/// Returns the functions that other packages can import from `module`.
+fn public_functions(module: &TranslationUnit) -> impl Iterator<Item = &Function> {
+    module
+        .global_declarations
+        .iter()
+        .filter_map(|declaration| match declaration.node() {
+            GlobalDeclaration::Function(function) => Some(function),
+            _ => None,
+        })
+        .filter(|function| function.visibility == Visibility::Public)
 }
 
 /// Compiles module `name` in `dir` to WGSL with the same package registrations
@@ -183,7 +203,7 @@ fn building_blocks_do_not_depend_on_effects_or_scratch_memory() {
 }
 
 #[test]
-fn public_functions_take_values_and_have_a_consumer() {
+fn public_functions_have_a_consumer() {
     // The linker removes unused functions. Require a call in a test shader so each
     // public function reaches validation.
     let mut called = BTreeSet::new();
@@ -201,21 +221,9 @@ fn public_functions_take_values_and_have_a_consumer() {
     }
 
     let mut checked = 0;
-    for file in shaders(&root().join("shaders")) {
-        let source = fs::read_to_string(&file).unwrap();
-        let module: wesl::syntax::TranslationUnit = source.parse().unwrap();
-        for declaration in &module.global_declarations {
-            let GlobalDeclaration::Function(function) = declaration.node() else {
-                continue;
-            };
-            if function.visibility != Visibility::Public {
-                continue;
-            }
+    for (_, module) in library() {
+        for function in public_functions(&module) {
             let name = function.ident.to_string();
-            for parameter in &function.parameters {
-                let ty = parameter.ty.to_string();
-                assert!(!ty.starts_with("ptr"), "{name} takes a pointer: {ty}");
-            }
             assert!(
                 called.contains(&name),
                 "no shader in tests/shaders calls {name}"
@@ -224,4 +232,82 @@ fn public_functions_take_values_and_have_a_consumer() {
         }
     }
     assert!(checked > 0, "found no public functions");
+}
+
+#[test]
+fn only_host_functions_take_pointers() {
+    // Applications with their own buffers use everything outside `host`, so those functions
+    // take plain values. A host function may read an application's storage buffer.
+    let host = root().join("shaders/host");
+    let mut host_pointers = 0;
+    for (file, module) in library() {
+        for function in public_functions(&module) {
+            for parameter in &function.parameters {
+                let ty = parameter.ty.to_string().replace(' ', "");
+                if !ty.starts_with("ptr") {
+                    continue;
+                }
+                let name = &function.ident;
+                assert!(file.starts_with(&host), "{name} takes a pointer: {ty}");
+                assert!(
+                    ty.starts_with("ptr<storage,") && !ty.contains("write"),
+                    "{name} must take a read-only storage pointer: {ty}"
+                );
+                host_pointers += 1;
+            }
+        }
+    }
+    assert!(host_pointers > 0, "found no pointers in host functions");
+}
+
+#[test]
+fn the_library_leaves_resources_to_the_application() {
+    for (file, module) in library() {
+        for declaration in &module.global_declarations {
+            if let GlobalDeclaration::Declaration(variable) = declaration.node() {
+                assert!(
+                    !variable.kind.is_var(),
+                    "{} declares {}",
+                    file.display(),
+                    variable.ident
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn only_host_modules_depend_on_the_host() {
+    let host = root().join("shaders/host");
+    for (file, module) in library() {
+        if file.starts_with(&host) {
+            continue;
+        }
+
+        // Printing the parsed module removes comments that might mention the host.
+        let imports: String = module.imports.iter().map(ToString::to_string).collect();
+        assert!(
+            !imports.contains("host::") && !module.to_string().contains("host::"),
+            "{} uses a host module",
+            file.display()
+        );
+    }
+}
+
+#[test]
+fn value_functions_work_with_released_wgpu() {
+    // The fork of naga accepts more than released versions do. These shaders use the shape
+    // list and an application's own buffer without passing pointers.
+    let dir = root().join("tests/shaders");
+    for name in ["solid", "scene_portable"] {
+        let wgsl = compile(&dir, name);
+        let module = naga_released::front::wgsl::parse_str(&wgsl)
+            .unwrap_or_else(|error| panic!("{name}: {}", error.emit_to_string(&wgsl)));
+        naga_released::valid::Validator::new(
+            naga_released::valid::ValidationFlags::all(),
+            naga_released::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+    }
 }

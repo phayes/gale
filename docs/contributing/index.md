@@ -32,14 +32,20 @@ Put a module for one kind of object, such as a blade of grass or a rope, in
 `shaders/effects/`. The other folders hold the general building blocks. Effects
 may import those, but never the reverse.
 
+Put data that an application sends to its shaders each frame in `shaders/host/`. These
+functions may take a read-only pointer to a storage buffer, so callers don't have to write
+the loop over it. Build them only from public functions that take plain values, and show
+callers how to do the same without pointers. No module outside `host/` may import from it.
+
 Gale functions:
 
 - take and return plain values. A function that needs many filtered reads may also
   take a texture and a sampler as parameters. Document the formats, filter and edge
   rule they need;
-- never take pointers and never declare buffers, textures, samplers or workgroup
-  memory. Only modules in `effects/` may use shared memory, and only by borrowing it
-  from `workgroup::scratch`. Say so in the module's introduction;
+- never declare buffers, textures, samplers or workgroup memory. Only modules in
+  `effects/` may use shared memory, and only by borrowing it from `workgroup::scratch`.
+  Say so in the module's introduction;
+- never take pointers, except in `host/`;
 - take the time step as `dt`, in seconds;
 - document the units of each parameter, and the range of inputs they support;
 - return the state unchanged when an input gives no usable direction, such as
