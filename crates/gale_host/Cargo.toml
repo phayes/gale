@@ -1,0 +1,12 @@
+[package]
+name = "gale_host"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Send moving shapes from a CPU physics engine to Gale's GPU effects"
+repository = "https://github.com/phayes/gale"
+# Not released yet, like the shaders it goes with.
+publish = false
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }

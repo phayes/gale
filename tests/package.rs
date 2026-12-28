@@ -110,6 +110,71 @@ fn application_shaders_validate_without_extra_capabilities() {
     }
 }
 
+#[test]
+fn shapes_have_the_same_layout_in_rust_and_wesl() {
+    use gale_host::{SceneSolids, Solid3d};
+    use std::mem::offset_of;
+
+    let wgsl = compile(&root().join("tests/shaders"), "host_scene");
+    let (module, _) = validate("host_scene", &wgsl);
+
+    // Linking adds the module path to each name, so look for the ending. For each field, list
+    // its name, WGSL type and offset. Return the size of the whole struct too.
+    let layout = |ending: &str| {
+        let (_, ty) = module
+            .types
+            .iter()
+            .find(|(_, ty)| ty.name.as_ref().is_some_and(|name| name.ends_with(ending)))
+            .unwrap_or_else(|| panic!("found no struct {ending}"));
+        let naga::TypeInner::Struct { members, span } = &ty.inner else {
+            panic!("{ending} is not a struct");
+        };
+        let fields: Vec<_> = members
+            .iter()
+            .map(|member| {
+                let ty = match module.types[member.ty].inner {
+                    naga::TypeInner::Scalar(naga::Scalar::F32) => "f32",
+                    naga::TypeInner::Scalar(naga::Scalar::U32) => "u32",
+                    naga::TypeInner::Vector { size, scalar } if scalar == naga::Scalar::F32 => {
+                        ["vec2f", "vec3f", "vec4f"][size as usize - 2]
+                    }
+                    naga::TypeInner::Array { .. } => "array",
+                    ref other => panic!("unexpected field type {other:?}"),
+                };
+                (member.name.clone().unwrap(), ty, member.offset as usize)
+            })
+            .collect();
+        (fields, *span as usize)
+    };
+
+    // Applications in other languages write these offsets by hand, so state them here as well.
+    let (fields, size) = layout("Solid_3d");
+    let expected = [
+        ("position", "vec3f", 0, offset_of!(Solid3d, position)),
+        ("radius", "f32", 12, offset_of!(Solid3d, radius)),
+        ("orientation", "vec4f", 16, offset_of!(Solid3d, orientation)),
+        ("half_size", "vec3f", 32, offset_of!(Solid3d, half_size)),
+        ("velocity", "vec3f", 48, offset_of!(Solid3d, velocity)),
+        ("spin", "vec3f", 64, offset_of!(Solid3d, spin)),
+    ];
+    assert_eq!(fields.len(), expected.len());
+    for ((name, ty, offset), (rust_name, rust_ty, documented, rust_offset)) in
+        fields.iter().zip(expected)
+    {
+        assert_eq!((name.as_str(), *ty), (rust_name, rust_ty));
+        assert_eq!(*offset, documented, "{name} in WESL");
+        assert_eq!(rust_offset, documented, "{name} in Rust");
+    }
+    assert_eq!((size, size_of::<Solid3d>()), (80, 80));
+
+    // The first shape follows the count at byte 16. A second one adds 80 bytes.
+    let (fields, _) = layout("SceneSolids");
+    let fields: Vec<_> = fields.iter().map(|f| (f.0.as_str(), f.1, f.2)).collect();
+    assert_eq!(fields, [("count", "u32", 0), ("solids", "array", 16)]);
+    assert_eq!(SceneSolids::buffer_size(1), 96);
+    assert_eq!(SceneSolids::buffer_size(2), 176);
+}
+
 /// Returns the workgroup memory in bytes that WebGPU counts for shader `name`
 /// with `lanes` invocations and `words` words of shared scratch memory.
 fn workgroup_bytes(name: &str, lanes: u32, words: u32) -> u32 {

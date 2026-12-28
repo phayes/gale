@@ -218,12 +218,20 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 name = "gale_gpu"
 version = "0.1.0"
 dependencies = [
+ "gale_host",
  "naga 31.0.0",
  "naga 31.0.1",
  "nibe_gpu",
  "wesl",
  "wesl-core",
  "workgroup",
+]
+
+[[package]]
+name = "gale_host"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
 ]
 
 [[package]]

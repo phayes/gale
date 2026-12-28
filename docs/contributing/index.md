@@ -84,10 +84,10 @@ cargo install --locked --git https://github.com/phayes/niffer niffer
 Then run:
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-cargo doc --locked --all-features --no-deps
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo doc --locked --workspace --all-features --no-deps
 niffer check
 niffer test
 rust-script docs/scripts/build_docs.rs

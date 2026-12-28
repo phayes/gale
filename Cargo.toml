@@ -1,3 +1,6 @@
+[workspace]
+members = ["crates/gale_host"]
+
 [package]
 name = "gale_gpu"
 version = "0.1.0"
@@ -26,6 +29,7 @@ name = "build_rigging"
 test = true
 
 [dev-dependencies]
+gale_host = { path = "crates/gale_host" }
 wesl = "=0.6.0"
 # The wgpu fork that niffer and Pecania also pin. It adds the pointer support that
 # `workgroup::scratch` needs. Use the same commit in all three.
