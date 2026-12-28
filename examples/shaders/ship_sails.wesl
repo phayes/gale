@@ -68,7 +68,7 @@ import package::ship_state::{
     wreck_of
 };
 import workgroup::context::WorkgroupContext;
-import workgroup::arena::Allocation;
+import workgroup::arena::{Allocation, allocation_ok};
 import workgroup::scratch::{scratch, scratch_acquire, scratch_release, scratch_report_exhaustion};
 
 const steps_per_second = 1200.0;
@@ -263,7 +263,7 @@ fn rods_near_sheet(sheet: Sheet, base: u32, shared_rods: Allocation, ctx: Workgr
             let rod = rod_at(i, sheet, false);
             let reach = box_pad_3d(box, vec3f(near_distance + rod.radius));
             let hit = box_ray_interval_3d(reach, rod.start, rod.end - rod.start, 0.0, 1.0);
-            if hit.x <= hit.y {
+            if hit.x <= hit.y && allocation_ok(shared_rods) {
                 near[i / 32u] |= 1u << (i % 32u);
                 share_rod(shared_rods, i, rod, front_of(i, rod_at(i, sheet, true), sheet, mast));
             }
@@ -464,6 +464,11 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
                     }
                 }
                 if nearest.distance < 0.0 {
+                    // Only one rod can receive the force. Start again when the point moves on to
+                    // another, so that no rod gets the force of two.
+                    if index != touched[own] {
+                        touches[own] = vec3f(0.0);
+                    }
                     let free = state.velocity;
                     state = contact_project_3d(solved, previous, 0.0, nearest, friction, max_correction, dt);
                     touches[own] += cloth_mass(cloth, material, point) * (free - state.velocity) / (dt * f32(steps));
@@ -475,7 +480,9 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
         cloth = cloth_advance(cloth);
     }
 
-    // Save the sheet and the force on everything that holds it.
+    // Save the sheet and the force on everything that holds it. All invocations read the old
+    // pulls to find the mast, so wait for them first.
+    storageBarrier();
     if cloth_ok(cloth) {
         for (var point = ctx.index; point < cloth_count(cloth); point += WORKGROUP_SIZE) {
             let state = cloth_load(cloth, point);

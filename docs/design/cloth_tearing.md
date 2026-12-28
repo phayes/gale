@@ -181,12 +181,14 @@ barrier follows each pass, so later passes see the new cuts in the same step.
 
 ### Memory
 
-Tearing raises the cost from 6 words per point to 7.
+Tearing raises the cost from 6 words per point to 7. A sheet that is not cut to a rectangle or
+parallelogram needs one more for the area of each point.
 
 | Sheet | Points | Words | Fits in 16 KB (4,096 words) |
 |---|---|---|---|
 | Flag | 512 | 3,600 | Yes |
-| Sail with 25 pins recorded | 506 | 3,650 | Yes |
+| Rectangular sail with 25 pins recorded | 506 | 3,650 | Yes |
+| Curved sail with 25 pins recorded | 506 | 4,156 | No |
 | Balloon panel, 9 by 33 | 297 | 2,089 | Yes |
 
 The allocator uses 8 of those words, so the largest tearable sheet has 581 points instead of 677.

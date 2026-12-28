@@ -193,6 +193,7 @@ you create the pipeline. It is counted in words of 4 bytes:
 | `cloth` | 6 per point, plus 1 for every 32 points, rounded up | 32 × 16 points: 3,088 |
 | `cloth` pull | Add `ceil(points / 32) + 3 × min(max_pins, points) + 1` | 23 × 22, 25 pins: 3,144 |
 | `cloth` that tears | Add 1 per point | 32 × 16 points: 3,600 |
+| `cloth` cut to a shape other than a rectangle or parallelogram | Add 1 per point | 32 × 16 points: 3,600 |
 
 Every WebGPU device offers at least 16,384 bytes of workgroup memory. The allocator
 uses 32 of them, so `SCRATCH_SIZE` can be up to 4,088 if your shader declares no other

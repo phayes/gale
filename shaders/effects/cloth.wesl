@@ -628,8 +628,11 @@ public fn cloth_begin_with(
             let area = cell_area(cloth, vec2u(point % columns, point / columns));
             scratch[areas_start(cloth) + point] = bitcast<u32>(area);
         }
-        workgroupBarrier();
     }
+
+    // Keep the barrier outside the branch. Compilers can't tell that every invocation has the
+    // same pattern if it comes from a writable buffer, and reject a barrier that depends on it.
+    workgroupBarrier();
     return cloth;
 }
 
