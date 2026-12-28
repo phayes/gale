@@ -13,7 +13,10 @@ import gale_gpu::effects::ripples::{
     RippleMaterial,
     ripple_edge_damping,
     ripple_filled,
+    ripple_pack,
+    ripple_packed_height,
     ripple_step,
+    ripple_unpack,
     ripple_wave_speed
 };
 
@@ -48,6 +51,44 @@ fn test_ripple_step_repeats_every_six_steps() -> vec4<bool> {
         abs(standing(vec2f(0.0), still, 4u).height) < 1e-5,
         abs(standing(vec2f(0.0), still, 600u).height - 1.0) < 1e-3,
     );
+}
+
+// The nearest 16-bit number to 0.3 is 0.300049. Packing raises the height by as much as it raises
+// the filled length, or lowers both. The difference stays at 0.1 - 0.3.
+@expects(vec4(true))
+fn test_ripple_pack() -> vec4<bool> {
+    let packed = ripple_pack(RippleCell(0.1, -0.5, 0.3));
+    let cell = ripple_unpack(packed);
+    return vec4(
+        abs(cell.height - cell.filled + 0.2) < 1e-7,
+        cell.velocity == -0.5,
+        abs(cell.filled - 0.3) < 3e-4,
+        ripple_packed_height(packed) == cell.height && abs(cell.height - 0.1) < 3e-4,
+    );
+}
+
+// An object that stays in place must not raise the water. Dropping the rounding of its length
+// would raise or lower it by 5 cm in 1000 steps.
+@expects(true)
+fn test_ripple_pack_keeps_level() -> bool {
+    var packed = ripple_pack(RippleCell(0.0, 0.0, 0.3));
+    for (var i = 0u; i < 1000u; i++) {
+        let cell = ripple_unpack(packed);
+        let next = ripple_step(cell, vec2f(cell.height), vec2f(cell.height), 0.3, spacing, RippleMaterial(speed, 0.0), dt);
+        packed = ripple_pack(next);
+    }
+    return abs(ripple_packed_height(packed)) < 1e-3;
+}
+
+// The standing wave from above still returns to its crest after 600 steps.
+@expects(true)
+fn test_ripple_pack_keeps_waves() -> bool {
+    var packed = ripple_pack(RippleCell(1.0, 0.0, 0.0));
+    for (var i = 0u; i < 600u; i++) {
+        let next = ripple_step(ripple_unpack(packed), vec2f(0.0), vec2f(0.0), 0.0, spacing, RippleMaterial(speed, 0.0), dt);
+        packed = ripple_pack(next);
+    }
+    return abs(ripple_packed_height(packed) - 1.0) < 0.02;
 }
 
 // A wave along one axis with 6 cells per wavelength has a factor of 1/2, s^2 = 1/4 and

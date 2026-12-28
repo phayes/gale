@@ -1,7 +1,15 @@
 //! Benchmark one update of a square water grid with a ball partly submerged at its centre.
 
 import gale_gpu::dynamics::rest::{rest_asleep, rest_awake};
-import gale_gpu::effects::ripples::{RippleCell, RippleMaterial, ripple_filled, ripple_step};
+import gale_gpu::effects::ripples::{
+    RippleCell,
+    RippleMaterial,
+    ripple_filled,
+    ripple_pack,
+    ripple_packed_height,
+    ripple_step,
+    ripple_unpack
+};
 import nibe_gpu::memory::index::flatten_2d;
 import nibe_gpu::sdf::primitives::sdf_sphere;
 import package::benchmark_tiles::{keep_awake, tile_around};
@@ -18,8 +26,9 @@ public struct BenchmarkGrid {
 }
 
 @group(0) @binding(0) var<uniform> grid: BenchmarkGrid;
-@group(0) @binding(1) var<storage> old_cells: array<RippleCell>;
-@group(0) @binding(2) var<storage, read_write> new_cells: array<RippleCell>;
+// Cells from `ripple_pack`.
+@group(0) @binding(1) var<storage> old_cells: array<vec2u>;
+@group(0) @binding(2) var<storage, read_write> new_cells: array<vec2u>;
 
 const spacing = 0.025;
 const depth = 0.25;
@@ -27,7 +36,7 @@ const ball_radius = 0.3;
 const water = RippleMaterial(1.6, 0.5);
 
 fn height(cell: vec2u) -> f32 {
-    return old_cells[flatten_2d(cell, vec2u(grid.size))].height;
+    return ripple_packed_height(old_cells[flatten_2d(cell, vec2u(grid.size))]);
 }
 
 // The state of each tile from `check_tiles` in `benchmark_tiles`.
@@ -40,7 +49,7 @@ const least_height = 0.0002;
 @compute @workgroup_size(8, 8)
 fn step_water(@builtin(global_invocation_id) id: vec3u) {
     if all(id.xy < vec2u(grid.size)) {
-        new_cells[flatten_2d(id.xy, vec2u(grid.size))] = update_cell(id.xy);
+        new_cells[flatten_2d(id.xy, vec2u(grid.size))] = ripple_pack(update_cell(id.xy));
     }
 }
 
@@ -55,11 +64,11 @@ fn step_water_tiles(@builtin(global_invocation_id) id: vec3u) {
     }
     let index = flatten_2d(id.xy, vec2u(grid.size));
     if phase != rest_awake {
-        new_cells[index] = RippleCell(0.0, 0.0, old_cells[index].filled);
+        new_cells[index] = ripple_pack(RippleCell(0.0, 0.0, ripple_unpack(old_cells[index]).filled));
         return;
     }
     let cell = update_cell(id.xy);
-    new_cells[index] = cell;
+    new_cells[index] = ripple_pack(cell);
     if abs(cell.velocity) > least_speed || abs(cell.height) > least_height {
         keep_awake(tile);
     }
@@ -72,7 +81,7 @@ fn update_cell(id: vec2u) -> RippleCell {
     let column = vec3f((f32(id.x) + 0.5) * spacing, -0.5 * depth, (f32(id.y) + 0.5) * spacing);
     let filled = ripple_filled(sdf_sphere(column - grid.ball, ball_radius), depth, depth);
     return ripple_step(
-        old_cells[flatten_2d(id, vec2u(grid.size))],
+        ripple_unpack(old_cells[flatten_2d(id, vec2u(grid.size))]),
         vec2f(height(vec2u(low.x, id.y)), height(vec2u(high.x, id.y))),
         vec2f(height(vec2u(id.x, low.y)), height(vec2u(id.x, high.y))),
         filled,

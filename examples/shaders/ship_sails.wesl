@@ -79,9 +79,10 @@ const friction = 0.3;
 const max_correction = 0.01;
 
 // Keep at most `near_rods` nearby spars or ropes per cloth point. Measure the search distance
-// and rope radius in metres.
+// and rope radius in metres. In one exchange, a point can cross the search distance only if it
+// moves faster than 60 m/s.
 const near_rods = 4u;
-const near_distance = 1.0;
+const near_distance = 0.5;
 const rope_radius = 0.03;
 
 // Each side of the wedge slopes back at 45 degrees.

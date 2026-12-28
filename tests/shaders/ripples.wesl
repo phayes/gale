@@ -2,11 +2,13 @@
 // to suggest open water.
 
 import gale_gpu::effects::ripples::{
-    RippleCell,
     RippleMaterial,
     ripple_edge_damping,
     ripple_filled,
+    ripple_pack,
+    ripple_packed_height,
     ripple_step,
+    ripple_unpack,
     ripple_wave_speed
 };
 import nibe_gpu::memory::index::flatten_2d;
@@ -24,12 +26,12 @@ struct Pool {
 }
 
 @group(0) @binding(0) var<uniform> pool: Pool;
-@group(0) @binding(1) var<storage> old_cells: array<RippleCell>;
-@group(0) @binding(2) var<storage, read_write> new_cells: array<RippleCell>;
+@group(0) @binding(1) var<storage> old_cells: array<vec2u>;
+@group(0) @binding(2) var<storage, read_write> new_cells: array<vec2u>;
 
 // Clamping the coordinate turns the edges into walls.
 fn height(cell: vec2i) -> f32 {
-    return old_cells[flatten_2d(vec2u(clamp(cell, vec2i(0), vec2i(pool.size) - 1)), pool.size)].height;
+    return ripple_packed_height(old_cells[flatten_2d(vec2u(clamp(cell, vec2i(0), vec2i(pool.size) - 1)), pool.size)]);
 }
 
 fn filled_column(top: vec3f) -> f32 {
@@ -57,8 +59,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     material.damping += ripple_edge_damping(edge_distance, 16.0 * pool.spacing, wave_speed);
 
     let i = flatten_2d(id.xy, pool.size);
-    new_cells[i] = ripple_step(
-        old_cells[i],
+    let cell = ripple_step(
+        ripple_unpack(old_cells[i]),
         vec2f(height(p - vec2i(1, 0)), height(p + vec2i(1, 0))),
         vec2f(height(p - vec2i(0, 1)), height(p + vec2i(0, 1))),
         filled_column(top),
@@ -66,4 +68,5 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         material,
         pool.dt,
     );
+    new_cells[i] = ripple_pack(cell);
 }
