@@ -3,8 +3,8 @@
 # Solvers
 
 A solver works out how many parts move together. Use `xpbd` to keep the parts
-of an object connected, and `gas` for smoke or mist that flows around
-objects in a box of cells.
+of an object connected, and `gas` for smoke, mist or fire that flows around
+objects in a box of cells. `gas_pressure` does the slowest part of each `gas` step.
 
 ## Modules
 
@@ -12,6 +12,7 @@ objects in a box of cells.
 | --- | --- |
 | [`xpbd`](solvers/xpbd.md) | Solve constraints such as fixed lengths by moving points directly. |
 | [`gas`](solvers/gas.md) | Simulate smoke rising and curling around objects on a 3D grid. |
+| [`gas_pressure`](solvers/gas_pressure.md) | Find the pressure that keeps smoke, mist or fire from piling up, much faster than cell by cell. |
 
 ## Keep parts together
 

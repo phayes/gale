@@ -28,7 +28,7 @@ the wind that it will have.
 | Large sails | Steps per second | 1200 | 600 | 360 |
 | [Rigging](reference/effects/rigging.md) | Steps per second | 480 | 240 | 120 |
 | [Rigged trees](reference/effects/rigged_tree.md) | Frames per step | 1 | 2 | 4 |
-| [Smoke](reference/solvers/gas.md) and [mist](reference/effects/mist.md) | Pairs of block passes | 1 | 1 | 1 |
+| [Smoke](reference/solvers/gas_pressure.md) and [mist](reference/effects/mist.md) | Pairs of block passes | 1 | 1 | 1 |
 | [Fire](reference/effects/fire.md) that burns steadily | Pairs of block passes with a coarse grid | 1 | 1 | 1 |
 | Explosions, and one second after | Pairs of block passes with a coarse grid | 2 | 2 | 2 |
 | Smoke | Cells across a column 4 m wide | 96 | 64 | 48 |
@@ -87,11 +87,12 @@ that you gain are easier to add while drawing.
 
 | Smoke, 4 m × 6 m × 4 m | Microseconds per step |
 |---|---:|
-| 48 × 72 × 48 cells | 185 |
-| 64 × 96 × 64 cells | 383 |
-| 96 × 144 × 96 cells | 1393 |
+| 48 × 72 × 48 cells | 202 |
+| 64 × 96 × 64 cells | 428 |
+| 96 × 144 × 96 cells | 1580 |
 
-**Pressure passes** keep the air from piling up. The table shows the smoke demo with one pair of
+**Pressure passes** keep the air from piling up.
+[`solvers::gas_pressure`](reference/solvers/gas_pressure.md) provides them. The table shows the smoke demo with one pair of
 block passes and different numbers of updates in each pass. "Left" is the part of the imbalance that
 remains after a step. The time covers the whole frame, including drawing.
 
@@ -138,6 +139,9 @@ How each effect rests:
 | Floating objects | Each one, on calm water. On waves, never |
 
 ## Distant things
+
+Before you slow down rigged trees, let them keep the result of `rigged_tree_connect`. That makes
+every step more than twice as fast, and nothing looks different.
 
 Springs in Gale stay stable at any time step. Grass, plants and rigged trees can therefore take
 one long step every few frames. Give each group its own turn, so that the work is spread evenly, and

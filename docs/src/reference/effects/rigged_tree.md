@@ -44,7 +44,7 @@ One step per frame is enough, however stiff the tree is.
 
 ### Order of calls
 
-1. `rigged_tree_begin`, then `rigged_tree_connect` once.
+1. `rigged_tree_begin`, then `rigged_tree_connect`, or load the links that it gave earlier.
 2. `rigged_tree_pose` works out where every point is. Use the result to sample the wind.
 3. `rigged_tree_step` advances the springs.
 4. For contact, call `rigged_tree_pose` again, sample the surface at each point, and call
@@ -91,7 +91,8 @@ branch takes several frames to lean in, and longer at a low frame rate.
 
 A tree in the wind never rests, but it stays stable at any time step. Step distant trees only
 every second to fourth frame, with a `dt` that covers the frames in between. Dispatch only the
-trees whose turn it is. On an Apple M1 Max, a tree of 64 points took 0.6 microseconds per step.
+trees whose turn it is. On an Apple M1 Max, a tree of 64 points took 0.17 microseconds per step
+with stored links, and 0.6 when each step called `rigged_tree_connect`.
 In still air, use `gale_gpu::dynamics::rest` to skip whole trees that have stopped.
 
 ### Draw the tree
@@ -209,12 +210,13 @@ public struct RiggedTreeLinks {
     parent: u32,
     depth: u32,
     inertia: f32,
-    valid: bool
+    valid: u32
 }
 ```
 
 Connections and inertia for one point. Each invocation uses its own result from
-`rigged_tree_connect`.
+`rigged_tree_connect`. You can keep it in a storage buffer, where it takes 64 bytes. While
+the buffer is still zero, the tree counts as unusable and stays still.
 
 - `descendants` One bit for each point that this point carries, directly or indirectly.
 
@@ -228,7 +230,7 @@ Connections and inertia for one point. Each invocation uses its own result from
 - `inertia` Resistance to changes in rotation at rest. Sum each point's mass times its
   squared distance from the joint for this point and all its descendants.
 
-- `valid` Whether the tree is usable. The same in every invocation.
+- `valid` 1 if the tree is usable, otherwise 0. The same in every invocation.
 
 ## Functions
 
@@ -257,8 +259,12 @@ public fn rigged_tree_connect(
 ```
 
 Returns the connections and inertia for this invocation's point. Call this
-collective once after `rigged_tree_begin` and again only when a parent, offset or
-mass changes. It discards the poses, so call `rigged_tree_pose` next.
+collective after `rigged_tree_begin`. It discards the poses, so call `rigged_tree_pose` next.
+
+This takes longer than all other calls of a step together. Call it once for each kind of tree
+and store the results, one per point. In later dispatches, load them instead. All trees with
+the same `count`, parents, offsets and masses can share one set. Work them out again when any
+of these change.
 
 `point` describes this invocation's point. It is ignored in invocations without one.
 

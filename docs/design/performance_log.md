@@ -11,16 +11,19 @@ noted.
 | Pressure in blocks, with a coarse grid | Done |
 | Same look, less work: sails, rigging, soft objects, grass | Done |
 | Shared collision grid | Done |
-| Rest: ropes, cloth, water, soft ground, soft objects, leaves | Done |
-| Drawing: flames, soft shadows, gas | Done |
+| Rest: ropes, cloth, water, soft ground, soft objects | Done |
+| Drawing: flames, soft shadows, gas | Done, then mostly removed from the demos |
 | Rest: every effect has a way to rest or a reason why not | Done |
 | Settings with their cost and error | Done, in [Quality and speed](../src/quality_and_speed.md) |
 | Other layouts: hair, short ropes, packed grids, larger workgroups | Done |
 | Benchmark page: hair | Done. Soft objects, sails and rigging only through `?profile` |
-| Remaining ideas | In progress |
+| Pressure solver in the library | Done, in `solvers::gas_pressure` |
+| Remaining ideas for library functions | Done |
 
 ## Rules
 
+- **Optimizations belong in `shaders/`.** Examples and demos only get light tuning that shows good
+  practice. Drop ideas that help a single demo.
 - Measure before and after on the benchmark page. Keep only what pays.
 - Do one untimed run first, then alternate the versions being compared.
 - Commit each reviewed chunk to the local `performance` branch.
@@ -89,29 +92,48 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
   rigging went from 950 to 660 µs.
 - [-] Cloth: 256 lanes per sheet. A plain sheet went from 297 to 224 µs, but the flags from 311
   to 348 and the sails from 1160 to 1372.
-- [x] Map of the gas: sample each place once per workgroup and share the result as bits. The map is
-  the same. With a margin of 4 cells it takes 16 instead of 164 µs. (From an idea by Codex)
-- [ ] Skip moving the gas in empty tiles. (Codex)
-- [ ] Rigging: work out how a body responds to a push once per rope instead of twice. (Codex)
+- [-] Map of the gas: sample each place once per workgroup and share the result as bits. The map took
+  16 instead of 164 µs. Removed with the map itself, which only sped up drawing. (From an idea by Codex)
+- [-] Skip moving the gas in empty tiles. Dropped: it needs the map of the gas. (Codex)
+- [-] Rigging: work out how a body responds to a push once per rope instead of twice. It saved less
+  than 1%. (Codex)
+- [x] Rigging: load and store each body once per joint instead of twice. It saves 2 to 3%. (Codex)
 - [-] Light half of the smoke's volume in each frame. Dropped: it only speeds up drawing, and Gale
   is a physics library.
 - [x] Soft objects: the stretchy fit works out the rotation a second time. (Codex)
-- [x] Swirl push evaluates the same cells up to four times. Store the result once. A smoke step
-  went from 422 to 379 µs. (Codex)
-- [ ] Fire and mist work out burning and settling twice per cell. (Codex)
+- [-] Swirl push evaluates the same cells up to four times. Store the result once. A smoke step
+  went from 422 to 379 µs. Removed, since it needs another pass and texture in every gas demo. (Codex)
+- [-] Fire and mist work out burning and settling twice per cell. Dropped for the same reason. (Codex)
 - [x] Fire fuel noise: skip it outside the reach of the source. (Codex)
-- [x] Sails: arrays for eight points per lane, but only two are used. (Codex)
-- [ ] Ocean: five iterations to find the water under a point. Try two or three. (Codex)
+- [x] Sails: arrays for eight points per lane, but at most four are used. (Codex)
+- [-] Sails: share the rods near a sail between all invocations. Removed, although the sails took
+  1070 µs with it and 1430 without. It added a lot of code to one demo. Without either that or a
+  better loop order, they took 2040. Now each invocation works out a rod once for its own points.
+- [-] Ocean: five iterations to find the water under a point. Try two or three. Dropped: `effects::ocean`
+  leaves the number to the caller, and the demo spends little time on it. (Codex)
 - [-] Ocean demo: foam, barrels and boat parts cost time when hidden. Dropped: it only helps one
   demo. (Codex)
-- [ ] Trees: rebuild the skeleton's fixed data once instead of every frame. (Codex)
-- [ ] Cloth: a graph with fewer colours, or larger groups per lane.
-- [ ] Smoke: step only the blocks around the smoke, as Operandi does. `cover_gas` already finds them.
+- [x] Trees: work out the connections once instead of every frame. See the results. (Codex)
+- [x] Trees: visit only the points that a branch carries, not all points of the tree. See the
+  results. (Codex)
+- [-] Cloth: a graph with fewer colours, or larger groups per lane. Dropped without a test: an inner
+  point has 12 links, so 12 passes are already the fewest possible. Solving runs of links in one lane
+  changes the order of the solve, and so also tearing and pin forces. (Codex)
+- [-] Smoke: step only the blocks around the smoke, as Operandi does. Dropped: every gas demo would
+  need a map of its blocks.
+- [-] Sand: skip spreading where no loose sand is near. It saved 2% of a grid of 1024 × 1024 cells and
+  cost 2% on 128 × 128. (Codex)
+- [-] Soft objects: let one invocation work out the rotation and share it. Leaving the rotation out
+  altogether saves only 40 of 634 µs, so sharing it can't pay. (Codex)
+- [-] Fire and smoke: return early for cold, clean air. No difference. (Codex)
 - [x] Grass: keep the blades of a workgroup together, so whole patches can skip.
 - [x] Fire: light the ground once per frame instead of adding up 96 lamps per pixel.
-- [x] Soft shadows: list the parts that can block the light, then march only through those.
-- [x] Flames: return early where bounds on the noise rule out any gas, and take double steps through
-  empty space.
+- [-] Soft shadows: list the parts that can block the light, then march only through those. Removed:
+  it only sped up drawing in one demo.
+- [x] Flames: return early where bounds on the noise rule out any gas.
+- [-] Flames: take double steps through empty space. Removed: it only sped up drawing in one demo.
+- [-] Leaves: skip those that lie still. 100,000 leaves went from 33 to 11.5 µs. Removed: a demo needs
+  a second check of the collision grid for it, and 4000 leaves cost next to nothing.
 - [-] Cannon smoke: check once per cell for the hull and the jets. The frame took the same time.
 - [ ] Check every demo shader with Tint in CI. Chrome rejects some shaders that naga accepts.
 
@@ -119,8 +141,8 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 
 - [x] `ship_sails::move_sheet` added up contact forces over the steps but kept only the last rod's
   index, so one rod could receive the force of several. (Codex)
-- [ ] `mist_draw::collect` may run out of samples about 36 m along a level ray, short of the
-  120 m horizon. (Codex, to check)
+- [ ] `mist_draw::collect` runs out of samples about 36 m along a level ray, short of the 120 m
+  horizon. Only very thin mist lets you see that far. It only affects drawing in one demo. (Codex)
 - [x] Tint rejected the ship's sails between `4a001e9` and `8f7d33b`, so the ship demo failed in
   Chrome. A barrier stood in a branch that Tint can't prove uniform.
 
@@ -133,13 +155,29 @@ At 1024 × 768 and two pixels per point, in ms per frame. "Before" is `master` a
 
 | Demo | Before | Now | What changed most |
 |---|---:|---:|---|
-| Ship | 8.9 | 4.5 | sails 2.96 → 1.1, rigging 2.87 → 0.66 |
-| Meadow | 7.6 | 5.0 | campfire 4.4 → 2.0 |
-| Fire | 6.4 | 2.8 | pressure 2.16 → 0.4 in a steady fire, march 1.97 → 1.3, paint 1.77 → 0.45 |
-| Soft objects | 4.5 | 2.3, or 1.6 at rest | drawing 3.5 → 1.6, step 0.99 → 0.63, or 0 at rest |
-| Tumble | 3.3 | 3.0 | |
-| Smoke | 2.7 | 2.0 | pressure 0.73 → 0.24 |
+| Ship | 8.9 | 4.9 | sails 2.96 → 1.44, rigging 2.87 → 0.65 |
+| Meadow | 7.6 | 6.5 to 7.4 | |
+| Fire | 6.4 | 3.3 | pressure 2.16 → 0.4 in a steady fire, paint 1.77 → 0.45 |
+| Soft objects | 4.5 | 4.2, or 3.5 at rest | step 0.99 → 0.63, or 0 at rest |
+| Tumble | 3.3 | 3.4 | |
+| Smoke | 2.7 | 2.1 | pressure 0.73 → 0.25 |
 | Ocean | 2.6 | 2.5 | |
+
+Drawing now takes most of the time in every demo except the ship. The demos lost their faster
+drawing on purpose: they show how to use the library, and Gale is about physics.
+
+### Trees
+
+256 trees of 64 points, one step:
+
+| Version | µs |
+|---|---:|
+| Connections worked out in every step | 150 |
+| Connections kept in a buffer | 61 |
+| Also visiting only the points that a branch carries | 43 |
+
+The result of `rigged_tree_connect` held a `bool`, which can't be stored in a buffer. Callers had
+no way to keep it.
 
 ### Pressure in blocks
 
@@ -165,7 +203,11 @@ averaged over the steps.
 - **The coarse grid needs care at the edges.** Without a larger weight for the outermost faces, it
   overshot there and blew up.
 - **Working out the fixed factors once** saved 20% of a block pass.
-- **For Nibe:** a block solver for this equation is general and could move there.
+- **The solver now lives in `solvers::gas_pressure`.** A pair of passes takes 155 instead of 148 µs
+  there. The library can't store the result itself, because the compiler in wgpu rejects a texture
+  parameter that a function writes to. It returns the pressure of two cells instead. It declares
+  workgroup memory of its own, since `workgroup::scratch` needs pointer parameters that some browsers
+  lack.
 
 ### Shared collision grid
 
@@ -189,7 +231,6 @@ Filling the grid takes 23 µs with 64 shapes. It pays off from about five shapes
 | Water, 1024 × 1024 | 33 (56 before packing) | 23 |
 | Sand, 256 × 256 | 30 (38) | 15 |
 | Sand, 1024 × 1024 | 268 (375) | 56 |
-| 100,000 leaves | 33 | 11.5 |
 | Four soft objects | 634 | 0 |
 
 - **A dispatch that depends on the one before costs about 3 µs** even if it does nothing. Water grids
@@ -253,19 +294,24 @@ passes. "Shake" is the mean change in a spar's movement from frame to frame, ove
 
 ### Drawing
 
-| Pass | Before | After | Change |
-|---|---:|---:|---|
-| Campfire, half resolution | 3500 | 1615 | Early exits, then double steps through empty space |
-| Campfire, blending | 906 | 438 | The same |
-| Soft objects | 3500 | 1640 | Shadow rays test only the parts that can block the lamp |
-| Fire, march | 1950 | 1300 | Skip empty blocks |
-| Fire, paint | 1770 | 450 | Light on the ground from a texture |
-| Cannon smoke, march | 2470 | 990 | Skip empty blocks |
-| Smoke, march | 890 | 770 | The same |
+Only the early exits, which are in the library, and the fire's light on the ground remain. The rest
+sped up drawing in single demos and was removed. Their measurements may still help someone.
+
+| Pass | Before | After | Change | Kept |
+|---|---:|---:|---|---|
+| Campfire, half resolution | 3500 | 1615 | Early exits, then double steps through empty space | Early exits |
+| Campfire, blending | 906 | 438 | The same | Early exits |
+| Soft objects | 3500 | 1640 | Shadow rays test only the parts that can block the lamp | No |
+| Fire, march | 1950 | 1300 | Skip empty blocks | No |
+| Fire, paint | 1770 | 450 | Light on the ground from a texture | Yes |
+| Cannon smoke, march | 2470 | 990 | Skip empty blocks | No |
+| Smoke, march | 890 | 770 | The same | No |
 
 - **Early exits in `flame_sample`** changed the density at 60,000 random points by at most one part in
   a million.
 - **The map of empty blocks** costs 64 µs for 64 × 96 × 64 cells and 190 µs for the ship's million. It
   pays when much of the view through the grid is empty. In the smoke demo it only breaks even.
-- **For Nibe:** the map and `empty_ahead` work for any density texture. So does the test that tells
-  whether a sphere can block a soft shadow.
+- **For Nibe:** the map would work for any density texture, and so would a test that tells whether a
+  sphere can block a soft shadow. The code is in the history of this branch, before "Remove the map
+  of empty gas blocks from the demos" and "Remove the list of shadow-casting parts from the soft
+  object demo".

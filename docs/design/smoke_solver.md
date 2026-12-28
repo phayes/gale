@@ -5,6 +5,11 @@ are written, and [measured](#measurements). It covers smoke from
 [issue 1](https://github.com/phayes/gale/issues/1), and leaves room for ground mist and for
 the large fires in [issue 2](https://github.com/phayes/gale/issues/2).
 
+The pressure part is out of date. [`solvers::gas_pressure`](../src/reference/solvers/gas_pressure.md)
+now does it in blocks of cells, with a coarse grid for fire. Two block passes replaced the eight
+sweeps and took a step from 0.92 to 0.43 ms. The [performance log](performance_log.md#pressure-in-blocks)
+has the measurements.
+
 ## Summary
 
 - **State lives in 3D textures.** Air and smoke use `rgba16float`, which samplers can blend.

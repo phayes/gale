@@ -133,11 +133,11 @@ shapes over the demo's field:
 
 | Shapes | Filling the grid | 100,000 blades of grass | 100,000 leaves | Smoke, 48 × 48 × 48 cells |
 |---:|---:|---:|---:|---:|
-| 0 | 3 | 33 | 17 | 157 |
-| 1 | 4 | 34 | 21 | 157 |
-| 4 | 6 | 36 | 27 | 158 |
-| 16 | 12 | 39 | 33 | 160 |
-| 64 | 23 | 54 | 43 | 174 |
+| 0 | 3 | 33 | 33 | 170 |
+| 1 | 4 | 34 | 33 | 173 |
+| 4 | 6 | 35 | 36 | 170 |
+| 16 | 12 | 40 | 37 | 173 |
+| 64 | 23 | 55 | 45 | 185 |
 
 Without the grid, 64 shapes made grass and leaves take about three times as long. To save more:
 

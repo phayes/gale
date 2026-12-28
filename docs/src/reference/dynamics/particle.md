@@ -20,6 +20,13 @@ fn drift(dust: ParticleState_3d, wind: vec3f, dt: f32) -> ParticleState_3d {
 }
 ```
 
+### Skip particles at rest
+
+A step costs little, so checking whether a particle sleeps only pays if the step also looks for
+things to hit. Set the velocity of a particle that lies still to zero. While it stays zero and
+no moving shape is near, skip the particle. With thousands of leaves, this saves some time. With
+fewer, don't bother.
+
 ### Units and limits
 
 Use seconds for time and one length unit throughout.

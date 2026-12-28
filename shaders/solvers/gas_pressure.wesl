@@ -58,7 +58,7 @@
 //!
 //! Smoke and mist need one pair of passes with 4 sweeps and a relaxation of 1.5. With fewer than 2
 //! sweeps, errors build up from step to step until the smoke breaks apart. On an Apple M1 Max, a
-//! pair took 150 microseconds for 64 × 96 × 64 cells. Updating the whole grid 8 times without blocks
+//! pair took 155 microseconds for 64 × 96 × 64 cells. Updating the whole grid 8 times without blocks
 //! took 655.
 //!
 //! ### Violent flows and large grids

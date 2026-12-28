@@ -61,4 +61,5 @@
   - [scene_grid](reference/host/scene_grid.md)
 - [solvers](reference/solvers.md)
   - [gas](reference/solvers/gas.md)
+  - [gas_pressure](reference/solvers/gas_pressure.md)
   - [xpbd](reference/solvers/xpbd.md)

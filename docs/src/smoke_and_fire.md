@@ -203,9 +203,9 @@ the gas swell and rise, and the soot in it glows.
   gas needs more to flow out. Subtract `FireStep.expansion` from the net outflow, the rate at which air leaves
   a cell minus the rate at which it enters, before you adjust the pressure. Without this, a fireball only rises, like
   hot smoke.
-- **Adjust the pressure more thoroughly than for smoke.** The demo first corrects the pressure in a grid with a
-  quarter of the cells along each axis, which carries it quickly through the whole box. Then it refines the
-  result with a pair of passes over the fine grid. During an explosion, it does all of this twice per step. One
+- **Adjust the pressure more thoroughly than for smoke.** Use the coarse grid of
+  [`solvers::gas_pressure`](reference/solvers/gas_pressure.md). It has a quarter of the cells along each axis,
+  which carries pressure quickly through the whole box. A pair of passes over the fine grid then refines the result. During an explosion, the demo does all of this twice per step. One
   second after the fuel supply of the last fireball ends, once is enough. Smoke needs one pair and no coarse grid.
 - **Light the scene with the fire.** The demo adds up the glow in 96 blocks of the grid and treats each block as
   a small lamp. The lamps cast no shadows.
