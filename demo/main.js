@@ -23,6 +23,9 @@ if (document.documentElement.classList.contains('embed')) controls.blades.value 
 // rope positions, then the swing reads the new limb position. Set `control` when the switch
 // has a different name. For example, the campfire switch also controls smoke and embers.
 //
+// `prepare` names an entry point that fills an extra buffer once, at the start. Steps read it at
+// the same binding.
+//
 // The grass draw call uses the meadow grid for distant blades. The meadow needs no separate
 // draw call. Set its count to the width times the height in `meadow_size` in `meadow.wesl`.
 const EFFECTS = {
@@ -34,7 +37,7 @@ const EFFECTS = {
   rain: { entry: 'step_rain', stride: 32, binding: 4, count: () => 20000, perGroup: 64, vertices: 6 },
   hair: { entry: 'step_hair', stride: 32, binding: 6, count: () => 1500 * 12, perGroup: 64 * 12, vertices: 6 },
   ferns: { entry: 'step_ferns', stride: 32, binding: 7, count: () => 80 * 9, perGroup: 64, vertices: 48 },
-  tree: { entry: 'step_tree', stride: 64, binding: 8, stepReads: { swing: 2 }, count: () => 64, perGroup: 64, vertices: 151 * 6, scratch: true },
+  tree: { entry: 'step_tree', stride: 64, binding: 8, stepReads: { swing: 2 }, count: () => 64, perGroup: 64, vertices: 151 * 6, scratch: true, prepare: { entry: 'prepare_tree', binding: 3, bytes: 64 * 64 } },
   swing: { entry: 'step_swing', control: 'tree', stride: 32, binding: 5, stepReads: { tree: 2 }, count: () => 32, perGroup: 32, vertices: 97 * 6, scratch: true },
   flag: { entry: 'step_flag', stride: 32, binding: 9, count: () => 32 * 16, perGroup: 512, vertices: 6, scratch: true },
 };
@@ -168,10 +171,10 @@ async function main() {
   ]);
 
   const constants = await loadConstants();
-  const stepPipeline = async (name) => device.createComputePipelineAsync({
+  const stepPipeline = async (name, entryPoint = EFFECTS[name].entry) => device.createComputePipelineAsync({
     label: name,
     layout: 'auto',
-    compute: { module: await loadShader(device, name), entryPoint: EFFECTS[name].entry, constants: constants[name] },
+    compute: { module: await loadShader(device, name), entryPoint, constants: constants[name] },
   });
 
   // Give the passes of all grids one layout, so they can share bind groups. The step data
@@ -231,6 +234,21 @@ async function main() {
   });
   const steps = {};
   await Promise.all(supported.map(async (name) => { steps[name] = await stepPipeline(name); }));
+
+  // Fill the buffers that never change.
+  const prepared = {};
+  const prepareEncoder = device.createCommandEncoder();
+  for (const name of supported.filter((effect) => EFFECTS[effect].prepare)) {
+    const { entry, binding, bytes } = EFFECTS[name].prepare;
+    const pipeline = await stepPipeline(name, entry);
+    prepared[name] = { binding, resource: { buffer: device.createBuffer({ label: entry, size: bytes, usage: GPUBufferUsage.STORAGE }) } };
+    const pass = prepareEncoder.beginComputePass();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [prepared[name]] }));
+    pass.dispatchWorkgroups(1);
+    pass.end();
+  }
+  device.queue.submit([prepareEncoder.finish()]);
 
   // Prepare the wind once so every effect samples the same gusts.
   const windEntries = await bakeWind(device, await loadShader(device, 'bake_wind'));
@@ -334,7 +352,7 @@ async function main() {
       });
 
       // Bind the latest snow and water buffers after recording the grid passes.
-      states[name].step = GRID_READERS[name] ? null : group(steps[name], 1, ROCK.steps.includes(name), CAMPFIRE.steps.includes(name), stepReads, windEntries);
+      states[name].step = GRID_READERS[name] ? null : group(steps[name], 1, ROCK.steps.includes(name), CAMPFIRE.steps.includes(name), stepReads, [...windEntries, ...(prepared[name] ? [prepared[name]] : [])]);
       states[name].draw = drawings[name] && group(drawings[name], binding, true, true, drawReads);
     }
   }

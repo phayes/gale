@@ -1,8 +1,9 @@
 // Simulate one tree per workgroup for one frame. Apply wind, correct ground
-// collisions and store each point's position.
+// collisions and store each point's position. All trees have the same shape.
 
 import gale_gpu::collision::surface::SurfaceSample_3d;
 import gale_gpu::effects::rigged_tree::{
+    RiggedTreeLinks,
     RiggedTreePoint,
     rigged_tree_begin,
     rigged_tree_connect,
@@ -22,16 +23,25 @@ import workgroup::scratch::scratch_report_exhaustion;
 @group(0) @binding(2) var<storage, read_write> states: array<SpringState_vec3f>;
 @group(0) @binding(3) var<storage, read_write> poses: array<Similarity>;
 @group(0) @binding(4) var<storage, read_write> missing: atomic<u32>;
+@group(0) @binding(5) var<storage, read_write> stored_links: array<RiggedTreeLinks>;
+
+// Work out the connections once for all trees.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn connect(ctx: WorkgroupContext) {
+    let tree = rigged_tree_begin(WORKGROUP_SIZE, ctx);
+    stored_links[ctx.index] = rigged_tree_connect(tree, points[ctx.index], ctx);
+    rigged_tree_end(tree, ctx);
+}
 
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn main(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     let slot = group.x * WORKGROUP_SIZE + ctx.index;
-    let point = points[slot];
+    let point = points[ctx.index];
     let root = roots[group.x];
     var state = states[slot];
 
     let tree = rigged_tree_begin(WORKGROUP_SIZE, ctx);
-    let links = rigged_tree_connect(tree, point, ctx);
+    let links = stored_links[ctx.index];
     _ = rigged_tree_pose(tree, links, point, state.position, root, ctx);
     state = rigged_tree_step(tree, links, point, state, vec3f(3.0, 0.0, 1.0) * point.mass, 0.016, ctx);
     let moved = rigged_tree_pose(tree, links, point, state.position, root, ctx);

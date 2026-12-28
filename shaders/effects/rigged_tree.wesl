@@ -38,7 +38,7 @@
 //!
 //! ### Order of calls
 //!
-//! 1. `rigged_tree_begin`, then `rigged_tree_connect` once.
+//! 1. `rigged_tree_begin`, then `rigged_tree_connect`, or load the links that it gave earlier.
 //! 2. `rigged_tree_pose` works out where every point is. Use the result to sample the wind.
 //! 3. `rigged_tree_step` advances the springs.
 //! 4. For contact, call `rigged_tree_pose` again, sample the surface at each point, and call
@@ -85,7 +85,8 @@
 //!
 //! A tree in the wind never rests, but it stays stable at any time step. Step distant trees only
 //! every second to fourth frame, with a `dt` that covers the frames in between. Dispatch only the
-//! trees whose turn it is. On an Apple M1 Max, a tree of 64 points took 0.6 microseconds per step.
+//! trees whose turn it is. On an Apple M1 Max, a tree of 64 points took 0.24 microseconds per step
+//! with stored links, and 0.6 when each step called `rigged_tree_connect`.
 //! In still air, use `gale_gpu::dynamics::rest` to skip whole trees that have stopped.
 //!
 //! ### Draw the tree
@@ -207,7 +208,8 @@ public struct RiggedTreePoint {
 }
 
 /// Connections and inertia for one point. Each invocation uses its own result from
-/// `rigged_tree_connect`.
+/// `rigged_tree_connect`. You can keep it in a storage buffer, where it takes 64 bytes. While
+/// the buffer is still zero, the tree counts as unusable and stays still.
 public struct RiggedTreeLinks {
     /// One bit for each point that this point carries, directly or indirectly.
     descendants: array<vec4u, 2>,
@@ -221,8 +223,8 @@ public struct RiggedTreeLinks {
     /// Resistance to changes in rotation at rest. Sum each point's mass times its
     /// squared distance from the joint for this point and all its descendants.
     inertia: f32,
-    /// Whether the tree is usable. The same in every invocation.
-    valid: bool,
+    /// 1 if the tree is usable, otherwise 0. The same in every invocation.
+    valid: u32,
 }
 
 /// Reserves scratch memory for a tree of `count` points. Collective.
@@ -238,8 +240,12 @@ public fn rigged_tree_begin(count: u32, ctx: WorkgroupContext) -> RiggedTree {
 }
 
 /// Returns the connections and inertia for this invocation's point. Call this
-/// collective once after `rigged_tree_begin` and again only when a parent, offset or
-/// mass changes. It discards the poses, so call `rigged_tree_pose` next.
+/// collective after `rigged_tree_begin`. It discards the poses, so call `rigged_tree_pose` next.
+///
+/// This takes longer than all other calls of a step together. Call it once for each kind of tree
+/// and store the results, one per point. In later dispatches, load them instead. All trees with
+/// the same `count`, parents, offsets and masses can share one set. Work them out again when any
+/// of these change.
 ///
 /// `point` describes this invocation's point. It is ignored in invocations without one.
 ///
@@ -263,18 +269,20 @@ public fn rigged_tree_connect(tree: RiggedTree, point: RiggedTreePoint, ctx: Wor
 
     // Check every parent and mark descendants. Since parents come first, each
     // parent's bit is already known when processing its children.
-    links.valid = count > 0u;
+    var is_valid = count > 0u;
     for (var other = 1u; other < count; other++) {
         let above = scratch[first_word(tree, other)];
-        links.valid = links.valid && above < max_points;
+        is_valid = is_valid && above < max_points;
         if above < max_points && (above == ctx.index || carries(links, above)) {
             links.descendants[other / 128u][other / 32u % 4u] |= bitset_mask(other);
         }
     }
 
+    links.valid = u32(is_valid);
+
     // Walk to the root and note the points at distances that are powers of two. No walk is
     // longer than the number of points.
-    if links.valid && has_point {
+    if is_valid && has_point {
         var next = ctx.index;
         for (var bones = 0u; bones < count && next != 0u; bones++) {
             next = scratch[first_word(tree, next)];
@@ -315,7 +323,7 @@ public fn rigged_tree_connect(tree: RiggedTree, point: RiggedTreePoint, ctx: Wor
 /// is the same everywhere.
 @must_use
 public fn rigged_tree_ok(tree: RiggedTree, links: RiggedTreeLinks) -> bool {
-    return point_count(tree) > 0u && links.valid;
+    return point_count(tree) > 0u && links.valid != 0u;
 }
 
 /// Computes all point positions and returns the pose of this invocation's point. This

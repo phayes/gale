@@ -1,7 +1,10 @@
 //! Bend a tree in the wind and let a rope swing pull on one of its lower limbs.
 //!
-//! Dispatch one workgroup per tree before updating the swing. Allocate 64 bytes per point
-//! and zero the buffer to start at rest. Each tree reads the same two rope points at
+//! Run `prepare_tree` once with a single workgroup. It stores how the points are connected, which
+//! never changes. All trees share the result.
+//!
+//! Then run `step_tree` with one workgroup per tree before updating the swing. Allocate 64 bytes
+//! per point and zero the buffer to start at rest. Each tree reads the same two rope points at
 //! binding 2 to find the direction of the pull.
 //!
 //! Set `WORKGROUP_SIZE` to at least `points_per_tree`. For `SCRATCH_SIZE`, reserve seven
@@ -10,6 +13,7 @@
 
 import gale_gpu::dynamics::particle::ParticleState_3d;
 import gale_gpu::effects::rigged_tree::{
+    RiggedTreeLinks,
     RiggedTreePoint,
     rigged_tree_begin,
     rigged_tree_connect,
@@ -38,6 +42,8 @@ public struct TreePoint {
 @group(0) @binding(1) var<storage, read_write> tree_points: array<TreePoint>;
 // Read the top of the rope from the previous swing update.
 @group(0) @binding(2) var<storage> swing_points: array<ParticleState_3d>;
+// Connections of the points of one tree. Only `prepare_tree` writes them.
+@group(0) @binding(3) var<storage, read_write> tree_links: array<RiggedTreeLinks, points_per_tree>;
 
 /// Number of points in each tree. Match this value in `demo/main.js`, `demo/benchmark.js` and
 /// `examples/link_demo.rs`.
@@ -144,6 +150,17 @@ fn describe_point(point: u32) -> RiggedTreePoint {
     return RiggedTreePoint(offset, tree_parent(point), mass, compliance, damping_ratio, 0.7);
 }
 
+// Work out how the points are connected, with one point per invocation.
+@compute @workgroup_size(WORKGROUP_SIZE)
+fn prepare_tree(ctx: WorkgroupContext) {
+    let tree = rigged_tree_begin(points_per_tree, ctx);
+    let links = rigged_tree_connect(tree, describe_point(ctx.index), ctx);
+    if ctx.index < points_per_tree {
+        tree_links[ctx.index] = links;
+    }
+    rigged_tree_end(tree, ctx);
+}
+
 // Update one tree per workgroup, with one point per invocation.
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn step_tree(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
@@ -159,7 +176,7 @@ fn step_tree(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     // Sample the wind at each point. A larger `sail` gives leafy segments five times
     // the wind force of bare wood at the same wind speed.
     let tree = rigged_tree_begin(points_per_tree, ctx);
-    let links = rigged_tree_connect(tree, point, ctx);
+    let links = tree_links[min(ctx.index, points_per_tree - 1u)];
     let start = rigged_tree_pose(tree, links, point, state.position, root, ctx);
     let sail = select(0.05, 0.25, ctx.index >= first_leafy_point);
     var force = sail * wind_drag_rate * scene_wind(scene, start.translation);

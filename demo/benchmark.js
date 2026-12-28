@@ -40,10 +40,12 @@ const rows = document.querySelector('tbody');
 // To time trees and ropes separately, `reads` supplies fixed inputs at binding 2. Ropes hang
 // from tree point 8. Trees use the first two rope points to find the direction of the pull.
 // `floats` and `at` give the buffer length and starting offset in 32-bit floats.
+//
+// `prepare` names an entry point that fills an extra buffer once, before the timing starts.
 const EFFECTS = [
   { name: 'Ropes of 32 points', shader: 'swing', entry: 'step_swing', count: 256 * 32, stride: 32, perGroup: 32, reads: { floats: 64 * 16, at: 8 * 16 + 12, values: [3.95, 2.49, -2.45] } },
   { name: 'Flags of 512 points', shader: 'flag', entry: 'step_flag', count: 64 * 512, stride: 32, perGroup: 512 },
-  { name: 'Trees of 64 points', shader: 'tree', entry: 'step_tree', count: 256 * 64, stride: 64, perGroup: 64, reads: { floats: 32 * 8, at: 8, values: [0, -0.07, 0] } },
+  { name: 'Trees of 64 points', shader: 'tree', entry: 'step_tree', count: 256 * 64, stride: 64, perGroup: 64, reads: { floats: 32 * 8, at: 8, values: [0, -0.07, 0] }, prepare: { entry: 'prepare_tree', binding: 3, bytes: 64 * 64 } },
   { name: 'Hair of 12 points', shader: 'hair', entry: 'step_hair', count: 16384 * 12, stride: 32, perGroup: 64 * 12 },
   { name: 'Grass, every blade', shader: 'grass', entry: 'step_grass', count: 100000, stride: 16, perGroup: 64, rock: true },
   { name: 'Grass, near blades only', shader: 'grass', entry: 'step_grass', count: 100000, stride: 16, perGroup: 64, rock: true, meadow: true },
@@ -249,7 +251,7 @@ class Benchmark {
     }
   }
 
-  async effect({ shader, entry, count, stride, perGroup, reads, rock, meadow }, rockBuffer, windEntries) {
+  async effect({ shader, entry, count, stride, perGroup, reads, prepare, rock, meadow }, rockBuffer, windEntries) {
     const pipeline = await this.pipeline(shader, entry);
     const buffers = {
       0: this.buffer(SCENE_BYTES, GPUBufferUsage.UNIFORM, sceneData(meadow)),
@@ -259,6 +261,16 @@ class Benchmark {
       const data = new Float32Array(reads.floats);
       data.set(reads.values, reads.at);
       buffers[2] = this.buffer(data.byteLength, GPUBufferUsage.STORAGE, data);
+    }
+    if (prepare) {
+      const once = await this.pipeline(shader, prepare.entry);
+      const prepared = this.buffer(prepare.bytes, GPUBufferUsage.STORAGE);
+      buffers[prepare.binding] = prepared;
+      await this.time((pass) => {
+        pass.setPipeline(once);
+        pass.setBindGroup(0, this.group(once, { [prepare.binding]: prepared }));
+        pass.dispatchWorkgroups(1);
+      }, 1);
     }
     const group = this.group(pipeline, { ...buffers, ...(rock ? { 13: rockBuffer } : {}) }, windEntries);
     const result = await this.measure((pass) => {
