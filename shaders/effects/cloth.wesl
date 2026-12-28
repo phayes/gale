@@ -374,8 +374,9 @@
 //! Diagonal links also resist stretching a little. For cloth that drapes freely, give them
 //! a much larger compliance than the stretch links.
 //!
-//! The time grows with the number of steps. A sheet of 32 by 16 points, 5 cm apart, swings from
-//! one side for three seconds. "Off" is the mean distance from a run with 4800 steps per second.
+//! The time grows with the number of steps. In this test, a sheet of 32 by 16 points, 5 cm apart,
+//! hangs from one side and swings for three seconds. "Longest link" looks at the links that run
+//! down from that side. "Off" is the mean distance from a run with 4800 steps per second.
 //! The time is for 64 such sheets and one frame of 1/60 s on an Apple M1 Max.
 //!
 //! | Steps per second | Microseconds | Longest link | Off |

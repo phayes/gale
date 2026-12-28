@@ -223,16 +223,27 @@ public struct GroundMaterial {
     slump_rate: f32,
 }
 
+// Distance between 16-bit numbers near zero.
+const smallest_f16 = 5.9604645e-8;
+
 /// Packs a cell into 12 bytes instead of 20. Large grids update faster this way.
 ///
-/// The height keeps its precision. The other values lose some, about 1 part in 1000. They must be
-/// below 65,000 in size, except for a `ceiling` of `ground_open`, which stays far above the ground.
+/// The sum of `height` and `loose` keeps its precision, but the split between them can shift by
+/// about 1 part in 2000 of `loose`. The other values lose up to 1 part in 1000, or 6e-8 near zero.
+/// All but the height must be below 65,000 in size, except for a `ceiling` of `ground_open`, which
+/// stays far above the ground.
+///
+/// Packed cells can't store very small changes of `pressed`. If you use `ground_refill`, call it
+/// seldom enough that `rate * dt` is at least 0.01, for example once a second for a rate of 0.01.
+/// With much shorter intervals, `pressed` never recovers, and new prints stop packing down.
 @must_use
 public fn ground_pack(cell: GroundCell) -> array<u32, 3> {
     // Round the ceiling down. Rounding it up would let the surface rise into an object that rests
     // there, and pushing it back in every step would never end.
-    let limited = min(cell.ceiling, 60000.0);
-    let first = pack2x16float(vec2f(cell.loose, limited - 0.001 * abs(limited)));
+    let limited = min(cell.ceiling, 65000.0);
+    let is_above = unpack2x16float(pack2x16float(vec2f(limited, 0.0))).x > limited;
+    let lowered = limited - max(abs(limited) / 1024.0, smallest_f16);
+    let first = pack2x16float(vec2f(cell.loose, select(limited, lowered, is_above)));
 
     // Add what rounding takes from the loose material to the surface, so that none disappears.
     let height = cell.height + (cell.loose - unpack2x16float(first).x);

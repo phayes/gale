@@ -51,8 +51,9 @@ then pushes air out at the rate the gas expands.
 
 A sudden fire needs more pressure updates than smoke. Start with 24 pairs per time step,
 updating cells whose coordinates add up to an even number first, then those with an odd sum.
-`gale_gpu::solvers::gas` describes a faster way that updates whole blocks. With it, use a coarse
-grid and two pairs of passes. One pair is enough about a second after the last explosion.
+`gale_gpu::solvers::gas` describes a faster way that updates whole blocks. With it, correct a
+coarse grid before each pair of passes and use two pairs per step. One pair is enough about a
+second after the last explosion.
 
 The solver treats hot gas as if it weighed as much as cold air, so a fireball rises too
 slowly. Try increasing gravity to as much as twice its real value.

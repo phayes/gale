@@ -78,12 +78,17 @@ const air_density = 1.2;
 const friction = 0.3;
 const max_correction = 0.01;
 
-// Keep at most `near_rods` nearby spars or ropes per cloth point. Measure the search distance
-// and rope radius in metres. In one exchange, a point can cross the search distance only if it
-// moves faster than 60 m/s.
+// Keep at most `near_rods` nearby spars or ropes per cloth point. Give the rope radius in metres.
 const near_rods = 4u;
-const near_distance = 0.5;
 const rope_radius = 0.03;
+
+// Fastest speed in m/s at which a cloth point can approach a spar or rope without passing through.
+const fastest_approach = 60.0;
+
+// Return how far away a spar or rope may be and still be reached within one exchange, in metres.
+fn near_distance() -> f32 {
+    return fastest_approach * scene.dt / f32(exchanges);
+}
 
 // Each side of the wedge slopes back at 45 degrees.
 const wedge_side = vec2f(0.7071, 0.7071);
@@ -262,7 +267,7 @@ fn rods_near_sheet(sheet: Sheet, base: u32, shared_rods: Allocation, ctx: Workgr
     for (var i = ctx.index; i < spar_count + arrayLength(&solid_ropes); i += WORKGROUP_SIZE) {
         if i < spar_count || ship.parted[solid_ropes[i - spar_count].tether] == 0u {
             let rod = rod_at(i, sheet, false);
-            let reach = box_pad_3d(box, vec3f(near_distance + rod.radius));
+            let reach = box_pad_3d(box, vec3f(near_distance() + rod.radius));
             let hit = box_ray_interval_3d(reach, rod.start, rod.end - rod.start, 0.0, 1.0);
             if hit.x <= hit.y && allocation_ok(shared_rods) {
                 near[i / 32u] |= 1u << (i % 32u);
@@ -376,7 +381,7 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
                     let i = 32u * word + countTrailingZeros(bits);
                     let rod = shared_rod(shared_rods, i);
                     let gap = rod_surface(rod, stored.position, 0.0, 1.0).distance;
-                    if i == ignored || gap >= near_distance {
+                    if i == ignored || gap >= near_distance() {
                         continue;
                     }
 

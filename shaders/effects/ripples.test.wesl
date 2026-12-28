@@ -63,7 +63,7 @@ fn test_ripple_pack() -> vec4<bool> {
         abs(cell.height - cell.filled + 0.2) < 1e-7,
         cell.velocity == -0.5,
         abs(cell.filled - 0.3) < 3e-4,
-        ripple_packed_height(packed) == cell.height && abs(cell.height - 0.1) < 3e-4,
+        abs(ripple_packed_height(packed) - 0.10004883) < 1e-7,
     );
 }
 
@@ -80,15 +80,19 @@ fn test_ripple_pack_keeps_level() -> bool {
     return abs(ripple_packed_height(packed)) < 1e-3;
 }
 
-// The standing wave from above still returns to its crest after 600 steps.
-@expects(true)
-fn test_ripple_pack_keeps_waves() -> bool {
+// The standing wave from above still swings from crest to trough after 600 steps.
+@expects(vec2(true))
+fn test_ripple_pack_keeps_waves() -> vec2<bool> {
     var packed = ripple_pack(RippleCell(1.0, 0.0, 0.0));
-    for (var i = 0u; i < 600u; i++) {
+    var crest = 0.0;
+    for (var i = 1u; i <= 602u; i++) {
         let next = ripple_step(ripple_unpack(packed), vec2f(0.0), vec2f(0.0), 0.0, spacing, RippleMaterial(speed, 0.0), dt);
         packed = ripple_pack(next);
+        if i == 600u {
+            crest = ripple_packed_height(packed);
+        }
     }
-    return abs(ripple_packed_height(packed) - 1.0) < 0.02;
+    return vec2(abs(crest - 1.0) < 0.02, abs(ripple_packed_height(packed) + 1.0) < 0.02);
 }
 
 // A wave along one axis with 6 cells per wavelength has a factor of 1/2, s^2 = 1/4 and

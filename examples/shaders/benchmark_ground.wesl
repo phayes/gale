@@ -55,7 +55,8 @@ fn underside(cell: vec2i) -> f32 {
 const least_speed = 0.002;
 const least_loose = 0.0001;
 
-// How fast marks fade, per second.
+// How fast marks fade, per second. Fading this slowly in every step is too fine for the `pressed`
+// height of packed cells. That doesn't change the timing. In a game, fade marks once per second.
 const fading = 0.01;
 
 @compute @workgroup_size(8, 8)

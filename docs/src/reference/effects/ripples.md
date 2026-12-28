@@ -116,7 +116,10 @@ Water needs a little damping to come to rest. For grids of 512 × 512 cells and 
 grid into tiles and let `gale_gpu::dynamics::rest` find those that can sleep. Smaller grids
 cost less than the check: 3 microseconds for 128 × 128 cells on an Apple M1 Max. For those,
 look at the largest height and velocity on the CPU now and then. When both are too small to
-see, stop recording the steps until something touches the water or it rains.
+see, stop recording the steps.
+
+Wake the water when it rains and whenever `filled` changes in any cell. That happens when an
+object enters, leaves or moves under water, and also when you remove or teleport one.
 
 ### Open edges
 
@@ -218,8 +221,10 @@ public fn ripple_pack(cell: RippleCell) -> vec2u
 
 Packs a cell into 8 bytes instead of 12. Large grids update faster this way.
 
-The height keeps its precision. The velocity and the filled length lose some, about 1 part in
-2000. Both must be below 65,000 in size.
+The velocity and the filled length lose some precision, about 1 part in 2000, or 6e-8 near zero.
+Both must be below 65,000 in size. The height shifts by as much as the filled length, so it is
+off by up to 1 part in 2000 of that while an object is in the column. Keep whole cells if
+objects reach thousands of times deeper than the waves that matter.
 
 ### `ripple_unpack`
 

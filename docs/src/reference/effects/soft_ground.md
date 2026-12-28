@@ -265,8 +265,14 @@ public fn ground_pack(cell: GroundCell) -> array<u32, 3>
 
 Packs a cell into 12 bytes instead of 20. Large grids update faster this way.
 
-The height keeps its precision. The other values lose some, about 1 part in 1000. They must be
-below 65,000 in size, except for a `ceiling` of `ground_open`, which stays far above the ground.
+The sum of `height` and `loose` keeps its precision, but the split between them can shift by
+about 1 part in 2000 of `loose`. The other values lose up to 1 part in 1000, or 6e-8 near zero.
+All but the height must be below 65,000 in size, except for a `ceiling` of `ground_open`, which
+stays far above the ground.
+
+Packed cells can't store very small changes of `pressed`. If you use `ground_refill`, call it
+seldom enough that `rate * dt` is at least 0.01, for example once a second for a rate of 0.01.
+With much shorter intervals, `pressed` never recovers, and new prints stop packing down.
 
 ### `ground_unpack`
 

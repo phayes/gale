@@ -82,7 +82,11 @@ units per second.
 
 Step 4 takes most of the time if every pass visits the whole grid. It is much faster to copy
 blocks of 8 × 8 × 8 cells into workgroup memory and update each block several times before
-writing it back. Move the blocks by half their width in every second pass.
+writing it back. Also copy the layer of cells around each block, which stays fixed during the
+pass. Read from one pressure texture and write to another, so that no block reads what its
+neighbour has just written. Then swap them, and move the blocks by half their width for the
+next pass. Use a relaxation of 1.5.
+
 `examples/shaders/gas_passes.wesl` does this. In a grid of 64 × 96 × 64 cells on an
 Apple M1 Max, two passes with 4 updates each replaced 8 even-odd pairs. The time fell from 655
 to 156 microseconds, and the smoke looked the same. Don't go below 2 updates per pass, or

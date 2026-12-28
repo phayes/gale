@@ -38,6 +38,38 @@ fn test_ground_pack() -> vec4<bool> {
     );
 }
 
+// Packing may lower a ceiling by 1 part in 1000, but only once. If each of the 50 rounds lowered it
+// that much, 0.3 would drop to 0.285. A ceiling of 100 fits in 16 bits and must not change.
+@expects(vec3(true))
+fn test_ground_pack_ceiling_stays() -> vec3<bool> {
+    var cells = array<GroundCell, 3>(
+        unpressed(0.0, 0.0, 0.3, 0.0),
+        unpressed(-0.1, 0.0, -0.1, 0.0),
+        unpressed(0.0, 0.0, 100.0, 0.0),
+    );
+    for (var i = 0u; i < 50u; i++) {
+        for (var j = 0u; j < 3u; j++) {
+            cells[j] = ground_unpack(ground_pack(cells[j]));
+        }
+    }
+    return vec3(
+        cells[0].ceiling <= 0.3 && cells[0].ceiling > 0.2997,
+        cells[1].ceiling <= -0.1 && cells[1].ceiling > -0.1001,
+        cells[2].ceiling == 100.0,
+    );
+}
+
+// One second of recovery at 0.01 per second leaves exp(-0.01) of the packing depth. After 100
+// seconds, 0.125 * exp(-1) = 0.045985 remains.
+@expects(true)
+fn test_ground_pack_recovers() -> bool {
+    var packed = ground_pack(GroundCell(0.0, 0.0, ground_open, 0.0, -0.125));
+    for (var i = 0u; i < 100u; i++) {
+        packed = ground_pack(ground_refill(ground_unpack(packed), 0.01, 1.0));
+    }
+    return abs(ground_unpack(packed).pressed + 0.045985) < 5e-4;
+}
+
 // Open ground stays open: without an object above it, 15% of the 0.4 of loose material settles in
 // one pass.
 @expects(vec2(true))

@@ -11,7 +11,8 @@ on another GPU. To measure your own, open the [benchmark](demo/benchmark.html) a
 
 Work down this list. The first points save the most.
 
-1. **Skip what nobody sees.** Don't dispatch effects that are out of view or too far away.
+1. **Skip what nobody sees.** Don't dispatch effects that are out of view or too far away, unless
+   something in view depends on them.
 2. **Let things rest.** See [below](#let-things-rest).
 3. **Lower the steps per second**, or for gas the number of cells.
 4. **Move distant things less often**, with a longer time step.
@@ -28,19 +29,21 @@ the wind that it will have.
 | [Rigging](reference/effects/rigging.md) | Steps per second | 480 | 240 | 120 |
 | [Rigged trees](reference/effects/rigged_tree.md) | Frames per step | 1 | 2 | 4 |
 | [Smoke](reference/solvers/gas.md) and [mist](reference/effects/mist.md) | Pairs of block passes | 1 | 1 | 1 |
-| [Fire](reference/effects/fire.md) | Pairs of block passes | 2 | 1 | 1 |
+| [Fire](reference/effects/fire.md) that burns steadily | Pairs of block passes with a coarse grid | 1 | 1 | 1 |
+| Explosions, and one second after | Pairs of block passes with a coarse grid | 2 | 2 | 2 |
 | Smoke | Cells across a column 4 m wide | 96 | 64 | 48 |
 | [Grass](reference/effects/grass.md) | Method | Single blades | [Grid](reference/effects/vegetation.md), 0.25 m | Grid, 0.5 m |
 
 ## Steps per second
 
 Ropes, cloth and rigging move in many small steps per frame. With fewer steps, links stretch more
-and swings change a little. The solver stays stable, so there is no hard lower limit, only a point
-where things look like rubber.
+and swings change a little. Ropes and cloth stayed stable at every rate in these tables, but at some
+point they look like rubber.
 
-These ropes have 32 points, 7 cm apart. They start level, held at one end, and swing for three
-seconds. "Off" is the mean distance from the same swing with 7680 steps per second. The time is for
-256 ropes and one frame of 1/60 s.
+These ropes have 32 points, 7 cm apart. They hang from one end, start 30 degrees to one side and swing
+for three seconds. "Longest link" is the worst stretch seen at ten moments per second. "Off" is the
+mean distance from the same swing with 7680 steps per second. The time is for 256 ropes and one frame
+of 1/60 s.
 
 | Steps per second | Microseconds | Longest link | Off |
 |---:|---:|---:|---:|
@@ -52,7 +55,8 @@ seconds. "Off" is the mean distance from the same swing with 7680 steps per seco
 | 120 | 17 | 70% | 23 cm |
 | 60 | 16 | 211% | 96 cm |
 
-The same test for 64 sheets of 32 by 16 points, 5 cm apart, compared with 4800 steps per second:
+The same test for 64 sheets of 32 by 16 points, 5 cm apart, held along one side and compared with 4800
+steps per second. Here "Longest link" counts only the links that run down from the held side:
 
 | Steps per second | Microseconds | Longest link | Off |
 |---:|---:|---:|---:|
@@ -64,13 +68,14 @@ The same test for 64 sheets of 32 by 16 points, 5 cm apart, compared with 4800 s
 | 60 | 93 | 102% | 19 cm |
 
 Below 240 steps per second, both look like rubber. The links near the support stretch the most,
-because they carry the rest. A swing from level is a hard test. Something that hangs and sways gently
-gets by with fewer steps.
+because they carry the rest. Long chains, heavy loads and strong wind need more steps.
 
-Long chains, heavy loads and strong wind need more steps. For structures of poles and ropes,
-[`effects::rigging`](reference/effects/rigging.md) lists the gaps to expect at the joints. The demo's
-tall ship runs at 240 steps per second. In a rising wind, she lost her masts at the same wind speed
-and lost about as many spars as at 480.
+Structures of poles and ropes have a hard limit. A thin pole may only turn a little in each step, or
+it spins faster and faster. [`dynamics::rigid_body`](reference/dynamics/rigid_body.md) explains how
+much. A pole 100 times as long as it is thick may turn 0.008 radians, so at 120 steps per second it must
+turn slower than one radian per second. [`effects::rigging`](reference/effects/rigging.md) also lists
+the gaps to expect at the joints. The demo's tall ship runs at 240 steps per second. In a rising wind,
+she lost her masts at the same wind speed and lost about as many spars as at 480.
 
 Always solve every constraint in every step. Solving the stiff diagonal links of a sheet only every
 other step made it unstable.
@@ -125,10 +130,12 @@ How each effect rests:
 | Rigging | The whole structure |
 | Leaves and debris | Each one |
 | Water, snow, sand and mud | Tiles of 8 × 8 cells in large grids, or the whole grid |
-| Smoke, fire and mist | The whole grid once the air is clear |
+| Smoke and fire | The whole grid once the air is clear |
+| Mist | The whole grid once all tracks have closed. Then draw only the undisturbed mist |
 | Grass, plants, vegetation grids | Never. The wind moves them, and a step costs as little as a check |
 | Trees | Whole trees in still air. In wind, step them less often |
-| Sea, and boats on it | Never. Skip them when they are out of sight |
+| Sea | Never. Skip it while it is out of sight and nothing floats on it |
+| Floating objects | Each one, on calm water. On waves, never |
 
 ## Distant things
 
