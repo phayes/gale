@@ -1,6 +1,6 @@
 //! Light the scene by day, by moonlight and by the fire.
 
-import gale_physics::effects::ember::blackbody_colour;
+import gale_gpu::effects::ember::blackbody_colour;
 import nibe_gpu::colour::tone_map::tone_map_exponential_f32;
 import nibe_gpu::colour::transfer::{srgb_decode_vec3f, srgb_encode_vec3f};
 import nibe_gpu::light::attenuation::windowed_inverse_square_attenuation;

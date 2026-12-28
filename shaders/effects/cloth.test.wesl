@@ -1,7 +1,7 @@
 // Every test sets the scratch size, because the default is too small for small workgroups.
 
-import gale_physics::dynamics::particle::ParticleState_3d;
-import gale_physics::effects::cloth::{
+import gale_gpu::dynamics::particle::ParticleState_3d;
+import gale_gpu::effects::cloth::{
     Cloth,
     ClothCut,
     ClothMaterial,

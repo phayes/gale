@@ -17,9 +17,9 @@
 //! relationship.
 //!
 //! ```wesl
-//! import gale_physics::collision::surface::surface_from_grad_3d;
-//! import gale_physics::dynamics::spring::SpringParams;
-//! import gale_physics::effects::plant::{PlantContactLimits, PlantStem, plant_contact, plant_step};
+//! import gale_gpu::collision::surface::surface_from_grad_3d;
+//! import gale_gpu::dynamics::spring::SpringParams;
+//! import gale_gpu::effects::plant::{PlantContactLimits, PlantStem, plant_contact, plant_step};
 //! import nibe_gpu::animation::spring::SpringState_vec3f;
 //! import nibe_gpu::sdf::gradient::sdf_sphere_grad;
 //! import nibe_gpu::transforms::affine::{Similarity, similarity_compose, similarity_point};
@@ -58,10 +58,10 @@
 //! ### Units
 //!
 //! Use one length unit throughout. Angles are in radians and time in seconds. The limits in
-//! `gale_physics::dynamics::spring` apply.
+//! `gale_gpu::dynamics::spring` apply.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::spring::{SpringParams, anchored_spring_step_vec3f};
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::spring::{SpringParams, anchored_spring_step_vec3f};
 import nibe_gpu::animation::spring::SpringState_vec3f;
 import nibe_gpu::math::vector::normalize_or_zero_vec3f;
 import nibe_gpu::transforms::quaternion::{

@@ -1,7 +1,7 @@
 // Choose gradients whose lengths follow from the Pythagorean theorem so the unit
 // normals are easy to calculate by hand.
 
-import gale_physics::collision::surface::{
+import gale_gpu::collision::surface::{
     SurfaceSample_2d,
     SurfaceSample_3d,
     rigid_point_velocity_2d,

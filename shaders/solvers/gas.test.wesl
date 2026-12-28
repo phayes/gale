@@ -1,4 +1,4 @@
-import gale_physics::solvers::gas::{
+import gale_gpu::solvers::gas::{
     GasMaterial,
     gas_departure,
     gas_fade,

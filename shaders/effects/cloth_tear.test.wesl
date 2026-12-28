@@ -2,8 +2,8 @@
 // Each test reserves enough scratch even for a small workgroup. Allow 7 words
 // per point and 1 more for each group of up to 32 points before recording forces.
 
-import gale_physics::dynamics::particle::ParticleState_3d;
-import gale_physics::effects::cloth::{
+import gale_gpu::dynamics::particle::ParticleState_3d;
+import gale_gpu::effects::cloth::{
     Cloth,
     ClothCut,
     ClothMaterial,

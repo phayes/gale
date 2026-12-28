@@ -4,9 +4,9 @@
 //! mixes with the air around it. For every metre the air rises, the radius grows by 0.12 m.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-//! import gale_physics::fields::plume::{Plume, plume_velocity};
-//! import gale_physics::fields::wind::{Wind, wind_velocity};
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::fields::plume::{Plume, plume_velocity};
+//! import gale_gpu::fields::wind::{Wind, wind_velocity};
 //!
 //! // Carry an ember on the wind and on the hot air above a campfire at `fire`.
 //! fn drift(ember: ParticleState_3d, fire: vec3f, plume: Plume, wind: Wind, dt: f32) -> ParticleState_3d {

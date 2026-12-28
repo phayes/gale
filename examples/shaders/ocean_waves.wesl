@@ -2,7 +2,7 @@
 //! then `add_rows` and `add_columns` in that order every frame.
 
 public import workgroup::context::WORKGROUP_SIZE;
-import gale_physics::effects::ocean::{ocean_fields, ocean_start, ocean_surface};
+import gale_gpu::effects::ocean::{ocean_fields, ocean_start, ocean_surface};
 import nibe_gpu::collectives::fft::{fft_index, inverse_fft};
 import package::ocean_scene::{OceanScene, open_sea, points, repeat_time, tiles};
 import workgroup::context::WorkgroupContext;

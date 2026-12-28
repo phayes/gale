@@ -5,10 +5,10 @@
 //! contact there, then sweep the rest of the step with the new velocity.
 //!
 //! ```wesl
-//! import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-//! import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
-//! import gale_physics::collision::sweep::{sweep_begin_3d, sweep_done_3d, sweep_point_3d, sweep_step_3d};
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+//! import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
+//! import gale_gpu::collision::sweep::{sweep_begin_3d, sweep_done_3d, sweep_point_3d, sweep_step_3d};
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 //! import nibe_gpu::sdf::gradient::sdf_box_grad_3d;
 //!
 //! // A fence 3 cm thick.
@@ -95,7 +95,7 @@
 //! - **A ray test**, such as `nibe_gpu::geom::triangle::triangle_segment_intersection`, suits
 //!   particles much smaller than anything they hit. Stop a little short here too.
 
-import gale_physics::collision::surface::{SurfaceSample_2d, SurfaceSample_3d};
+import gale_gpu::collision::surface::{SurfaceSample_2d, SurfaceSample_3d};
 
 /// A search for the first surface in the way of a moving disc. Create it with
 /// `sweep_begin_2d`.

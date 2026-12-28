@@ -1,11 +1,11 @@
 //! Validate the WESL modules in `shaders/` and bundle them with their dependency
-//! references. The crate exposes the result as `gale_physics` in `src/lib.rs`.
+//! references. The crate exposes the result as `gale_gpu` in `src/lib.rs`.
 
 fn main() {
     println!("cargo:rerun-if-changed=shaders");
     println!("cargo:rerun-if-changed=wesl.toml");
 
-    wesl::package::PackageBuilder::new("gale_physics")
+    wesl::package::PackageBuilder::new("gale_gpu")
         .add_packages([&nibe_gpu::nibe_gpu::PACKAGE, &workgroup::workgroup::PACKAGE])
         .scan_toml(".")
         .expect("scan the Gale shader package")

@@ -3,8 +3,8 @@
 //! Start with a zeroed buffer for still, upright plants. When drawing a distant blade, blend
 //! the four samples around its root. Nearby blades keep their own motion.
 
-import gale_physics::effects::grass::{GrassContactLimits, grass_contact, grass_curve};
-import gale_physics::effects::vegetation::{VegetationCell, vegetation_shape, vegetation_step};
+import gale_gpu::effects::grass::{GrassContactLimits, grass_contact, grass_curve};
+import gale_gpu::effects::vegetation::{VegetationCell, vegetation_shape, vegetation_step};
 import nibe_gpu::curve::bezier::quadratic_bezier_point_vec3f;
 import nibe_gpu::memory::index::unflatten_2d;
 import package::breeze::scene_wind;

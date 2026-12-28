@@ -3,7 +3,7 @@
 //! Run `bake_rock` once before the first frame. Each sample then blends the distances at
 //! eight grid points instead of repeating all the cuts that shape the rock.
 
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
 import nibe_gpu::math::interpolation::trilinear_grad;
 import nibe_gpu::memory::index::flatten_3d;
 import nibe_gpu::sdf::gradient::sdf_extend_grad_3d;

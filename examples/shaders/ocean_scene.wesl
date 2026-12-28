@@ -1,6 +1,6 @@
 //! Settings shared by the shaders of the ocean demo.
 
-import gale_physics::effects::ocean::{OceanSea, OceanTile};
+import gale_gpu::effects::ocean::{OceanSea, OceanTile};
 
 /// Written by `demo/ocean.js` and `demo/ship.js` every frame. Match the field order there.
 public struct OceanScene {

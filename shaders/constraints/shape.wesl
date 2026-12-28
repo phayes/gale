@@ -7,8 +7,8 @@
 //! the stem.
 //!
 //! ```wesl
-//! import gale_physics::constraints::bend::PointTriple_3d;
-//! import gale_physics::constraints::shape::{ShapeRest_3d, shape_xpbd_3d};
+//! import gale_gpu::constraints::bend::PointTriple_3d;
+//! import gale_gpu::constraints::shape::{ShapeRest_3d, shape_xpbd_3d};
 //!
 //! // Restore a side twig on an upright stem. The stem's lower end is fixed.
 //! fn restore(points: PointTriple_3d, dt: f32) -> PointTriple_3d {
@@ -20,7 +20,7 @@
 //! For the first segment of a plant, which has no parent, use a fixed point below the
 //! root as `a`. Move that point to tilt the whole plant.
 //!
-//! See `gale_physics::solvers::xpbd` for compliance and for how constraints fit into a
+//! See `gale_gpu::solvers::xpbd` for compliance and for how constraints fit into a
 //! time step. Constraints that share a point must be solved one after the other, not at
 //! the same time.
 //!
@@ -28,7 +28,7 @@
 //!
 //! - On a plant with many branches, solving the constraints once per step and always in the
 //!   same order can add energy, until the plant shakes itself apart. Use
-//!   `gale_physics::effects::rigged_tree` for trees and bushes.
+//!   `gale_gpu::effects::rigged_tree` for trees and bushes.
 //! - Twist is ignored. If a plant turns about its own axis, its side branches do not turn
 //!   with it correctly.
 //! - When the parent points almost opposite to its rest direction, a small movement can
@@ -37,8 +37,8 @@
 //!   a free `a` can move further away with every solve. Hold the parent with its own shape
 //!   or distance constraint.
 
-import gale_physics::constraints::bend::PointTriple_3d;
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+import gale_gpu::constraints::bend::PointTriple_3d;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 import nibe_gpu::math::vector::{length_squared_vec3f, normalize_or_zero_vec3f};
 import nibe_gpu::transforms::quaternion::{quat_from_to, quat_rotate};
 
@@ -86,7 +86,7 @@ public fn shape_energy_3d(points: PointTriple_3d, rest: ShapeRest_3d, compliance
 /// The points keep their centre of mass, unless one is pinned. If all are pinned, or `c`
 /// is within about 4.4e-16 of its place, the result is `points`. To turn the parent, one
 /// solve moves its ends by at most its own length. On top of that, `b` follows the child.
-/// The limits in `gale_physics::solvers::xpbd` apply. The parent segment should be at
+/// The limits in `gale_gpu::solvers::xpbd` apply. The parent segment should be at
 /// least a millionth as long as the child.
 @must_use
 public fn shape_xpbd_3d(

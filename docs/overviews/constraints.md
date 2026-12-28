@@ -33,8 +33,8 @@ The third is free to move. Bending draws it back towards that direction.
 The distance constraint keeps it 3.5 cm from the root.
 
 ```wesl
-import gale_physics::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
-import gale_physics::constraints::distance::{PointPair_3d, distance_xpbd_3d};
+import gale_gpu::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
+import gale_gpu::constraints::distance::{PointPair_3d, distance_xpbd_3d};
 
 fn first_link(root: vec3f, direction: vec3f, tip: vec3f, dt: f32) -> vec3f {
     let below = root - 0.035 * direction;

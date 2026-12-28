@@ -1,6 +1,6 @@
 import demo::ship_guns::PartCopy;
 import demo::ship_smoke::{Blast, blast_share, blast_time, gun_blast, is_ship_near_edge, is_smoky, smoke_corner};
-import gale_physics::dynamics::rigid_body::{RigidPose_3d, RigidState_3d};
+import gale_gpu::dynamics::rigid_body::{RigidPose_3d, RigidState_3d};
 
 // In calm air the ship sits halfway across the 128 m by 128 m grid. Subtract 64 m from
 // x and z to find the corner. The bottom stays 1.2 m below sea level.

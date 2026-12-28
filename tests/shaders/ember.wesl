@@ -1,6 +1,6 @@
 // Update each ember's temperature and write its linear RGB glow, with brightness 1 at 1600 K.
 
-import gale_physics::effects::ember::{blackbody_brightness, blackbody_colour, ember_cool};
+import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour, ember_cool};
 
 struct Fire {
     air_temperature: f32,

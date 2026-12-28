@@ -1,7 +1,7 @@
 //! Float the ship on the waves and respond to the steering and sail controls.
 
-import gale_physics::collision::surface::rigid_point_velocity_3d;
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::collision::surface::rigid_point_velocity_3d;
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidState_3d,
@@ -10,7 +10,7 @@ import gale_physics::dynamics::rigid_body::{
     rigid_point_position_3d,
     rigid_step_3d
 };
-import gale_physics::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
+import gale_gpu::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
 import nibe_gpu::math::consts::tau;
 import nibe_gpu::math::float::periodic::wrap_to_period_centred_f32;
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_from_rotation_vector, quat_rotate};

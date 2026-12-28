@@ -3,7 +3,7 @@
 //! The importing shader provides the entry points and describes how the hull affects the
 //! water.
 
-import gale_physics::effects::ocean::{OceanSurface, ocean_fold, ocean_normal, ocean_surface_add};
+import gale_gpu::effects::ocean::{OceanSurface, ocean_fold, ocean_normal, ocean_surface_add};
 import nibe_gpu::math::consts::pi;
 import nibe_gpu::noise::gradient::gradient_noise_2d;
 import package::ocean_sample::{displacement_at, stored_surface, tile_uv};

@@ -1,9 +1,9 @@
 // A length of 5 and sideways offset of 3 give height 4. Check contacts by sampling the
 // resulting curve to see where the point actually moved.
 
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::grass::{
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::grass::{
     GrassContactLimits,
     GrassShape,
     grass_contact,

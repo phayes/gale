@@ -1,7 +1,7 @@
 // Place the middle point 1 unit below its neighbours in y and 2 units below in
 // z. The bend error a - 2b + c is (0, 2, 4), with squared length 20.
 
-import gale_physics::constraints::bend::{
+import gale_gpu::constraints::bend::{
     PointTriple_3d,
     bend_energy_3d,
     bend_error_3d,

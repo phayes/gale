@@ -1,12 +1,12 @@
 //! Find solid surfaces for collisions with leaves, embers, raindrops and smoke puffs.
 
-import gale_physics::collision::surface::{
+import gale_gpu::collision::surface::{
     SurfaceSample_3d,
     surface_from_grad_3d,
     surface_from_height_3d,
     surface_nearest_3d
 };
-import gale_physics::effects::soft_ground::{GroundCell, ground_open};
+import gale_gpu::effects::soft_ground::{GroundCell, ground_open};
 import nibe_gpu::math::interpolation::bilinear_f32;
 import nibe_gpu::math::vector::normalize_or_zero_vec3f;
 import nibe_gpu::memory::moving_grid::{moving_grid_contains_2d, moving_grid_slot_2d};

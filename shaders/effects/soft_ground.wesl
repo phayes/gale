@@ -20,7 +20,7 @@
 //! 2. Run one or more dispatches of `ground_spread` to move loose material outwards.
 //!
 //! ```wesl
-//! import gale_physics::effects::soft_ground::{
+//! import gale_gpu::effects::soft_ground::{
 //!     GroundCell,
 //!     GroundMaterial,
 //!     ground_open,
@@ -104,7 +104,7 @@
 //! and advance by the distance to the shape at each sample.
 //!
 //! ```wesl
-//! import gale_physics::effects::soft_ground::ground_open;
+//! import gale_gpu::effects::soft_ground::ground_open;
 //! import nibe_gpu::sdf::primitives::sdf_capsule_3d;
 //!
 //! // Look for a capsule between the lowest depth of the ground and 0.5 above its untouched

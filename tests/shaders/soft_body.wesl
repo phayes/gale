@@ -1,12 +1,12 @@
 // Advance one soft object per workgroup, with one point per invocation.
 
-import gale_physics::constraints::shape_match::{
+import gale_gpu::constraints::shape_match::{
     ShapeSums_3d,
     shape_match_add_3d,
     shape_match_pull_3d,
     shape_match_rigid_3d
 };
-import gale_physics::effects::soft_body::soft_body_total;
+import gale_gpu::effects::soft_body::soft_body_total;
 import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 import workgroup::scratch::scratch_report_exhaustion;
 

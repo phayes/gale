@@ -155,7 +155,7 @@ fn main() -> Result<()> {
 /// List links to modules and subfolders when the folder has no introduction.
 fn list(group: &str, entries: &Entries) -> Result<String> {
     let folder = group.rsplit('/').next().unwrap();
-    let mut page = format!("{HEADER}# `gale_physics::{}`\n\n", group.replace('/', "::"));
+    let mut page = format!("{HEADER}# `gale_gpu::{}`\n\n", group.replace('/', "::"));
     for name in entries.keys() {
         writeln!(page, "- [`{name}`]({folder}/{name}.md)")?;
     }
@@ -489,7 +489,7 @@ fn render(file: &str, source: &str) -> Result<Module> {
     }
     let module = file.trim_end_matches(".wesl").replace('/', "::");
     let mut out =
-        format!("{HEADER}# `gale_physics::{module}`\n\n[Source]({SOURCE}/shaders/{file})\n");
+        format!("{HEADER}# `gale_gpu::{module}`\n\n[Source]({SOURCE}/shaders/{file})\n");
     let intro: Vec<_> = source
         .trim_start()
         .lines()

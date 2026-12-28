@@ -1,8 +1,8 @@
 // Simulate signs swinging in the wind. Each hangs from a fixed beam by its upper edge.
 // A rope limits the swing, and a spring turns the sign back towards the beam's orientation.
 
-import gale_physics::constraints::distance::{PointPair_3d, distance_error_3d};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::constraints::distance::{PointPair_3d, distance_error_3d};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidPose_3d,
     RigidState_3d,
@@ -17,7 +17,7 @@ import gale_physics::dynamics::rigid_body::{
     rigid_step_3d,
     rigid_turn_3d
 };
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 import nibe_gpu::linalg::matrix::positive_definite_solve_3x3;
 import nibe_gpu::math::vector::normalize_or_zero_vec3f;
 import nibe_gpu::transforms::quaternion::{quat_rotate, quat_rotation_vector_between};

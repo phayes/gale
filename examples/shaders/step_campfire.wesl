@@ -1,7 +1,7 @@
 //! Update the flames, pops and firelight. Dispatch one workgroup per frame before updating
 //! the embers, smoke and leaves.
 
-import gale_physics::effects::flame::{flame_light, flame_push, flame_step};
+import gale_gpu::effects::flame::{flame_light, flame_push, flame_step};
 import nibe_gpu::hash::integer::pcg;
 import nibe_gpu::rand::distribution::poisson;
 import package::campfire::{Campfire, campfire_centre, campfire_flame, campfire_reach, campfire_wind};

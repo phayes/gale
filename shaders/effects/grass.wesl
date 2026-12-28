@@ -9,9 +9,9 @@
 //! curve before testing the next point because contact can move it.
 //!
 //! ```wesl
-//! import gale_physics::collision::surface::surface_from_grad_3d;
-//! import gale_physics::dynamics::spring::spring_from_stiffness;
-//! import gale_physics::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve, grass_step};
+//! import gale_gpu::collision::surface::surface_from_grad_3d;
+//! import gale_gpu::dynamics::spring::spring_from_stiffness;
+//! import gale_gpu::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve, grass_step};
 //! import nibe_gpu::animation::spring::SpringState_vec2f;
 //! import nibe_gpu::curve::bezier::quadratic_bezier_point_vec3f;
 //! import nibe_gpu::sdf::gradient::sdf_sphere_grad;
@@ -38,8 +38,8 @@
 //!
 //! Use one length unit throughout and measure time in seconds.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::spring::{SpringParams, anchored_spring_step_vec2f};
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::spring::{SpringParams, anchored_spring_step_vec2f};
 import nibe_gpu::animation::spring::SpringState_vec2f;
 import nibe_gpu::curve::bezier::QuadraticBezier_vec3f;
 
@@ -129,7 +129,7 @@ public fn grass_limit(shape: GrassShape, state: SpringState_vec2f) -> SpringStat
 /// `acceleration / (omega * omega)` along each axis, subject to `grass_limit`.
 ///
 /// Use nonnegative `dt`. Zero applies only `grass_limit` to `state`. Follow the
-/// limits for `spring` and `dt` in `gale_physics::dynamics::spring`. The spring alone
+/// limits for `spring` and `dt` in `gale_gpu::dynamics::spring`. The spring alone
 /// must move the tip by at most 2^60 length units.
 @must_use
 public fn grass_step(

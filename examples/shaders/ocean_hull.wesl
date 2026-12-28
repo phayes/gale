@@ -3,8 +3,8 @@
 //! Measure positions in metres from each object's centre of mass. On the boat, the bow points
 //! along -z, y points up and x points right.
 
-import gale_physics::dynamics::rigid_body::RigidBody_3d;
-import gale_physics::effects::floating::FloatingPart;
+import gale_gpu::dynamics::rigid_body::RigidBody_3d;
+import gale_gpu::effects::floating::FloatingPart;
 
 /// Half the hull length in metres. The bow is at `-half_length` and the stern at
 /// `half_length`.

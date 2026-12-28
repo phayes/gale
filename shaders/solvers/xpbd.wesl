@@ -1,13 +1,13 @@
 //! Solve constraints such as fixed lengths by moving points directly.
 //!
 //! Use this module to write a constraint, or choose one from
-//! `gale_physics::constraints`. A constraint measures an error, such as the extra
+//! `gale_gpu::constraints`. A constraint measures an error, such as the extra
 //! length of a stretched link. Extended position-based dynamics (XPBD) moves points
 //! to reduce the error. You then calculate their velocities from their changes in
 //! position.
 //!
 //! ```wesl
-//! import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+//! import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 //!
 //! // Pull a point back towards the height y = 0 like a soft spring.
 //! fn settle(position: vec3f, inverse_mass: f32, dt: f32) -> vec3f {
@@ -39,7 +39,7 @@
 //!    then move it by `velocity * dt`.
 //! 2. Solve the constraints.
 //! 3. Set the velocity to the new position minus the remembered one, divided by `dt`. For
-//!    points that can touch a surface, `gale_physics::collision::contact::contact_project_3d` does this
+//!    points that can touch a surface, `gale_gpu::collision::contact::contact_project_3d` does this
 //!    and handles the contact.
 //!
 //! ### Stiffness

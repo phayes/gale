@@ -4,8 +4,8 @@
 //! at solid objects. Then run `blend` at full resolution to add the flames to the scene.
 //! Draw three vertices with `screen_vertex` in each pass.
 
-import gale_physics::effects::ember::{blackbody_brightness, blackbody_colour};
-import gale_physics::effects::flame::{flame_bounds, flame_part, flame_sample};
+import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour};
+import gale_gpu::effects::flame::{flame_bounds, flame_part, flame_sample};
 import nibe_gpu::colour::tone_map::tone_map_aces_narkowicz_vec3f;
 import nibe_gpu::geom::box::box_ray_interval_3d;
 import nibe_gpu::hash::float::hash_to_unit_f32;

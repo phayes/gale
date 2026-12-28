@@ -2,7 +2,7 @@
 // On the centre line, speed is 3 (0.5 / r)^(1/3) and heating is 900 (0.5 / r)^(5/3).
 // At horizontal distance d from that line, multiply both by exp(-(d / r)^2).
 
-import gale_physics::fields::plume::{Plume, plume_heating, plume_velocity};
+import gale_gpu::fields::plume::{Plume, plume_heating, plume_velocity};
 
 const upright = Plume(vec2f(0.0), 0.5, 3.0, 900.0);
 const leaning = Plume(vec2f(0.5, -0.2), 0.5, 3.0, 900.0);

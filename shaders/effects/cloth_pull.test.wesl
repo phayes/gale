@@ -1,8 +1,8 @@
 // Check the force on each support. Set the scratch size explicitly in every test so
 // even small workgroups have enough memory for the intended case.
 
-import gale_physics::dynamics::particle::ParticleState_3d;
-import gale_physics::effects::cloth::{
+import gale_gpu::dynamics::particle::ParticleState_3d;
+import gale_gpu::effects::cloth::{
     ClothMaterial,
     ClothOptions,
     cloth_advance,

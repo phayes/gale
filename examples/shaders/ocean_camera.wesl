@@ -1,6 +1,6 @@
 //! Follow the vessel with the camera and keep the foam grid centred on its hull.
 
-import gale_physics::dynamics::rigid_body::RigidState_3d;
+import gale_gpu::dynamics::rigid_body::RigidState_3d;
 import nibe_gpu::transforms::frame::look_at_basis;
 import nibe_gpu::transforms::projection::perspective_matrix_infinite_reversed;
 import nibe_gpu::transforms::quaternion::quat_rotate;

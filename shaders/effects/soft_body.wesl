@@ -1,18 +1,18 @@
 //! Simulate a soft object, such as a jelly or a cushion, with one workgroup per object.
 //!
 //! Each invocation moves its own points. Together they find where the object is and which way it
-//! faces, then each pulls its points back into shape. `gale_physics::constraints::shape_match`
+//! faces, then each pulls its points back into shape. `gale_gpu::constraints::shape_match`
 //! explains the method and its settings. For objects of about eight points, use that module
 //! alone and let each invocation handle a whole object.
 //!
 //! ```wesl
-//! import gale_physics::collision::contact::contact_project_3d;
-//! import gale_physics::collision::surface::SurfaceSample_3d;
-//! import gale_physics::constraints::shape_match::{
+//! import gale_gpu::collision::contact::contact_project_3d;
+//! import gale_gpu::collision::surface::SurfaceSample_3d;
+//! import gale_gpu::constraints::shape_match::{
 //!     ShapeSums_3d, shape_match_add_3d, shape_match_pull_3d, shape_match_rigid_3d
 //! };
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-//! import gale_physics::effects::soft_body::soft_body_total;
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::effects::soft_body::soft_body_total;
 //! import workgroup::context::WorkgroupContext;
 //!
 //! // Drop a jelly on ground at y = 0. Each invocation moves one point of 10 g and radius 2 cm.
@@ -45,7 +45,7 @@
 //!
 //! These functions need the WGSL language feature `unrestricted_pointer_parameters`.
 
-import gale_physics::constraints::shape_match::ShapeSums_3d;
+import gale_gpu::constraints::shape_match::ShapeSums_3d;
 import nibe_gpu::collectives::reduce::reduce_sum_vec4f;
 import workgroup::context::WorkgroupContext;
 

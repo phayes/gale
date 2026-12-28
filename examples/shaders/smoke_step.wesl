@@ -6,7 +6,7 @@
 //! two gas textures so each pass writes to a separate output. Use linear filtering with
 //! clamp-to-edge addressing and run one invocation per cell.
 
-import gale_physics::solvers::gas::{gas_departure, gas_fade, gas_lift, gas_move_velocity, gas_open, gas_wall};
+import gale_gpu::solvers::gas::{gas_departure, gas_fade, gas_lift, gas_move_velocity, gas_open, gas_wall};
 import nibe_gpu::noise::gradient::gradient_noise_3d;
 import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
 import package::smoke_scene::{SmokeStep, solid_surface};

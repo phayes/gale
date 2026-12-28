@@ -27,9 +27,9 @@ cloth and rigged trees also use memory shared by a workgroup, as
 This shader moves balls through the air and bounces them off the ground:
 
 ```wesl
-import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 
 @group(0) @binding(0) var<uniform> dt: f32;
 @group(0) @binding(1) var<storage, read_write> balls: array<ParticleState_3d>;

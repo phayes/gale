@@ -2,7 +2,7 @@
 // columns, then write the surface normal and foam coverage for each output point.
 
 public import workgroup::context::WORKGROUP_SIZE;
-import gale_physics::effects::ocean::{
+import gale_gpu::effects::ocean::{
     OceanFoam,
     OceanSea,
     OceanSurface,

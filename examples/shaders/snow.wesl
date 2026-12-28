@@ -9,7 +9,7 @@
 //!
 //! Start with zeroed buffers for untouched snow.
 
-import gale_physics::effects::soft_ground::{
+import gale_gpu::effects::soft_ground::{
     GroundCell,
     GroundMaterial,
     ground_open,

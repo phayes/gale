@@ -1,12 +1,12 @@
 //! Draw the ground, capsule and simulated objects from the latest state buffers. The
 //! vertex shaders build the geometry without advancing the simulation.
 
-import gale_physics::dynamics::particle::ParticleState_3d;
-import gale_physics::effects::ember::{blackbody_brightness, blackbody_colour};
-import gale_physics::effects::grass::{GrassShape, grass_curve};
-import gale_physics::effects::vegetation::{VegetationCell, vegetation_bend};
-import gale_physics::effects::ripples::RippleCell;
-import gale_physics::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
+import gale_gpu::dynamics::particle::ParticleState_3d;
+import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour};
+import gale_gpu::effects::grass::{GrassShape, grass_curve};
+import gale_gpu::effects::vegetation::{VegetationCell, vegetation_bend};
+import gale_gpu::effects::ripples::RippleCell;
+import gale_gpu::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
 import nibe_gpu::animation::spring::{SpringState_vec2f, SpringState_vec3f};
 import nibe_gpu::colour::transfer::srgb_encode_vec3f;
 import nibe_gpu::curve::bezier::{quadratic_bezier_point_vec3f, quadratic_bezier_tangent_vec3f};

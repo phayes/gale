@@ -1,6 +1,6 @@
 // Use one set of physical spring settings to advance both 2D and 3D states.
 
-import gale_physics::dynamics::spring::{
+import gale_gpu::dynamics::spring::{
     SpringParams,
     anchored_spring_step_vec2f,
     anchored_spring_step_vec3f,

@@ -2,16 +2,16 @@
 // frame with y up and z towards the bow. Lengths are in metres and masses in kilograms.
 // `examples/build_rigging.rs` defines the mast and writes the test buffers.
 
-import gale_physics::constraints::joint::JointSettings_3d;
-import gale_physics::dynamics::moving_frame::MovingFrame_3d;
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::constraints::joint::JointSettings_3d;
+import gale_gpu::dynamics::moving_frame::MovingFrame_3d;
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidState_3d,
     rigid_load_add_3d,
     rigid_point_position_3d
 };
-import gale_physics::effects::rigging::{
+import gale_gpu::effects::rigging::{
     Rigging,
     RiggingDamping,
     RiggingJoint,

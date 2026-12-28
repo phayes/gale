@@ -1,4 +1,4 @@
-import gale_physics::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
+import gale_gpu::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
 
 // The squared width is 0.3^2 + 4 * 0.02 * 2 = 0.25, so the width is 0.5 m.
 // Starting at zero gives sqrt(4 * 0.01 * 9) = 0.6 m. With no spread the width stays at 0.2 m.

@@ -1,11 +1,11 @@
 //! Simulate fireballs and large, rolling fires by burning fuel in a grid of gas.
 //!
 //! Call `fire_step` once per cell to burn fuel and update the smoke and temperature.
-//! Use `gale_physics::solvers::gas` to move the gas through the grid. For a candle or campfire,
-//! `gale_physics::effects::flame` costs much less to run.
+//! Use `gale_gpu::solvers::gas` to move the gas through the grid. For a candle or campfire,
+//! `gale_gpu::effects::flame` costs much less to run.
 //!
 //! ```wesl
-//! import gale_physics::effects::fire::{FireMaterial, FireStep, fire_step};
+//! import gale_gpu::effects::fire::{FireMaterial, FireStep, fire_step};
 //!
 //! // Burn a mixture of petrol vapour and air, about 290 K (17 °C) before it catches fire.
 //! fn burn(gas: vec4f, dt: f32) -> FireStep {
@@ -39,7 +39,7 @@
 //! ### Let the gas expand
 //!
 //! Hot gas takes up more space. To make room for it, call `fire_step` before the pressure
-//! updates in `gale_physics::solvers::gas`. Subtract each cell's `expansion` from its net
+//! updates in `gale_gpu::solvers::gas`. Subtract each cell's `expansion` from its net
 //! outflow (how much more air leaves than enters) before adjusting pressure. The pressure
 //! then pushes air out at the rate the gas expands.
 //!
@@ -53,10 +53,10 @@
 //!
 //! At each sample along a view ray, estimate the fraction of light the smoke blocks.
 //! Multiply that fraction by both `blackbody_colour` and `blackbody_brightness` from
-//! `gale_physics::effects::ember`. Use the gas temperature in kelvin for both functions.
+//! `gale_gpu::effects::ember`. Use the gas temperature in kelvin for both functions.
 //! Cold smoke then looks dark and hot soot glows.
 
-import gale_physics::effects::ember::ember_cool;
+import gale_gpu::effects::ember::ember_cool;
 import nibe_gpu::math::float::stable::expm1_f32;
 
 /// Settings that control when fuel ignites, what it releases and how quickly the gas cools.

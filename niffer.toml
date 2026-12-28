@@ -2,7 +2,7 @@
 # a GPU. Run `niffer test` to execute the `*.test.wesl` tests on a GPU.
 
 [library]
-name = "gale_physics"
+name = "gale_gpu"
 
 # Test against the versions Cargo resolves, not the sibling checkouts that
 # wesl.toml names.

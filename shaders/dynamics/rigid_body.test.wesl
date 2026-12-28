@@ -1,7 +1,7 @@
 // Each test explains how to work out the expected motion or load independently.
 
-import gale_physics::constraints::distance::{PointPair_3d, distance_error_3d};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::constraints::distance::{PointPair_3d, distance_error_3d};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,
@@ -19,7 +19,7 @@ import gale_physics::dynamics::rigid_body::{
     rigid_step_3d,
     rigid_turn_3d
 };
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 import nibe_gpu::linalg::matrix::positive_definite_solve_3x3;
 import nibe_gpu::math::float::comparison::{
     approx_eq_abs_f32,

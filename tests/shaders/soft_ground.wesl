@@ -1,7 +1,7 @@
 // Press a ball and a log into sand in one pass, then spread the displaced sand in a separate
 // pass.
 
-import gale_physics::effects::soft_ground::{
+import gale_gpu::effects::soft_ground::{
     GroundCell,
     GroundMaterial,
     ground_open,

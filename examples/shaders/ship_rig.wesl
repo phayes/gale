@@ -1,9 +1,9 @@
 //! Move the masts and the poles that carry the sails. Let joints and ropes break under load.
 
 public import workgroup::context::WORKGROUP_SIZE;
-import gale_physics::constraints::joint::joint_angles_3d;
-import gale_physics::dynamics::moving_frame::moving_frame_rigid_load_3d;
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::constraints::joint::joint_angles_3d;
+import gale_gpu::dynamics::moving_frame::moving_frame_rigid_load_3d;
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,
@@ -12,8 +12,8 @@ import gale_physics::dynamics::rigid_body::{
     rigid_load_add_3d,
     rigid_point_position_3d
 };
-import gale_physics::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
-import gale_physics::effects::rigging::{
+import gale_gpu::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
+import gale_gpu::effects::rigging::{
     Rigging,
     RiggingContact,
     RiggingDamping,

@@ -1,6 +1,6 @@
 // For each offset from the fire, store the added velocity in xyz and the temperature rise in w.
 
-import gale_physics::fields::plume::{Plume, plume_heating, plume_velocity};
+import gale_gpu::fields::plume::{Plume, plume_heating, plume_velocity};
 
 @group(0) @binding(0) var<uniform> plume: Plume;
 @group(0) @binding(1) var<storage> offsets: array<vec4f>;

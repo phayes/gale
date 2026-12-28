@@ -1,8 +1,8 @@
 //! Share the same camera, wind and moving capsule across all effects. The ground lies
 //! at y = 0 and the y axis points up.
 
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
-import gale_physics::fields::wind::Wind;
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
+import gale_gpu::fields::wind::Wind;
 import nibe_gpu::hash::float::hash_to_unit_vec3f;
 import nibe_gpu::hash::integer::pcg3d;
 import nibe_gpu::sdf::gradient::sdf_capsule_grad_3d;

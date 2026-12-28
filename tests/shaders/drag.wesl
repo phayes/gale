@@ -1,6 +1,6 @@
 // Compute drag rates for the same relative velocity in the xy plane and in 3D.
 
-import gale_physics::dynamics::drag::{quadratic_drag_rate_2d, quadratic_drag_rate_3d};
+import gale_gpu::dynamics::drag::{quadratic_drag_rate_2d, quadratic_drag_rate_3d};
 
 @group(0) @binding(0) var<storage> velocities: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> rates: array<vec2f>;

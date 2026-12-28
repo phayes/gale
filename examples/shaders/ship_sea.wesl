@@ -1,6 +1,6 @@
 //! Draw the sky and the sea around the ship.
 
-import gale_physics::dynamics::rigid_body::RigidState_3d;
+import gale_gpu::dynamics::rigid_body::RigidState_3d;
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_rotate};
 import package::ocean_surface::{
     HullEffect,

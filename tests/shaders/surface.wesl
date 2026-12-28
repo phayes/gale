@@ -1,7 +1,7 @@
 // Sample spinning objects and a floor in both dimensions to exercise every public
 // surface function.
 
-import gale_physics::collision::surface::{
+import gale_gpu::collision::surface::{
     SurfaceSample_2d,
     SurfaceSample_3d,
     rigid_point_velocity_2d,

@@ -1,7 +1,7 @@
 // The comments show the hand calculations where available. Other expected loads come from an
 // independent calculation in double precision.
 
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,
@@ -9,7 +9,7 @@ import gale_physics::dynamics::rigid_body::{
     rigid_load_add_3d,
     rigid_step_3d
 };
-import gale_physics::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
+import gale_gpu::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
 import nibe_gpu::math::float::comparison::{approx_eq_abs_vec3f, approx_eq_rel_f32};
 import nibe_gpu::transforms::quaternion::quat_rotate;
 

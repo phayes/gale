@@ -1,10 +1,10 @@
 // Check small structures against independent predictions. See `rigging_mast.test.wesl` for a full
 // ship's mast.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::constraints::joint::JointSettings_3d;
-import gale_physics::dynamics::moving_frame::{MovingFrame_3d, moving_frame_3d, moving_frame_rigid_load_3d};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::constraints::joint::JointSettings_3d;
+import gale_gpu::dynamics::moving_frame::{MovingFrame_3d, moving_frame_3d, moving_frame_rigid_load_3d};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,
@@ -13,7 +13,7 @@ import gale_physics::dynamics::rigid_body::{
     rigid_point_position_3d,
     rigid_step_3d
 };
-import gale_physics::effects::rigging::{
+import gale_gpu::effects::rigging::{
     Rigging,
     RiggingContact,
     RiggingDamping,

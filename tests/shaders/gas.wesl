@@ -6,7 +6,7 @@
 // Alternate between two velocity textures and two gas textures so a pass never
 // samples the texture it writes. Start pressure at zero and keep it between steps.
 
-import gale_physics::solvers::gas::{
+import gale_gpu::solvers::gas::{
     GasMaterial,
     gas_departure,
     gas_fade,

@@ -1,13 +1,13 @@
 // Simulate swinging doors on movable posts and report each door's opening angle.
 
-import gale_physics::constraints::joint::{
+import gale_gpu::constraints::joint::{
     JointEnd_3d,
     JointSettings_3d,
     joint_angles_3d,
     joint_push_3d,
     joint_twist_3d
 };
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidState_3d,

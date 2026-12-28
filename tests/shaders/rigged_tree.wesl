@@ -1,8 +1,8 @@
 // Simulate one tree per workgroup for one frame. Apply wind, correct ground
 // collisions and store each point's position.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::effects::rigged_tree::{
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::effects::rigged_tree::{
     RiggedTreePoint,
     rigged_tree_begin,
     rigged_tree_connect,

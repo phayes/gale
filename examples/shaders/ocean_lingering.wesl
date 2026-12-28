@@ -3,7 +3,7 @@
 //! Wrap the grid at the texture edges so each patch of water still in range keeps its texture
 //! location. Its foam can then fade over several frames.
 
-import gale_physics::effects::ocean::{OceanFoam, OceanSurface, ocean_foam_step, ocean_fold, ocean_surface_add};
+import gale_gpu::effects::ocean::{OceanFoam, OceanSurface, ocean_foam_step, ocean_fold, ocean_surface_add};
 import package::ocean_sample::{stored_surface, tile_uv};
 import package::ocean_scene::{OceanScene, View, foam_cells, foam_spacing};
 

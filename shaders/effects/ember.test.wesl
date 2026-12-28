@@ -3,7 +3,7 @@
 // For colour and brightness, the reference calculation weighted Planck's spectrum by the
 // CIE 1931 standard observer table at 10 nm intervals.
 
-import gale_physics::effects::ember::{blackbody_brightness, blackbody_colour, ember_cool};
+import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour, ember_cool};
 import nibe_gpu::math::float::comparison::approx_eq_abs_vec3f;
 
 // Returns the temperature after `duration` seconds, taken in equal steps.

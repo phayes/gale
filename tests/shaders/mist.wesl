@@ -1,7 +1,7 @@
 // Run `recover` once per cell in a horizontal slice over flat ground. It updates the
 // density in place and records how far each cell remains from normal.
 
-import gale_physics::effects::mist::{MistLayer, mist_density, mist_refill};
+import gale_gpu::effects::mist::{MistLayer, mist_density, mist_refill};
 
 struct Slice {
     // Total wind displacement along x and z in the layer's length units.

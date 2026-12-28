@@ -24,9 +24,9 @@ the blast, dust within five metres of the door gets an outward push.
 Beyond that distance the wind still carries it along.
 
 ```wesl
-import gale_physics::fields::wind::{Wind, wind_velocity};
-import gale_physics::fields::force::radial_acceleration;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::fields::wind::{Wind, wind_velocity};
+import gale_gpu::fields::force::radial_acceleration;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 
 fn scatter(dust: ParticleState_3d, door: vec3f, wind: Wind, dt: f32) -> ParticleState_3d {
     let air = wind_velocity(dust.position, wind);

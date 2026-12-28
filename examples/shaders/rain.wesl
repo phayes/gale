@@ -4,9 +4,9 @@
 //! steps to reduce overlap with the surface. Start with a zeroed buffer so every drop
 //! spawns on the first update.
 
-import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-import gale_physics::dynamics::drag::quadratic_drag_rate_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+import gale_gpu::dynamics::drag::quadratic_drag_rate_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 import package::breeze::scene_wind;
 import package::obstacles::obstacle_surface;
 import package::scene::{Scene, field_size, gravity, random};

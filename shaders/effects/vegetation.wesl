@@ -2,7 +2,7 @@
 //!
 //! When drawing each blade, use the bends of nearby sample plants to find its bend. The cost of
 //! updating the simulation depends on the grid size, so you can draw many blades per cell. For
-//! individual blades up close, use `gale_physics::effects::grass`.
+//! individual blades up close, use `gale_gpu::effects::grass`.
 //!
 //! Plants spring back after something passes. They can also stay trampled for a while, so
 //! that people and animals leave a path.
@@ -11,10 +11,10 @@
 //! plants. A cell never reads its neighbours, so one buffer is enough.
 //!
 //! ```wesl
-//! import gale_physics::collision::surface::surface_from_grad_3d;
-//! import gale_physics::dynamics::spring::SpringParams;
-//! import gale_physics::effects::grass::{GrassContactLimits, grass_contact, grass_curve};
-//! import gale_physics::effects::vegetation::{VegetationCell, vegetation_shape, vegetation_step, vegetation_trample};
+//! import gale_gpu::collision::surface::surface_from_grad_3d;
+//! import gale_gpu::dynamics::spring::SpringParams;
+//! import gale_gpu::effects::grass::{GrassContactLimits, grass_contact, grass_curve};
+//! import gale_gpu::effects::vegetation::{VegetationCell, vegetation_shape, vegetation_step, vegetation_trample};
 //! import nibe_gpu::curve::bezier::quadratic_bezier_point_vec3f;
 //! import nibe_gpu::sdf::gradient::sdf_sphere_grad;
 //!
@@ -72,9 +72,9 @@
 //! Keep both `dt * recovery` and `dt * rate` for trampling well below 1, for example below 0.1.
 //! Longer steps can change the shape of the path.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_step};
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_step};
 import nibe_gpu::animation::spring::SpringState_vec2f;
 
 /// The current motion and resting bend of the sample plant in one grid cell.
@@ -89,7 +89,7 @@ public struct VegetationCell {
 
 /// Returns an upright sample blade rooted at `root`, with y pointing up. Use a positive
 /// `length`. Pass the shape to `vegetation_step` and the contact functions in
-/// `gale_physics::effects::grass`.
+/// `gale_gpu::effects::grass`.
 ///
 /// Use one length for the whole grid, such as the average height of the plants.
 @must_use
@@ -102,7 +102,7 @@ public fn vegetation_shape(root: vec3f, length: f32) -> GrassShape {
 ///
 /// Use `shape` from `vegetation_shape`. Pass wind as an `acceleration` in length units per
 /// second squared and use nonnegative `dt`. The spring, time step and bend limits of
-/// `gale_physics::effects::grass::grass_step` apply. Also keep `spring.omega` at least 1e-12
+/// `gale_gpu::effects::grass::grass_step` apply. Also keep `spring.omega` at least 1e-12
 /// and `spring.omega * spring.omega * shape.length` below 1e38.
 ///
 /// `recovery` is how fast the lean fades, per second. Must be nonnegative. After
@@ -134,7 +134,7 @@ public fn vegetation_step(
 /// contact radius in length units and a nonnegative `dt`. Surface velocity has no effect. If
 /// `surface.distance >= radius`, the whole cell stays unchanged, even beyond the bend limit.
 ///
-/// The same contact and bend limits as in `gale_physics::effects::grass::grass_contact` apply.
+/// The same contact and bend limits as in `gale_gpu::effects::grass::grass_contact` apply.
 /// A deep overlap may remain at maximum bend. A push straight down on an upright resting plant
 /// leaves no trail, even if wind bends the moving plant.
 ///
@@ -163,7 +163,7 @@ public fn vegetation_trample(
 }
 
 /// Returns a blade's tip offset along its own side and forward axes, in length units. Pass it
-/// to `gale_physics::effects::grass::grass_curve` with the same `shape`.
+/// to `gale_gpu::effects::grass::grass_curve` with the same `shape`.
 ///
 /// For `bend`, interpolate `sway.position` at the blade's root. Use the same positive
 /// `grid_length` you passed to `vegetation_shape`. Upright blades can face any direction and

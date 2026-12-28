@@ -1,8 +1,8 @@
 // Sample many moments to check the average shape and motion of a flickering flame.
 // Check lean, flicker and parting against independently calculated values.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::effects::flame::{
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::effects::flame::{
     Flame,
     FlameState,
     flame_bounds,

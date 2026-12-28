@@ -1,7 +1,7 @@
 // Step 2D and 3D particles through wind, then apply a second step with plate drag to
 // the 3D result.
 
-import gale_physics::dynamics::particle::{
+import gale_gpu::dynamics::particle::{
     ParticleState_2d,
     ParticleState_3d,
     particle_step_2d,

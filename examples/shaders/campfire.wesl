@@ -1,8 +1,8 @@
 //! Share the campfire's motion and light across the scene. Embers, smoke and leaves all
 //! sample the same rising air.
 
-import gale_physics::effects::flame::{Flame, FlameState};
-import gale_physics::fields::plume::{Plume, plume_velocity};
+import gale_gpu::effects::flame::{Flame, FlameState};
+import gale_gpu::fields::plume::{Plume, plume_velocity};
 import package::breeze::scene_wind;
 import package::scene::Scene;
 

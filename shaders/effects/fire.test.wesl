@@ -1,4 +1,4 @@
-import gale_physics::effects::fire::{FireMaterial, FireStep, fire_step};
+import gale_gpu::effects::fire::{FireMaterial, FireStep, fire_step};
 
 // With no cooling and a burn rate of 2 × ln 2 per second, the fraction of burnable fuel
 // left after 0.5 s is exp(-2 × ln 2 × 0.5) = 0.5.

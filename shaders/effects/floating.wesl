@@ -5,12 +5,12 @@
 //! 1. Sample the water height and velocity at the horizontal position of each box's centre.
 //! 2. Call `floating_part_load` for each box. Add the forces and their turning effects
 //!    with `rigid_load_add_3d`.
-//! 3. Pass the total to `rigid_step_3d` from `gale_physics::dynamics::rigid_body` once.
+//! 3. Pass the total to `rigid_step_3d` from `gale_gpu::dynamics::rigid_body` once.
 //!
 //! This example splits a raft down the middle so a wave can lift one side more than the other.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::rigid_body::{
+//! import gale_gpu::dynamics::rigid_body::{
 //!     RigidBody_3d,
 //!     RigidLoad_3d,
 //!     RigidState_3d,
@@ -18,7 +18,7 @@
 //!     rigid_point_position_3d,
 //!     rigid_step_3d
 //! };
-//! import gale_physics::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
+//! import gale_gpu::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
 //!
 //! // The raft measures 2 by 0.5 by 3 m and has a mass of 1200 kg. Each box covers one side.
 //! const raft = RigidBody_3d(1.0 / vec3f(925.0, 1300.0, 425.0), 1.0 / 1200.0);
@@ -84,8 +84,8 @@
 //! Watch for thin plates hitting the water flat. At 6 m/s, a plate 1 cm thick with a drag
 //! coefficient of 1 has a drag rate of 300 per second before the mass adjustment.
 
-import gale_physics::collision::surface::rigid_point_velocity_3d;
-import gale_physics::dynamics::rigid_body::{RigidLoad_3d, RigidState_3d, rigid_force_at_3d, rigid_load_add_3d};
+import gale_gpu::collision::surface::rigid_point_velocity_3d;
+import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, RigidState_3d, rigid_force_at_3d, rigid_load_add_3d};
 import nibe_gpu::transforms::quaternion::quat_to_mat3;
 
 /// One box of an object's hull.

@@ -1,7 +1,7 @@
 // Update ripples from a moving ball. Reflect waves on three sides and damp them on the fourth
 // to suggest open water.
 
-import gale_physics::effects::ripples::{
+import gale_gpu::effects::ripples::{
     RippleCell,
     RippleMaterial,
     ripple_edge_damping,

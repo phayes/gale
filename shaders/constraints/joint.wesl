@@ -14,8 +14,8 @@
 //! hangs from a post that can move too.
 //!
 //! ```wesl
-//! import gale_physics::constraints::joint::{JointEnd_3d, JointSettings_3d, joint_push_3d, joint_twist_3d};
-//! import gale_physics::dynamics::rigid_body::{
+//! import gale_gpu::constraints::joint::{JointEnd_3d, JointSettings_3d, joint_push_3d, joint_twist_3d};
+//! import gale_gpu::dynamics::rigid_body::{
 //!     RigidBody_3d, RigidLoad_3d, RigidState_3d, rigid_force_at_3d, rigid_shift_3d
 //! };
 //! import nibe_gpu::transforms::quaternion::quat_rotate;
@@ -55,7 +55,7 @@
 //! }
 //! ```
 //!
-//! Use `gale_physics::effects::rigging` for several joints and ropes on the same bodies.
+//! Use `gale_gpu::effects::rigging` for several joints and ropes on the same bodies.
 //!
 //! ### Make a joint springy
 //!
@@ -68,7 +68,7 @@
 //! `L / (3 * E * I)` per unit of torque at the foot.
 //!
 //! Divide the push by `dt * dt` to get the joint force. Divide the twist by `dt * dt` to get the
-//! torque. See `gale_physics::solvers::xpbd` for how step length affects compliance.
+//! torque. See `gale_gpu::solvers::xpbd` for how step length affects compliance.
 //!
 //! ### Accuracy
 //!
@@ -76,7 +76,7 @@
 //! shorter steps to reduce gaps. Solve ropes before joints and leave the joint with the most
 //! visible gap until last.
 
-import gale_physics::dynamics::rigid_body::{RigidBody_3d, RigidPose_3d, rigid_inverse_mass_matrix_3d};
+import gale_gpu::dynamics::rigid_body::{RigidBody_3d, RigidPose_3d, rigid_inverse_mass_matrix_3d};
 import nibe_gpu::linalg::matrix::positive_definite_solve_3x3;
 import nibe_gpu::linalg::solve::positive_definite_solve_2x2;
 import nibe_gpu::math::consts::{pi, tau};
@@ -174,7 +174,7 @@ public fn joint_angles_3d(a: vec4f, b: vec4f, settings: JointSettings_3d) -> Joi
 /// - Within about 0.045 radians of a half-turn bend, the joint leaves twist alone.
 ///
 /// Solve once per step. Pass a positive step length `dt` in seconds. The limits in
-/// `gale_physics::solvers::xpbd` apply.
+/// `gale_gpu::solvers::xpbd` apply.
 @must_use
 public fn joint_twist_3d(a: JointEnd_3d, b: JointEnd_3d, settings: JointSettings_3d, dt: f32) -> vec3f {
     // Measuring either angle requires both an axis and a reference orientation.
@@ -248,8 +248,8 @@ public fn joint_twist_3d(a: JointEnd_3d, b: JointEnd_3d, settings: JointSettings
 /// - `compliance` sets the separation per unit of force. Zero closes the gap.
 /// - `dt` must be positive and gives the step length in seconds.
 ///
-/// Solve once per step. Observe the limits in `gale_physics::solvers::xpbd` and
-/// `gale_physics::dynamics::rigid_body::rigid_inverse_mass_matrix_3d`.
+/// Solve once per step. Observe the limits in `gale_gpu::solvers::xpbd` and
+/// `gale_gpu::dynamics::rigid_body::rigid_inverse_mass_matrix_3d`.
 @must_use
 public fn joint_push_3d(a: JointEnd_3d, b: JointEnd_3d, compliance: f32, dt: f32) -> vec3f {
     if a.body.inverse_mass + b.body.inverse_mass <= 0.0 {

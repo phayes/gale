@@ -1,8 +1,8 @@
 // Derive rates by hand from vector lengths and compare motion with the exact solution
 // for quadratic drag.
 
-import gale_physics::dynamics::drag::{quadratic_drag_rate_2d, quadratic_drag_rate_3d};
-import gale_physics::dynamics::particle::{ParticleState_2d, particle_step_2d};
+import gale_gpu::dynamics::drag::{quadratic_drag_rate_2d, quadratic_drag_rate_3d};
+import gale_gpu::dynamics::particle::{ParticleState_2d, particle_step_2d};
 
 // The speeds are sqrt(9 + 16) = 5 and sqrt(4 + 9 + 36) = 7. Multiplying by 0.5 and 0.25
 // gives 2.5 and 1.75. Zero relative speed gives zero drag.

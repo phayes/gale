@@ -1,8 +1,8 @@
 // Simulate grass beside a wall to check that every public grass function links.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::grass::{
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::grass::{
     GrassContactLimits,
     GrassShape,
     grass_contact,

@@ -10,7 +10,7 @@
 //! `push_gas`. Finish by balancing the flow. The shared `gas_passes` shader
 //! measures rotation and balances the flow.
 
-import gale_physics::solvers::gas::{gas_open, gas_wall};
+import gale_gpu::solvers::gas::{gas_open, gas_wall};
 import package::gas_grid::{step_along, swirl_push, touches_inside};
 import package::mist_scene::{
     MistStep,

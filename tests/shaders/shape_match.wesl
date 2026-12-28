@@ -1,8 +1,8 @@
 // Drop jelly cubes on the ground, one per invocation.
 
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::constraints::shape_match::{
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::constraints::shape_match::{
     ShapeSums_3d,
     shape_match_add_3d,
     shape_match_goal_3d,
@@ -12,7 +12,7 @@ import gale_physics::constraints::shape_match::{
     shape_match_rigid_3d,
     shape_match_stretchy_3d
 };
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 
 const corner_count = 8u;
 

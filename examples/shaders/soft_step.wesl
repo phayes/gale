@@ -9,9 +9,9 @@
 //! `WORKGROUP_SIZE` to at least 128 and `SCRATCH_SIZE` to four 32-bit words per
 //! invocation when creating the pipeline.
 
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_nearest_3d};
-import gale_physics::constraints::shape_match::{
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_nearest_3d};
+import gale_gpu::constraints::shape_match::{
     ShapePose_3d,
     ShapeSums_3d,
     shape_match_add_3d,
@@ -21,8 +21,8 @@ import gale_physics::constraints::shape_match::{
     shape_match_rigid_3d,
     shape_match_stretchy_3d
 };
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-import gale_physics::effects::soft_body::soft_body_total;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::effects::soft_body::soft_body_total;
 import package::soft_scene::{
     GroupPose,
     RestPoint,

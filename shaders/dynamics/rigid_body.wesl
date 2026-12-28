@@ -5,7 +5,7 @@
 //! effects, then call `rigid_step_3d` once for the body.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::rigid_body::{RigidBody_3d, RigidState_3d, rigid_force_at_3d, rigid_step_3d};
+//! import gale_gpu::dynamics::rigid_body::{RigidBody_3d, RigidState_3d, rigid_force_at_3d, rigid_step_3d};
 //! import nibe_gpu::transforms::quaternion::quat_rotate;
 //!
 //! // The plank measures 2 by 0.1 by 0.3 m and has a mass of 30 kg.
@@ -28,12 +28,12 @@
 //! Coordinates are right-handed. The scene's axes stay fixed. The body's own axes turn with
 //! it and meet at its centre of mass, the point where it would balance.
 //! To find the velocity of a point on the body, use
-//! `gale_physics::collision::surface::rigid_point_velocity_3d`.
+//! `gale_gpu::collision::surface::rigid_point_velocity_3d`.
 //!
 //! ### Hold bodies together
 //!
 //! A joint or rope limits how a body can move. This limit is called a constraint.
-//! To enforce it with `gale_physics::solvers::xpbd`, follow these steps.
+//! To enforce it with `gale_gpu::solvers::xpbd`, follow these steps.
 //!
 //! 1. Call `rigid_step_3d` to predict where the body would move freely.
 //! 2. Measure how far the body has moved past the limit. Use `rigid_inverse_mass_at_3d`
@@ -45,8 +45,8 @@
 //! mass along the sign's axes and give `hook` as a position in the scene.
 //!
 //! ```wesl
-//! import gale_physics::constraints::distance::{PointPair_3d, distance_error_3d};
-//! import gale_physics::dynamics::rigid_body::{
+//! import gale_gpu::constraints::distance::{PointPair_3d, distance_error_3d};
+//! import gale_gpu::dynamics::rigid_body::{
 //!     RigidBody_3d,
 //!     RigidLoad_3d,
 //!     RigidState_3d,
@@ -55,7 +55,7 @@
 //!     rigid_push_3d,
 //!     rigid_step_3d
 //! };
-//! import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+//! import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 //! import nibe_gpu::transforms::quaternion::quat_rotate;
 //!
 //! // Let the sign swing from a fixed hook.
@@ -258,7 +258,7 @@ public fn rigid_step_3d(
 /// - Give `direction` along the scene's axes. Usually it has length one. The result scales
 ///   with the square of its length, so a zero vector gives zero.
 ///
-/// For `gale_physics::solvers::xpbd`, you can pass a constraint's gradient directly as
+/// For `gale_gpu::solvers::xpbd`, you can pass a constraint's gradient directly as
 /// `direction`. The gradient points where the error grows fastest and its length gives the
 /// rate of growth. Use the result as `weight_sum`, adding both results for two bodies.
 @must_use
@@ -316,7 +316,7 @@ public fn rigid_inverse_mass_matrix_3d(pose: RigidPose_3d, body: RigidBody_3d, o
 /// the square of the vector's length.
 ///
 /// For a constraint that only turns bodies, use the result as `weight_sum` in
-/// `gale_physics::solvers::xpbd`. Add the two results if the constraint joins two bodies.
+/// `gale_gpu::solvers::xpbd`. Add the two results if the constraint joins two bodies.
 @must_use
 public fn rigid_inverse_inertia_3d(pose: RigidPose_3d, body: RigidBody_3d, axis: vec3f) -> f32 {
     let own = quat_rotate(quat_conjugate(pose.orientation), axis);
@@ -329,7 +329,7 @@ public fn rigid_inverse_inertia_3d(pose: RigidPose_3d, body: RigidBody_3d, axis:
 ///
 /// - Measure `offset` from the centre of mass to the point along the scene's axes.
 /// - Give `push` along the scene's axes in mass times length. With
-///   `gale_physics::solvers::xpbd`, multiply the solver's multiplier change by the
+///   `gale_gpu::solvers::xpbd`, multiply the solver's multiplier change by the
 ///   constraint's gradient to get `push`.
 ///
 /// The centre of mass moves by `inverse_mass * push`. For small turns, you can also predict
@@ -346,7 +346,7 @@ public fn rigid_push_3d(pose: RigidPose_3d, body: RigidBody_3d, offset: vec3f, p
 /// correct the body's orientation without moving its centre.
 ///
 /// Give `twist` along the scene's axes. Its direction gives the twist axis and its length
-/// is in mass times length squared. With `gale_physics::solvers::xpbd`, multiply the solver's
+/// is in mass times length squared. With `gale_gpu::solvers::xpbd`, multiply the solver's
 /// multiplier change by the axis to get `twist`.
 ///
 /// The requested turn in radians is the body's inverse inertia applied to `twist`.
@@ -366,7 +366,7 @@ public fn rigid_turn_3d(pose: RigidPose_3d, body: RigidBody_3d, twist: vec3f) ->
 /// Use this when one constraint acts at several points on a body, such as a rope passing over two
 /// pulleys on the same body. Sum `rigid_force_at_3d(offset, gradient)` over those points and pass
 /// the combined load. Add the results for all bodies to get `weight_sum` for
-/// `gale_physics::solvers::xpbd`. For one point, `rigid_inverse_mass_at_3d` gives the same
+/// `gale_gpu::solvers::xpbd`. For one point, `rigid_inverse_mass_at_3d` gives the same
 /// result.
 @must_use
 public fn rigid_inverse_mass_along_3d(pose: RigidPose_3d, body: RigidBody_3d, load: RigidLoad_3d) -> f32 {

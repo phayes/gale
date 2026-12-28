@@ -5,7 +5,7 @@
 // For reference components near 4, a tolerance of 4e-6 allows about 8 ULP for the
 // exponential and additions.
 
-import gale_physics::dynamics::particle::{
+import gale_gpu::dynamics::particle::{
     ParticleState_2d,
     ParticleState_3d,
     particle_step_2d,

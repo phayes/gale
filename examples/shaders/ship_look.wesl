@@ -1,6 +1,6 @@
 //! Light and shadow for everything drawn on the ship.
 
-import gale_physics::dynamics::rigid_body::{RigidPose_3d, RigidState_3d, rigid_point_position_3d};
+import gale_gpu::dynamics::rigid_body::{RigidPose_3d, RigidState_3d, rigid_point_position_3d};
 import nibe_gpu::transforms::quaternion::quat_rotate;
 import package::ocean_scene::{OceanScene, View};
 import package::ocean_sky::{clear_sky, exposed, in_haze, sun, sunlight};

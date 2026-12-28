@@ -1,6 +1,6 @@
 // Sample an outward push from the origin and a swirl around the y axis at each point.
 
-import gale_physics::fields::force::{radial_acceleration, vortex_velocity};
+import gale_gpu::fields::force::{radial_acceleration, vortex_velocity};
 
 @group(0) @binding(0) var<storage> points: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> accelerations: array<vec4f>;

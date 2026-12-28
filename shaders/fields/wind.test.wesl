@@ -2,7 +2,7 @@
 // `misc/tools/references/noise/periodic.py` and `curl.py`. The other tests check
 // how the wind varies across the scene and over time.
 
-import gale_physics::fields::wind::{
+import gale_gpu::fields::wind::{
     Wind,
     wind_advance,
     wind_tile_texel,

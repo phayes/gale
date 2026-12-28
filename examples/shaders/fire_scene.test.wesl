@@ -1,7 +1,7 @@
 import demo::fire_scene::{FireSettings, burn_cell};
 import demo::smoke_scene::SmokeStep;
-import gale_physics::effects::fire::FireMaterial;
-import gale_physics::solvers::gas::GasMaterial;
+import gale_gpu::effects::fire::FireMaterial;
+import gale_gpu::solvers::gas::GasMaterial;
 
 @group(1) @binding(0) var gas_out: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(1) var gas: texture_3d<f32>;

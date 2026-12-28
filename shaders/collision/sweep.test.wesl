@@ -2,9 +2,9 @@
 // nowhere else. A sweep may stop anywhere from first contact to `margin` deep, so most checks
 // use that range.
 
-import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-import gale_physics::collision::surface::{SurfaceSample_2d, SurfaceSample_3d, surface_nearest_3d};
-import gale_physics::collision::sweep::{
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+import gale_gpu::collision::surface::{SurfaceSample_2d, SurfaceSample_3d, surface_nearest_3d};
+import gale_gpu::collision::sweep::{
     Sweep_2d,
     Sweep_3d,
     sweep_begin_2d,
@@ -16,7 +16,7 @@ import gale_physics::collision::sweep::{
     sweep_step_2d,
     sweep_step_3d
 };
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 import nibe_gpu::hash::float::hash_to_unit_vec3f;
 import nibe_gpu::hash::integer::pcg3d;
 import nibe_gpu::math::float::comparison::{approx_eq_abs_f32, approx_eq_abs_vec3f};

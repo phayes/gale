@@ -6,8 +6,8 @@
 //!
 //! Positions are in metres, with y pointing up from the floor at y = 0.
 
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
-import gale_physics::constraints::shape_match::{ShapePose_3d, shape_match_goal_3d};
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
+import gale_gpu::constraints::shape_match::{ShapePose_3d, shape_match_goal_3d};
 import nibe_gpu::sdf::gradient::sdf_rounded_box_grad_3d;
 import nibe_gpu::sdf::primitives::sdf_rounded_box_3d;
 import nibe_gpu::transforms::quaternion::{quat_from_rotation_vector, quat_rotate};

@@ -1,6 +1,6 @@
 // Check joint angles and positions against hand calculations and independent simulations.
 
-import gale_physics::constraints::joint::{
+import gale_gpu::constraints::joint::{
     JointAngles_3d,
     JointEnd_3d,
     JointSettings_3d,
@@ -8,7 +8,7 @@ import gale_physics::constraints::joint::{
     joint_push_3d,
     joint_twist_3d
 };
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,

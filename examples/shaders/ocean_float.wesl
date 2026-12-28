@@ -1,6 +1,6 @@
 //! Move the ocean demo's boat and barrels.
 
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::dynamics::rigid_body::{
     RigidLoad_3d,
     RigidPose_3d,
     RigidState_3d,
@@ -9,7 +9,7 @@ import gale_physics::dynamics::rigid_body::{
     rigid_point_position_3d,
     rigid_step_3d
 };
-import gale_physics::effects::floating::{FloatingWater, floating_part_load};
+import gale_gpu::effects::floating::{FloatingWater, floating_part_load};
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_from_rotation_vector, quat_rotate};
 import package::ocean_hull::{
     barrel_body,

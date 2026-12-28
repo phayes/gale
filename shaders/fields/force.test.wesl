@@ -1,6 +1,6 @@
 // Calculate the expected acceleration and velocity by hand from the field profiles.
 
-import gale_physics::fields::force::{radial_acceleration, vortex_velocity};
+import gale_gpu::fields::force::{radial_acceleration, vortex_velocity};
 import nibe_gpu::math::float::comparison::approx_eq_abs_vec3f;
 
 // Allow an absolute error of about 10 ULP at the largest magnitude, 10.

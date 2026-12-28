@@ -1,5 +1,5 @@
 import demo::gas_grid::{is_outer, step_along, touches_inside};
-import gale_physics::solvers::gas::{gas_move_velocity, gas_release};
+import gale_gpu::solvers::gas::{gas_move_velocity, gas_release};
 import nibe_gpu::diff::stencil::{face_divergence_3d, face_gradient_3d};
 import nibe_gpu::numerics::poisson::relax_poisson_3d;
 

@@ -5,7 +5,7 @@
 //! and moves the neighbours the other way.
 //!
 //! ```wesl
-//! import gale_physics::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
+//! import gale_gpu::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
 //!
 //! // Straighten three points of equal mass, 0.01 kg each (inverse mass 100).
 //! fn straighten(points: PointTriple_3d, dt: f32) -> PointTriple_3d {
@@ -20,10 +20,10 @@
 //! `spacing` is the distance between points at rest and `B` is the bending stiffness
 //! in units of force times length squared.
 //!
-//! See `gale_physics::solvers::xpbd` for how constraints fit into a time step. Triples
+//! See `gale_gpu::solvers::xpbd` for how constraints fit into a time step. Triples
 //! that share a point must be solved one after the other, not at the same time.
 
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_vec3f;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_vec3f;
 import nibe_gpu::math::vector::length_squared_vec3f;
 
 /// The positions of three neighbouring points along a strand.
@@ -67,7 +67,7 @@ public fn bend_energy_3d(points: PointTriple_3d, compliance: f32) -> f32 {
 ///
 /// The points keep their centre of mass and do not start to spin, unless one is pinned.
 /// If all are pinned, the result is `points`. The limits in
-/// `gale_physics::solvers::xpbd` apply.
+/// `gale_gpu::solvers::xpbd` apply.
 @must_use
 public fn bend_xpbd_3d(
     points: PointTriple_3d,

@@ -104,7 +104,7 @@ Distances are positive outside, zero on a surface and negative inside. In this e
 shorten it, any remaining path counts as clear, so a shadow can look too light.
 
 ```wesl
-import gale_physics::effects::flame::FlameLight;
+import gale_gpu::effects::flame::FlameLight;
 import nibe_gpu::light::soft_shadow::{
     soft_shadow_begin, soft_shadow_done, soft_shadow_point, soft_shadow_step, soft_shadow_visibility,
 };

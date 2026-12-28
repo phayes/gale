@@ -8,8 +8,8 @@
 //! Measure lengths in metres and time in seconds. The y axis points up.
 //!
 //! ```wesl
-//! import gale_physics::effects::ember::{blackbody_brightness, blackbody_colour};
-//! import gale_physics::effects::flame::{Flame, FlameState, flame_bounds, flame_sample};
+//! import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour};
+//! import gale_gpu::effects::flame::{Flame, FlameState, flame_bounds, flame_sample};
 //! import nibe_gpu::geom::box::box_ray_interval_3d;
 //! import nibe_gpu::light::medium::beer_lambert;
 //!
@@ -49,8 +49,8 @@
 //! closer than the object and mask its effect.
 //!
 //! ```wesl
-//! import gale_physics::collision::surface::SurfaceSample_3d;
-//! import gale_physics::effects::flame::{Flame, FlameGas, FlameState, flame_part, flame_sample};
+//! import gale_gpu::collision::surface::SurfaceSample_3d;
+//! import gale_gpu::effects::flame::{Flame, FlameGas, FlameState, flame_part, flame_sample};
 //!
 //! // Samples a flame at `base` that parts within 30 cm of an object. `surface` is the object's
 //! // surface as seen from `point`.
@@ -67,12 +67,12 @@
 //! The flame pattern repeats every `100 * height / rise_speed` seconds, about 40 seconds for
 //! a typical 1 m flame. The flicker has its own rhythm, so the whole image rarely repeats.
 //! This effect misses the rolling motion of flames taller than about 2 m. For those, use
-//! `gale_physics::effects::fire`.
+//! `gale_gpu::effects::fire`.
 //!
 //! Keep the radius and height between 0.001 and 10,000 m and the rise speed between 0.001
 //! and 10,000 m/s. Keep wind speed below 10,000 m/s and distances below 10,000 m.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
+import gale_gpu::collision::surface::SurfaceSample_3d;
 import nibe_gpu::animation::spring::{SpringState_vec2f, damped_spring_vec2f};
 import nibe_gpu::geom::box::Box_3d_f32;
 import nibe_gpu::math::consts::tau;

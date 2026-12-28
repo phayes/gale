@@ -50,8 +50,8 @@ with brightness 1 at 1900 K. Measure `offset` in metres from the centre
 of the flame's base.
 
 ```wesl
-import gale_physics::effects::flame::{Flame, FlameState, flame_sample};
-import gale_physics::effects::ember::{blackbody_brightness, blackbody_colour};
+import gale_gpu::effects::flame::{Flame, FlameState, flame_sample};
+import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour};
 
 fn flame_colour(offset: vec3f, flame: Flame, state: FlameState) -> vec3f {
     let gas = flame_sample(offset, flame, state);

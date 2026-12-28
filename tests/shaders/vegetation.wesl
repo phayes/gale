@@ -1,9 +1,9 @@
 // Bend and trample sample plants with a moving ball, then apply each cell's bend to one blade.
 
-import gale_physics::collision::surface::surface_from_grad_3d;
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve};
-import gale_physics::effects::vegetation::{
+import gale_gpu::collision::surface::surface_from_grad_3d;
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve};
+import gale_gpu::effects::vegetation::{
     VegetationCell,
     vegetation_bend,
     vegetation_shape,

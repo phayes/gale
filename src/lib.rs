@@ -7,20 +7,19 @@
 wesl_core::wesl_pkg!(
     /// Gale's bundled shaders. Each shader has a corresponding Rust module
     /// whose `MODULE` static contains its WESL source.
-    pub gale_physics
+    pub gale_gpu
 );
 
 /// Returns Gale and its shader dependencies. Add each package to your WESL
-/// resolver so shaders can import `gale_physics`, `nibe_gpu` and `workgroup`
+/// resolver so shaders can import `gale_gpu`, `nibe_gpu` and `workgroup`
 /// by name.
 ///
 /// ```
 /// let mut resolver = wesl::resolver::StandardResolver::new("my_shaders");
-/// for package in gale_physics::shader_packages() {
+/// for package in gale_gpu::shader_packages() {
 ///     resolver.add_package(package);
 /// }
 /// ```
 pub fn shader_packages() -> impl Iterator<Item = &'static wesl_core::StaticPackage> {
-    std::iter::once(&gale_physics::PACKAGE)
-        .chain(gale_physics::PACKAGE.dependencies.iter().copied())
+    std::iter::once(&gale_gpu::PACKAGE).chain(gale_gpu::PACKAGE.dependencies.iter().copied())
 }

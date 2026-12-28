@@ -3,11 +3,11 @@
 //!
 //! Start with a zeroed buffer. Run after `step_campfire`.
 
-import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-import gale_physics::dynamics::drag::quadratic_drag_rate_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-import gale_physics::effects::ember::ember_cool;
-import gale_physics::fields::plume::plume_heating;
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+import gale_gpu::dynamics::drag::quadratic_drag_rate_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::effects::ember::ember_cool;
+import gale_gpu::fields::plume::plume_heating;
 import nibe_gpu::rand::sample::cone_direction;
 import package::campfire::{campfire, campfire_air, campfire_centre, campfire_plume, campfire_radius};
 import package::obstacles::obstacle_surface;

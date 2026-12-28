@@ -1,16 +1,16 @@
 // Give each workgroup one ship. Advance its rigging by 8 steps per frame and report the hull load
 // and each rope's tension.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::moving_frame::moving_frame_3d;
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::moving_frame::moving_frame_3d;
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidState_3d,
     rigid_load_add_3d,
     rigid_point_position_3d
 };
-import gale_physics::effects::rigging::{
+import gale_gpu::effects::rigging::{
     RiggingContact,
     RiggingDamping,
     RiggingJoint,

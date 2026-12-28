@@ -5,7 +5,7 @@
 //! distance and its gradient from `nibe_gpu::sdf::gradient`.
 //!
 //! ```wesl
-//! import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
+//! import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
 //! import nibe_gpu::sdf::gradient::sdf_sphere_grad;
 //!
 //! // Choose between the ground at y = 0 and a moving ball with no spin.

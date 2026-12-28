@@ -4,7 +4,7 @@
 //! In the barrel model, +z points along the barrel. The muzzle, where the shot leaves the gun,
 //! is at (0, 0, 1). Use the barrel's `PartCopy` to locate it on the ship.
 
-import gale_physics::dynamics::rigid_body::{RigidLoad_3d, rigid_force_at_3d};
+import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, rigid_force_at_3d};
 import nibe_gpu::hash::float::hash_to_unit_f32;
 import nibe_gpu::hash::integer::hash_combine;
 

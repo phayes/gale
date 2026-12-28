@@ -7,8 +7,8 @@ import demo::soft_scene::{
     meeting_surface,
     start_pose
 };
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::constraints::shape_match::{ShapePose_3d, shape_match_goal_3d};
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::constraints::shape_match::{ShapePose_3d, shape_match_goal_3d};
 import nibe_gpu::math::float::comparison::{approx_eq_abs_f32, approx_eq_abs_vec3f, approx_eq_abs_vec4f};
 
 const upright = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);

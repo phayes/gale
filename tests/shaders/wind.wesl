@@ -1,7 +1,7 @@
 // Sample air velocity at each point after 16 ms of wind motion. Run `main`
 // for a direct calculation or run `bake` once before using `read`.
 
-import gale_physics::fields::wind::{
+import gale_gpu::fields::wind::{
     Wind,
     wind_advance,
     wind_tile_texel,

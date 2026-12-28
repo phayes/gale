@@ -30,8 +30,8 @@ drop also picks up speed sideways. The speed that matters for drag is
 the drop's speed relative to the air.
 
 ```wesl
-import gale_physics::dynamics::drag::quadratic_drag_rate_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::dynamics::drag::quadratic_drag_rate_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 
 fn fall(drop: ParticleState_3d, wind: vec3f, dt: f32) -> ParticleState_3d {
     let rate = quadratic_drag_rate_3d(drop.velocity - wind, 9.8 / 64.0);

@@ -12,9 +12,9 @@
 //! Your WebGPU implementation must support the WGSL feature
 //! `unrestricted_pointer_parameters`.
 
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d, plate_step};
-import gale_physics::effects::cloth::{
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d, plate_step};
+import gale_gpu::effects::cloth::{
     ClothMaterial,
     cloth_advance,
     cloth_begin,

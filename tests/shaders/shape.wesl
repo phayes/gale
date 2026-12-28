@@ -1,8 +1,8 @@
 // Restore each twig's shape after its branches turn, then record the remaining
 // error and energy.
 
-import gale_physics::constraints::bend::PointTriple_3d;
-import gale_physics::constraints::shape::{
+import gale_gpu::constraints::bend::PointTriple_3d;
+import gale_gpu::constraints::shape::{
     ShapeRest_3d,
     shape_energy_3d,
     shape_error_3d,

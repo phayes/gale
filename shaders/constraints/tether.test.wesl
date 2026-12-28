@@ -1,7 +1,7 @@
 // Use 3-4-5 triangles to calculate rope lengths and pull directions by hand.
 
-import gale_physics::constraints::tether::{TetherPath_3d, tether_pull_3d, tether_tension_xpbd};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::constraints::tether::{TetherPath_3d, tether_pull_3d, tether_tension_xpbd};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,

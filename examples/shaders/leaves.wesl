@@ -2,11 +2,11 @@
 //!
 //! Start with a zeroed buffer. Each expired leaf starts a new fall on its next update.
 
-import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_height_3d, surface_nearest_3d};
-import gale_physics::dynamics::particle::{ParticleState_3d, plate_step};
-import gale_physics::effects::ripples::RippleCell;
-import gale_physics::fields::plume::plume_velocity;
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_height_3d, surface_nearest_3d};
+import gale_gpu::dynamics::particle::{ParticleState_3d, plate_step};
+import gale_gpu::effects::ripples::RippleCell;
+import gale_gpu::fields::plume::plume_velocity;
 import nibe_gpu::math::interpolation::bilinear_f32;
 import nibe_gpu::memory::index::flatten_2d;
 import nibe_gpu::rand::sample::sphere_direction;

@@ -1,8 +1,8 @@
 // Unless stated otherwise, the parent segment points up at rest and the child
 // extends one unit along x from the parent's tip.
 
-import gale_physics::constraints::bend::PointTriple_3d;
-import gale_physics::constraints::shape::{
+import gale_gpu::constraints::bend::PointTriple_3d;
+import gale_gpu::constraints::shape::{
     ShapeRest_3d,
     shape_energy_3d,
     shape_error_3d,

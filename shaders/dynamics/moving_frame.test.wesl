@@ -1,14 +1,14 @@
 // Check motion relative to the carrier against hand calculations or a separate simulation in
 // scene coordinates.
 
-import gale_physics::dynamics::moving_frame::{
+import gale_gpu::dynamics::moving_frame::{
     MovingFrame_3d,
     moving_frame_3d,
     moving_frame_acceleration_3d,
     moving_frame_rigid_load_3d,
     moving_frame_rigid_step_3d
 };
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,

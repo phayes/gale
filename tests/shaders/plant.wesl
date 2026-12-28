@@ -1,9 +1,9 @@
 // Sway the joints of a plant in the wind beside a wall. Each invocation finds the pose of its
 // joint's parent by walking up to the root.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::plant::{
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::plant::{
     PlantContactLimits,
     PlantStem,
     plant_contact,

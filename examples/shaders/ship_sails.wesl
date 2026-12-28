@@ -1,11 +1,11 @@
 //! Move the ship's sails and flags in the wind and measure how hard they pull.
 
 public import workgroup::context::WORKGROUP_SIZE;
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
-import gale_physics::dynamics::moving_frame::moving_frame_acceleration_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d, plate_step};
-import gale_physics::effects::cloth::{
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
+import gale_gpu::dynamics::moving_frame::moving_frame_acceleration_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d, plate_step};
+import gale_gpu::effects::cloth::{
     ClothCut,
     ClothMaterial,
     ClothOptions,
@@ -27,8 +27,8 @@ import gale_physics::effects::cloth::{
     cloth_solved,
     cloth_store
 };
-import gale_physics::fields::wind::Wind;
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_vec3f;
+import gale_gpu::fields::wind::Wind;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_vec3f;
 import nibe_gpu::collectives::reduce::{reduce_max_vec3f, reduce_min_vec3f, reduce_or_u32};
 import nibe_gpu::geom::box::{Box_3d_f32, box_pad_3d, box_ray_interval_3d};
 import nibe_gpu::geom::segment::segment_closest_parameter_3d;

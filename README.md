@@ -56,7 +56,7 @@ with the `wesl` compiler:
 
 ```rust
 let mut resolver = wesl::resolver::StandardResolver::new("my_shaders");
-for package in gale_physics::shader_packages() {
+for package in gale_gpu::shader_packages() {
     resolver.add_package(package);
 }
 ```
@@ -64,7 +64,7 @@ for package in gale_physics::shader_packages() {
 Then import functions by module path:
 
 ```wesl
-import gale_physics::dynamics::spring::spring_from_stiffness;
+import gale_gpu::dynamics::spring::spring_from_stiffness;
 ```
 
 Gale is tested with a [fork of wgpu](https://github.com/phayes/wgpu), at the commit

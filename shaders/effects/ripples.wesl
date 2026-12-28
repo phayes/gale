@@ -15,7 +15,7 @@
 //! step.
 //!
 //! ```wesl
-//! import gale_physics::effects::ripples::{RippleCell, RippleMaterial, ripple_step};
+//! import gale_gpu::effects::ripples::{RippleCell, RippleMaterial, ripple_step};
 //! import nibe_gpu::memory::index::flatten_2d;
 //!
 //! const size = vec2u(128u, 128u);
@@ -63,7 +63,7 @@
 //! and add up the returned lengths. This counts overlapping objects only once.
 //!
 //! ```wesl
-//! import gale_physics::effects::ripples::ripple_filled;
+//! import gale_gpu::effects::ripples::ripple_filled;
 //! import nibe_gpu::sdf::primitives::sdf_sphere;
 //!
 //! // Measure how much of a column 0.4 deep a ball of radius 0.2 fills, with 8 samples.
@@ -98,7 +98,7 @@
 //!
 //! For drawing, get the slope of the surface from neighbouring heights with
 //! `nibe_gpu::diff::stencil::central_gradient_2d`. To let leaves land on the water, pass the
-//! height and slope to `gale_physics::collision::surface::surface_from_height_3d`.
+//! height and slope to `gale_gpu::collision::surface::surface_from_height_3d`.
 //!
 //! Use `ripple_edge_damping` where the grid ends but the water should seem to continue.
 

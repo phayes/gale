@@ -1,7 +1,7 @@
 //! Look up the hull's half-width and the heights of the deck and rails for collisions and
 //! drawing the sea around the ship.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
+import gale_gpu::collision::surface::SurfaceSample_3d;
 import nibe_gpu::math::consts::tau;
 import nibe_gpu::math::interpolation::bilinear_f32;
 

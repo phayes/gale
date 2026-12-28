@@ -1,8 +1,8 @@
 //! Sum the forces and torques that sails exert against poles and ropes.
 
 public import workgroup::context::WORKGROUP_SIZE;
-import gale_physics::dynamics::rigid_body::{RigidLoad_3d, rigid_force_at_3d, rigid_load_add_3d};
-import gale_physics::effects::rigging::rigging_total_load;
+import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, rigid_force_at_3d, rigid_load_add_3d};
+import gale_gpu::effects::rigging::rigging_total_load;
 import nibe_gpu::geom::segment::segment_closest_parameter_3d;
 import package::ship_state::{
     bodies,

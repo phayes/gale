@@ -2,8 +2,8 @@
 // without checking a rope that does not fit. Only
 // larger groups cover those cases.
 
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-import gale_physics::effects::rope::{
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::effects::rope::{
     RopeMaterial,
     rope_begin,
     rope_end,

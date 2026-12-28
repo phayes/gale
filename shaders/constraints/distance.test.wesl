@@ -1,6 +1,6 @@
 // Most cases use the 3-4-5 triangle so lengths and directions are known by hand.
 
-import gale_physics::constraints::distance::{
+import gale_gpu::constraints::distance::{
     PointPair_3d,
     distance_energy_3d,
     distance_error_3d,

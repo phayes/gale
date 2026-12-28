@@ -8,8 +8,8 @@
 //! 32-bit words of shared memory per point. The shader requires the WGSL language feature
 //! `unrestricted_pointer_parameters`.
 
-import gale_physics::dynamics::particle::ParticleState_3d;
-import gale_physics::effects::rigged_tree::{
+import gale_gpu::dynamics::particle::ParticleState_3d;
+import gale_gpu::effects::rigged_tree::{
     RiggedTreePoint,
     rigged_tree_begin,
     rigged_tree_connect,

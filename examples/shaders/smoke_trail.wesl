@@ -3,7 +3,7 @@
 //!
 //! Start with a zeroed buffer of `puffs_per_trail` entries per trail. Run after `step_campfire`.
 
-import gale_physics::collision::contact::contact_project_3d;
+import gale_gpu::collision::contact::contact_project_3d;
 import package::campfire::{campfire, campfire_air, campfire_centre, campfire_flame};
 import package::obstacles::obstacle_surface;
 import package::scene::{Scene, random};

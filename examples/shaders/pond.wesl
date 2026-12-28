@@ -3,7 +3,7 @@
 //! Start with two zeroed buffers for still water. Read cells from one buffer, write the updated
 //! cells to the other and swap them after each step.
 
-import gale_physics::effects::ripples::{RippleCell, RippleMaterial, ripple_filled, ripple_step};
+import gale_gpu::effects::ripples::{RippleCell, RippleMaterial, ripple_filled, ripple_step};
 import nibe_gpu::memory::index::flatten_2d;
 import package::scene::{GridStep, Scene, past_capsule_surface, random};
 

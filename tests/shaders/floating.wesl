@@ -1,6 +1,6 @@
 // Advance each barrel by one step on a slow swell. Apply the wind at the top of the barrel.
 
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidState_3d,
     rigid_force_at_3d,
@@ -8,7 +8,7 @@ import gale_physics::dynamics::rigid_body::{
     rigid_point_position_3d,
     rigid_step_3d
 };
-import gale_physics::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
+import gale_gpu::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
 import nibe_gpu::transforms::quaternion::quat_rotate;
 
 struct Swell {

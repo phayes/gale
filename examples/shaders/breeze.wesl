@@ -2,7 +2,7 @@
 //! All garden effects call `scene_wind` so they feel the same passing gusts.
 //! The ship's sails call `baked_wind` with the ship's wind settings.
 
-import gale_physics::fields::wind::{Wind, wind_tile_uv, wind_velocity_from_tile};
+import gale_gpu::fields::wind::{Wind, wind_tile_uv, wind_velocity_from_tile};
 import package::scene::Scene;
 
 /// Number of texels along each edge. Keep this equal to `WIND_SIDE` in

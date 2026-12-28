@@ -1,14 +1,14 @@
 //! Locate the ground, walker and moving mist grid for simulation and drawing. World
 //! coordinates use metres with positive y upwards.
 
-import gale_physics::collision::surface::{
+import gale_gpu::collision::surface::{
     SurfaceSample_3d,
     surface_from_grad_3d,
     surface_from_height_3d,
     surface_nearest_3d,
 };
-import gale_physics::effects::mist::{MistLayer, mist_density, mist_refill};
-import gale_physics::solvers::gas::{GasMaterial, gas_departure, gas_lift, gas_move_velocity, gas_open, gas_velocity};
+import gale_gpu::effects::mist::{MistLayer, mist_density, mist_refill};
+import gale_gpu::solvers::gas::{GasMaterial, gas_departure, gas_lift, gas_move_velocity, gas_open, gas_velocity};
 import nibe_gpu::memory::moving_grid::moving_grid_contains_3d;
 import nibe_gpu::sdf::gradient::sdf_capsule_grad_3d;
 import package::gas_grid::{is_outer, touches_inside};

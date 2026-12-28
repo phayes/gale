@@ -1,7 +1,7 @@
 // Apply a scalar constraint to pull each point towards y = 0, then a vector
 // constraint to move it to its target.
 
-import gale_physics::solvers::xpbd::{xpbd_multiplier_change_f32, xpbd_multiplier_change_vec3f};
+import gale_gpu::solvers::xpbd::{xpbd_multiplier_change_f32, xpbd_multiplier_change_vec3f};
 
 @group(0) @binding(0) var<storage> targets: array<vec3f>;
 @group(0) @binding(1) var<storage, read_write> points: array<vec4f>;

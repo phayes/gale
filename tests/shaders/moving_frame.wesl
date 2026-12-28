@@ -1,14 +1,14 @@
 // Simulate sliding crates and drifting dust in the hold as a ship rolls and pitches. The ship's
 // mass includes the crates, so subtract the load they would exert if fixed to the ship.
 
-import gale_physics::dynamics::moving_frame::{
+import gale_gpu::dynamics::moving_frame::{
     moving_frame_3d,
     moving_frame_acceleration_3d,
     moving_frame_rigid_load_3d,
     moving_frame_rigid_step_3d
 };
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-import gale_physics::dynamics::rigid_body::{RigidBody_3d, RigidLoad_3d, RigidState_3d};
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::dynamics::rigid_body::{RigidBody_3d, RigidLoad_3d, RigidState_3d};
 
 struct Hold {
     before: RigidState_3d,

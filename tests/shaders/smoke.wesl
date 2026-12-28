@@ -1,9 +1,9 @@
 // Run `drift` to release smoke from a chimney and move it around a ball.
 // Then run `block_light` to find the optical depth at each puff's centre.
 
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::collision::surface::surface_from_grad_3d;
-import gale_physics::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::collision::surface::surface_from_grad_3d;
+import gale_gpu::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
 import nibe_gpu::sdf::gradient::sdf_sphere_grad;
 
 struct Trail {

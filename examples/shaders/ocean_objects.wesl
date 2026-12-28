@@ -2,7 +2,7 @@
 //!
 //! Each instance draws a box or a curved surface divided into a `sheet_size` grid.
 
-import gale_physics::dynamics::rigid_body::{RigidPose_3d, RigidState_3d, rigid_point_position_3d};
+import gale_gpu::dynamics::rigid_body::{RigidPose_3d, RigidState_3d, rigid_point_position_3d};
 import nibe_gpu::math::consts::tau;
 import nibe_gpu::math::vector::normalize_or_vec3f;
 import nibe_gpu::transforms::quaternion::quat_rotate;

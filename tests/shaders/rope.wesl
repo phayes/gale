@@ -1,6 +1,6 @@
 // Advance one rope per workgroup by one frame of 10 steps.
 
-import gale_physics::effects::rope::{
+import gale_gpu::effects::rope::{
     RopeMaterial,
     rope_begin,
     rope_end,

@@ -3,7 +3,7 @@
 //! vertices with `floor_vertex` and `paint_floor`. Clear depth to 0 and keep
 //! fragments with greater depth so nearer surfaces hide farther ones.
 
-import gale_physics::dynamics::particle::ParticleState_3d;
+import gale_gpu::dynamics::particle::ParticleState_3d;
 import nibe_gpu::colour::tone_map::tone_map_aces_narkowicz_vec3f;
 import nibe_gpu::light::brdf::specular_ggx;
 import nibe_gpu::light::fresnel::fresnel_schlick_f32;

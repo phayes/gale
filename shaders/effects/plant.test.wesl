@@ -1,9 +1,9 @@
 // The stem extends 2 units along its parent's y axis. A quarter turn about z
 // maps x to y and y to -x, so the resting stem points along -x in the scene.
 
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::plant::{
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d};
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::plant::{
     PlantContactLimits,
     PlantStem,
     plant_contact,

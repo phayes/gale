@@ -4,7 +4,7 @@
 //! scratch memory so each invocation can read its neighbours' updated positions.
 //!
 //! ```wesl
-//! import gale_physics::effects::rope::{
+//! import gale_gpu::effects::rope::{
 //!     RopeMaterial, rope_begin, rope_end, rope_load, rope_ok, rope_relax_xpbd, rope_share_masses, rope_store
 //! };
 //! import workgroup::context::WorkgroupContext;
@@ -29,7 +29,7 @@
 //! To take several steps in one dispatch, call `rope_begin`, `rope_share_masses` and
 //! `rope_end` once and repeat only the storing, solving and loading. Read your buffers
 //! before the first step, keep each point's position and velocity in variables, and write
-//! them after the last. See `gale_physics::solvers::xpbd` for working out the new velocity
+//! them after the last. See `gale_gpu::solvers::xpbd` for working out the new velocity
 //! and for compliance.
 //!
 //! ### Keep positions near the origin
@@ -58,7 +58,7 @@
 //!
 //! ### Make a swinging rope settle
 //!
-//! Set `drag_rate` in `gale_physics::dynamics::particle::particle_step_3d`
+//! Set `drag_rate` in `gale_gpu::dynamics::particle::particle_step_3d`
 //! to control how quickly the swing fades. In still air, light drag shrinks the swing to
 //! about a third of its size every `2 / drag_rate` seconds. At 0.5 per second, that takes
 //! 4 seconds.
@@ -94,8 +94,8 @@
 //!
 //! These functions need the WGSL language feature `unrestricted_pointer_parameters`.
 
-import gale_physics::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
-import gale_physics::constraints::distance::{PointPair_3d, distance_xpbd_3d};
+import gale_gpu::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
+import gale_gpu::constraints::distance::{PointPair_3d, distance_xpbd_3d};
 import workgroup::arena::Allocation;
 import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 import workgroup::scratch::{scratch, scratch_acquire, scratch_release};
@@ -123,7 +123,7 @@ public struct RopeMaterial {
     spacing: f32,
     /// Change in link length per unit of force. Zero makes the link rigid.
     stretch_compliance: f32,
-    /// Inverse bending stiffness. See `gale_physics::constraints::bend` for how to choose
+    /// Inverse bending stiffness. See `gale_gpu::constraints::bend` for how to choose
     /// it. Zero makes the rope as straight as one solve per step allows.
     bend_compliance: f32,
 }
@@ -208,7 +208,7 @@ public fn rope_store(rope: Rope, point: u32, position: vec3f) {
 ///
 /// `masses` is this invocation's result of `rope_share_masses`. `material` and `dt` must be
 /// the same in every invocation. `dt` is the length of the step in seconds and must be
-/// positive. The limits in `gale_physics::solvers::xpbd` apply. Neighbouring points closer
+/// positive. The limits in `gale_gpu::solvers::xpbd` apply. Neighbouring points closer
 /// than about 4.4e-16 have no direction to be pushed apart in, so their link does nothing.
 ///
 /// Waits for all invocations before and after solving, so points stored before the call

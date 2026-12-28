@@ -2,9 +2,9 @@
 //! and `push_gas` in order. Then balance the flow. Use `gas_passes` for `measure_spin`
 //! and the passes that balance the flow.
 
-import gale_physics::collision::surface::{SurfaceSample_3d, rigid_point_velocity_3d, surface_nearest_3d};
-import gale_physics::dynamics::rigid_body::RigidState_3d;
-import gale_physics::solvers::gas::{gas_departure, gas_lift, gas_move_velocity, gas_open, gas_wall};
+import gale_gpu::collision::surface::{SurfaceSample_3d, rigid_point_velocity_3d, surface_nearest_3d};
+import gale_gpu::dynamics::rigid_body::RigidState_3d;
+import gale_gpu::solvers::gas::{gas_departure, gas_lift, gas_move_velocity, gas_open, gas_wall};
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_rotate};
 import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
 import package::ship_guns::{PartCopy, broadside_time, first_barrel, gun_count, gun_since_fired};

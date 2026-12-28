@@ -2,7 +2,7 @@
 // Runge-Kutta steps in f64 for x'' = a - 2 zeta omega x' - omega^2 x. Here zeta is the
 // damping ratio and omega is the angular frequency.
 
-import gale_physics::dynamics::spring::{
+import gale_gpu::dynamics::spring::{
     SpringParams,
     anchored_spring_step_vec2f,
     anchored_spring_step_vec3f,

@@ -1,6 +1,6 @@
 //! Identify the edges of a smoke or mist grid and strengthen small swirls inside it.
 
-import gale_physics::solvers::gas::{GasMaterial, gas_swirl};
+import gale_gpu::solvers::gas::{GasMaterial, gas_swirl};
 import nibe_gpu::diff::stencil::central_gradient_3d;
 
 /// Returns true for cells reserved for outside air. Give the cell counts in `dims`. The

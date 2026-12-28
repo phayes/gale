@@ -2,8 +2,8 @@
 //! around an axis in a whirlwind.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-//! import gale_physics::fields::force::{radial_acceleration, vortex_velocity};
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::fields::force::{radial_acceleration, vortex_velocity};
 //!
 //! // Swirl the air around the y axis. Pull the leaf towards the origin to
 //! // keep it from drifting out of the whirlwind.

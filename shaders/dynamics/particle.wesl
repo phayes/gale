@@ -6,7 +6,7 @@
 //! even for strong drag or long steps.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 //!
 //! // After 0.5 s the dust closes about 63% of the gap to terminal velocity.
 //! fn drift(dust: ParticleState_3d, wind: vec3f, dt: f32) -> ParticleState_3d {

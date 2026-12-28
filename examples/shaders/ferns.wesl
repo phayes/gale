@@ -4,9 +4,9 @@
 //! Each invocation simulates one frond. Allocate 32 bytes per frond and start the buffer at
 //! zero for ferns at rest.
 
-import gale_physics::collision::surface::surface_nearest_3d;
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::plant::{PlantContactLimits, PlantStem, plant_contact, plant_step};
+import gale_gpu::collision::surface::surface_nearest_3d;
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::plant::{PlantContactLimits, PlantStem, plant_contact, plant_step};
 import nibe_gpu::animation::spring::SpringState_vec3f;
 import nibe_gpu::transforms::quaternion::{quat_from_rotation_vector, quat_identity, quat_rotate};
 import package::breeze::scene_wind;

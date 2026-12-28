@@ -3,9 +3,9 @@
 //! Allocate 16 bytes per blade and start the buffer at zero for upright, stationary
 //! grass. Both simulation and drawing recover each blade's shape from its index.
 
-import gale_physics::collision::surface::surface_nearest_3d;
-import gale_physics::dynamics::spring::{SpringParams, spring_from_stiffness};
-import gale_physics::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve, grass_step};
+import gale_gpu::collision::surface::surface_nearest_3d;
+import gale_gpu::dynamics::spring::{SpringParams, spring_from_stiffness};
+import gale_gpu::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve, grass_step};
 import nibe_gpu::animation::spring::SpringState_vec2f;
 import nibe_gpu::curve::bezier::quadratic_bezier_point_vec3f;
 import package::breeze::scene_wind;

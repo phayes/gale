@@ -3,7 +3,7 @@
 // Hasselmann's directional spread, then converts the result to wavevectors.
 
 public import workgroup::context::WORKGROUP_SIZE;
-import gale_physics::effects::ocean::{
+import gale_gpu::effects::ocean::{
     OceanFoam,
     OceanSea,
     OceanSurface,

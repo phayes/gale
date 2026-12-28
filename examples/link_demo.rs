@@ -101,7 +101,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     for name in SHADERS {
         let mut resolver = wesl::resolver::StandardResolver::new(root.join("examples/shaders"));
-        for package in gale_physics::shader_packages() {
+        for package in gale_gpu::shader_packages() {
             resolver.add_package(package);
         }
         let wgsl = wesl::Compiler::default()

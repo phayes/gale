@@ -10,8 +10,8 @@
 //! workgroup has invocations.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-//! import gale_physics::effects::cloth::{
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::effects::cloth::{
 //!     Cloth, ClothMaterial, cloth_advance, cloth_count, cloth_finish, cloth_load,
 //!     cloth_predict, cloth_relax_xpbd, cloth_solved
 //! };
@@ -42,7 +42,7 @@
 //!    stored, call `cloth_share_pins`.
 //! 2. Take one or more steps as in the example. For wind, call `cloth_normal` before
 //!    solving to find which way each point faces. Pass that direction to
-//!    `gale_physics::dynamics::particle::plate_step`. If the direction is zero, use
+//!    `gale_gpu::dynamics::particle::plate_step`. If the direction is zero, use
 //!    `particle_step_3d` because `plate_step` would skip gravity too. Resolve any
 //!    contact between `cloth_solved` and `cloth_finish`.
 //! 3. Read the result with `cloth_load`, write your buffers and call `cloth_end`.
@@ -58,7 +58,7 @@
 //! has less mass.
 //!
 //! ```wesl
-//! import gale_physics::effects::cloth::{ClothCut, cloth_cut};
+//! import gale_gpu::effects::cloth::{ClothCut, cloth_cut};
 //!
 //! // This square sail is 14 m wide at the top (the first row) and 18 m at the bottom.
 //! // The bottom edge curves upwards by 1.5 m at its midpoint.
@@ -112,10 +112,10 @@
 //! pinned point to get the average force the sail exerted there over the frame.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::rigid_body::{
+//! import gale_gpu::dynamics::rigid_body::{
 //!     RigidLoad_3d, RigidPose_3d, rigid_force_at_3d, rigid_load_add_3d, rigid_point_position_3d
 //! };
-//! import gale_physics::effects::cloth::{Cloth, ClothMaterial, cloth_count, cloth_move_pin, cloth_pull};
+//! import gale_gpu::effects::cloth::{Cloth, ClothMaterial, cloth_count, cloth_move_pin, cloth_pull};
 //! import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 //!
 //! @group(0) @binding(0) var<storage, read_write> pulls: array<vec4f>;
@@ -160,13 +160,13 @@
 //! #### Choose the axes and origin
 //!
 //! `cloth_pull` uses the axes of the stored positions. The rigging solver in
-//! `gale_physics::effects::rigging` uses the ship's hull axes. Whichever axes you choose,
+//! `gale_gpu::effects::rigging` uses the ship's hull axes. Whichever axes you choose,
 //! measure sail positions from an origin near the sail that moves with the hull.
 //! Subtract that origin from the yard's position too.
 //!
 //! - With hull axes, pass the load directly to `rigging_move`. Use the wind relative to
 //!   the moving hull. For each point, replace gravity with the acceleration from
-//!   `gale_physics::dynamics::moving_frame::moving_frame_acceleration_3d`. Add the sail
+//!   `gale_gpu::dynamics::moving_frame::moving_frame_acceleration_3d`. Add the sail
 //!   origin back to the point's position for this call so it is relative to the hull origin.
 //! - With scene axes, transform both yard poses into the scene, including translation
 //!   and rotation. Use the transformed poses for the pins and `yard_load`. Rotate both
@@ -230,8 +230,8 @@
 //! them. To start a rip yourself, set the bits described in `cloth_store_tears`.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::particle::ParticleState_3d;
-//! import gale_physics::effects::cloth::{
+//! import gale_gpu::dynamics::particle::ParticleState_3d;
+//! import gale_gpu::effects::cloth::{
 //!     Cloth, ClothOptions, cloth_begin_with, cloth_count, cloth_load, cloth_rectangle, cloth_share_pins,
 //!     cloth_store, cloth_store_tears, cloth_tears
 //! };
@@ -331,7 +331,7 @@
 //!
 //! Store positions relative to a point near the sheet, such as a fixed corner. The distance
 //! that a point moves in one short step is tiny, and is lost when its coordinates are
-//! large. See `gale_physics::effects::rope` for how far is too far. For accurate pulls,
+//! large. See `gale_gpu::effects::rope` for how far is too far. For accurate pulls,
 //! keep the origin much closer to the sheet, as the weight errors above illustrate.
 //!
 //! ### Step length and stretch
@@ -416,9 +416,9 @@
 //!
 //! The shader must support the WGSL feature `unrestricted_pointer_parameters`.
 
-import gale_physics::constraints::distance::{PointPair_3d, distance_error_3d};
-import gale_physics::dynamics::particle::ParticleState_3d;
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+import gale_gpu::constraints::distance::{PointPair_3d, distance_error_3d};
+import gale_gpu::dynamics::particle::ParticleState_3d;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 import nibe_gpu::collections::bitset::{bitset_mask, bitset_test, bitset_word_count, bitset_word_index};
 import nibe_gpu::curve::bezier_patch::{
     BilinearPatch_vec2f,
@@ -963,7 +963,7 @@ public fn cloth_move_pin(cloth: Cloth, point: u32, position: vec3f, dt: f32) {
 /// `cloth_solved`.
 ///
 /// `dt` is the length of the step in seconds and must be positive. The limits in
-/// `gale_physics::solvers::xpbd` apply. Points of a link closer than about 4.4e-16 have no
+/// `gale_gpu::solvers::xpbd` apply. Points of a link closer than about 4.4e-16 have no
 /// direction to be pushed apart in, so that link does nothing.
 ///
 /// When tearing is enabled, a link between neighbours in a row or column breaks

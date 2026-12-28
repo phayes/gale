@@ -6,7 +6,7 @@
 //! flat or turned inside out and still recover.
 //!
 //! ```wesl
-//! import gale_physics::constraints::shape_match::{
+//! import gale_gpu::constraints::shape_match::{
 //!     ShapeSums_3d, shape_match_add_3d, shape_match_pull_3d, shape_match_rigid_3d
 //! };
 //!
@@ -27,8 +27,8 @@
 //! }
 //! ```
 //!
-//! See `gale_physics::solvers::xpbd` for where this fits in a time step. Collide each point with
-//! `gale_physics::collision::contact::contact_project_3d` after the pull.
+//! See `gale_gpu::solvers::xpbd` for where this fits in a time step. Collide each point with
+//! `gale_gpu::collision::contact::contact_project_3d` after the pull.
 //!
 //! ### Choose each part
 //!
@@ -36,7 +36,7 @@
 //!
 //! 1. **Add up the points.** Use `shape_match_add_3d` in one invocation. To share a large object
 //!    among many, combine their sums with `shape_match_merge_3d`, or use
-//!    `gale_physics::effects::soft_body` within a workgroup.
+//!    `gale_gpu::effects::soft_body` within a workgroup.
 //! 2. **Fit the shape.** `shape_match_rigid_3d` keeps the original shape and suits most objects.
 //!    `shape_match_stretchy_3d` resists squashing, stretching and shearing less than bending and
 //!    twisting, so the object wobbles more as a whole. You can also fill in a `ShapePose_3d`
@@ -94,7 +94,7 @@
 //! - Keep the total mass times the square of the object's size between 2^-40 and 2^40, and all
 //!   inputs below 2^40. In kilograms and metres, ordinary objects are well within this range.
 
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_vec3f;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_vec3f;
 import nibe_gpu::linalg::decomposition::polar_mat3x3f;
 import nibe_gpu::linalg::matrix::{inverse_mat3x3f, outer_product_mat3x3f};
 

@@ -5,17 +5,17 @@
 //! the bow. Each spar, such as a mast or a pole supporting a sail, has its own axes and centre
 //! of mass.
 
-import gale_physics::constraints::joint::JointSettings_3d;
-import gale_physics::dynamics::moving_frame::{MovingFrame_3d, moving_frame_3d};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::constraints::joint::JointSettings_3d;
+import gale_gpu::dynamics::moving_frame::{MovingFrame_3d, moving_frame_3d};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,
     RigidState_3d,
     rigid_point_position_3d
 };
-import gale_physics::effects::cloth::ClothCut;
-import gale_physics::effects::rigging::{RiggingJoint, RiggingPass, RiggingTether};
+import gale_gpu::effects::cloth::ClothCut;
+import gale_gpu::effects::rigging::{RiggingJoint, RiggingPass, RiggingTether};
 import package::ocean_scene::OceanScene;
 
 /// Body indices start with the spars. The rudder and wheel follow them.

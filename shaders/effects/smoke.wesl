@@ -7,9 +7,9 @@
 //! thinner. A trail that hangs in still air stays thicker than one stretched by the wind.
 //!
 //! ```wesl
-//! import gale_physics::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
-//! import gale_physics::fields::plume::{Plume, plume_velocity};
-//! import gale_physics::fields::wind::{Wind, wind_velocity};
+//! import gale_gpu::effects::smoke::{smoke_length, smoke_optical_depth, smoke_width};
+//! import gale_gpu::fields::plume::{Plume, plume_velocity};
+//! import gale_gpu::fields::wind::{Wind, wind_velocity};
 //! import nibe_gpu::light::medium::beer_lambert;
 //!
 //! // Move the puff at the local air velocity, including the rising air above the fire.
@@ -36,7 +36,7 @@
 //! over the last few seconds of each puff's life so the trail ends gradually.
 //!
 //! To keep smoke out of an object, pass the centre of each puff to
-//! `gale_physics::collision::contact::contact_project_3d` with a friction of zero. The smoke then
+//! `gale_gpu::collision::contact::contact_project_3d` with a friction of zero. The smoke then
 //! slides along the surface.
 //!
 //! This suits candles, chimneys and campfires. It doesn't show thick smoke that billows.

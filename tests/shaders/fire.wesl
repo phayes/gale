@@ -1,6 +1,6 @@
 // Update the gas in each cell and save its expansion rate for the pressure calculation.
 
-import gale_physics::effects::fire::{FireMaterial, fire_step};
+import gale_gpu::effects::fire::{FireMaterial, fire_step};
 
 struct Burn {
     // Surrounding air temperature in kelvin. Add it to the cell's heating to get its temperature.

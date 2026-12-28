@@ -34,9 +34,9 @@ position. Giving the capsule the character's velocity lets it knock the
 leaf away even if the leaf was still.
 
 ```wesl
-import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-import gale_physics::collision::surface::surface_from_grad_3d;
-import gale_physics::dynamics::particle::ParticleState_3d;
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+import gale_gpu::collision::surface::surface_from_grad_3d;
+import gale_gpu::dynamics::particle::ParticleState_3d;
 import nibe_gpu::sdf::gradient::sdf_capsule_grad_3d;
 
 fn brush_aside(leaf: ParticleState_3d, feet: vec3f, velocity: vec3f) -> ParticleState_3d {

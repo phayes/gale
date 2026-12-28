@@ -6,9 +6,9 @@
 //! the particle before moving it again to avoid introducing another overlap.
 //!
 //! ```wesl
-//! import gale_physics::collision::contact::{ContactMaterial, contact_resolve_3d};
-//! import gale_physics::collision::surface::SurfaceSample_3d;
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
+//! import gale_gpu::collision::surface::SurfaceSample_3d;
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 //!
 //! // Bounce a ball of radius 0.1 on ground at y = 0. A rest speed of 0.6
 //! // lets the ball settle for steps of 1/60 s or less.
@@ -27,15 +27,15 @@
 //! three common problems.
 //!
 //! - A particle can pass through a thin object if it travels farther than its radius plus
-//!   half the object's thickness in one step. `gale_physics::collision::sweep` prevents this
+//!   half the object's thickness in one step. `gale_gpu::collision::sweep` prevents this
 //!   without shorter steps.
 //! - Bounces can grow higher over time when restitution is close to 1.
 //! - A particle held on a slope by friction can creep downhill. `contact_project_3d`
 //!   avoids this for particles that don't need to bounce.
 
-import gale_physics::collision::surface::{SurfaceSample_2d, SurfaceSample_3d, rigid_point_velocity_3d};
-import gale_physics::dynamics::particle::{ParticleState_2d, ParticleState_3d};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::collision::surface::{SurfaceSample_2d, SurfaceSample_3d, rigid_point_velocity_3d};
+import gale_gpu::dynamics::particle::{ParticleState_2d, ParticleState_3d};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidState_3d,
     rigid_force_at_3d,
@@ -317,7 +317,7 @@ public struct RigidContact_3d {
 /// push off centre can turn the body. There is no bounce.
 ///
 /// Place a small sphere wherever the body can touch the surface, for example at each end of a
-/// log. Advance the body with `gale_physics::dynamics::rigid_body::rigid_step_3d`. Then call
+/// log. Advance the body with `gale_gpu::dynamics::rigid_body::rigid_step_3d`. Then call
 /// this function once per sphere. Use the returned `state` to sample the surface for the next
 /// sphere.
 ///

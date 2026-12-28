@@ -8,7 +8,7 @@
 // Starting at height 1 with zero velocity gives cos((n + 1/2) * p) / cos(p / 2), where cos(p) =
 // 1 - a / 2.
 
-import gale_physics::effects::ripples::{
+import gale_gpu::effects::ripples::{
     RippleCell,
     RippleMaterial,
     ripple_edge_damping,

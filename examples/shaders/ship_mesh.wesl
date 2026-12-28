@@ -1,6 +1,6 @@
 //! Draw the hull, the poles supporting the sails, the guns and the small rigging parts.
 
-import gale_physics::dynamics::rigid_body::rigid_point_position_3d;
+import gale_gpu::dynamics::rigid_body::rigid_point_position_3d;
 import nibe_gpu::transforms::quaternion::quat_rotate;
 import package::ship_guns::{PartCopy, first_barrel, first_carriage, gun_count, gun_direction, gun_since_fired, gun_slide};
 import package::ship_look::{Surface, bumped, in_scene, lit, repeating, scene, shadow_clip, turned_to_scene, view};

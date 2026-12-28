@@ -1,13 +1,13 @@
 //! Draw drifting ground mist and let it fill in tracks left by moving objects.
 //!
 //! Use `mist_density` anywhere you need undisturbed mist. Simulate just the area around
-//! the player with `gale_physics::solvers::gas` so the mist parts as they walk and curls
+//! the player with `gale_gpu::solvers::gas` so the mist parts as they walk and curls
 //! into their wake.
 //!
 //! This example uses metres, a constant wind in metres per second and time in seconds.
 //!
 //! ```wesl
-//! import gale_physics::effects::mist::{MistLayer, mist_density};
+//! import gale_gpu::effects::mist::{MistLayer, mist_density};
 //!
 //! // The layer is 0.5 m deep with patches about 2 m across.
 //! const layer = MistLayer(1.0, 0.5, 0.6, 2.0, 0.1);
@@ -25,7 +25,7 @@
 //!
 //! Centre a shallow grid on the player. For example, 128 × 16 × 128 cells at 1/8 m per
 //! cell cover 16 m × 2 m × 16 m including outside air. Follow the steps in
-//! `gale_physics::solvers::gas` with these changes.
+//! `gale_gpu::solvers::gas` with these changes.
 //!
 //! Fill the grid with `mist_density` at startup. Refresh the outside air with that
 //! density every step so the wind brings fresh mist into the grid.

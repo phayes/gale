@@ -1,7 +1,7 @@
 // Check fitted poses against a double-precision reference and against shapes whose answer is
 // known by hand. Conservation tests add up the pulls on all points.
 
-import gale_physics::constraints::shape_match::{
+import gale_gpu::constraints::shape_match::{
     ShapePose_3d,
     ShapeSums_3d,
     shape_match_add_3d,

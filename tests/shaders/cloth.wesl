@@ -2,10 +2,10 @@
 // frame. The first sheet is a rectangular flag. The others are pennants that taper towards
 // the free end and carry a weight at the last point.
 
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d, plate_step};
-import gale_physics::effects::cloth::{
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d, plate_step};
+import gale_gpu::effects::cloth::{
     ClothMaterial,
     ClothOptions,
     cloth_advance,

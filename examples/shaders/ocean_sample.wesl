@@ -1,7 +1,7 @@
 //! Sample the repeating ocean tiles at positions on the flat, undisturbed sea.
 
-import gale_physics::effects::floating::FloatingWater;
-import gale_physics::effects::ocean::OceanSurface;
+import gale_gpu::effects::floating::FloatingWater;
+import gale_gpu::effects::ocean::OceanSurface;
 import nibe_gpu::math::interpolation::bilinear_vec3f;
 import package::ocean_scene::{points, tiles};
 

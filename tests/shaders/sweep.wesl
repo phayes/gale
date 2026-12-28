@@ -1,13 +1,13 @@
 // Stop fast discs, spheres and boxes at a thin fence.
 
-import gale_physics::collision::contact::{ContactMaterial, contact_resolve_2d, contact_resolve_3d};
-import gale_physics::collision::surface::{
+import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_2d, contact_resolve_3d};
+import gale_gpu::collision::surface::{
     SurfaceSample_2d,
     SurfaceSample_3d,
     surface_from_grad_2d,
     surface_from_grad_3d
 };
-import gale_physics::collision::sweep::{
+import gale_gpu::collision::sweep::{
     sweep_begin_2d,
     sweep_begin_3d,
     sweep_done_2d,
@@ -17,7 +17,7 @@ import gale_physics::collision::sweep::{
     sweep_step_2d,
     sweep_step_3d
 };
-import gale_physics::dynamics::particle::{ParticleState_2d, ParticleState_3d, particle_step_2d, particle_step_3d};
+import gale_gpu::dynamics::particle::{ParticleState_2d, ParticleState_3d, particle_step_2d, particle_step_3d};
 import nibe_gpu::geom::box::{Box_3d_f32, box_from_centre_half_extents_3d, box_sweep_3d};
 import nibe_gpu::sdf::gradient::{sdf_box_grad_2d, sdf_box_grad_3d};
 

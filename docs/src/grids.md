@@ -85,7 +85,7 @@ every read, check that the cell was already in the window when the buffer was wr
 If not, treat it as untouched. This goes for neighbours too.
 
 ```wesl
-import gale_physics::effects::soft_ground::{GroundCell, ground_open};
+import gale_gpu::effects::soft_ground::{GroundCell, ground_open};
 import nibe_gpu::memory::moving_grid::{moving_grid_contains_2d, moving_grid_slot_2d};
 
 const size = vec2u(128u, 128u);

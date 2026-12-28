@@ -1,7 +1,7 @@
 // The multiplier change is -(value + s * multiplier) / (weight_sum + s), where s is
 // compliance / dt^2. Every input below is a binary fraction, so results are exact.
 
-import gale_physics::solvers::xpbd::{xpbd_multiplier_change_f32, xpbd_multiplier_change_vec3f};
+import gale_gpu::solvers::xpbd::{xpbd_multiplier_change_f32, xpbd_multiplier_change_vec3f};
 
 // A rigid constraint gives -1 / 2. At weight sum 3 and compliance 0.25, s = 1
 // gives -1 / 4. Raising compliance to 0.5 gives s = 2. With weight sum 2 and

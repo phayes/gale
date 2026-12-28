@@ -8,9 +8,9 @@
 //! 32-bit words of shared memory per point. The shader requires the WGSL language feature
 //! `unrestricted_pointer_parameters`.
 
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
-import gale_physics::effects::rope::{
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::effects::rope::{
     RopeMaterial,
     rope_begin,
     rope_end,

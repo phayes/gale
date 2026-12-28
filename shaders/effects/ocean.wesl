@@ -20,7 +20,7 @@
 //! then add the results. This example covers wavelengths from 25 cm to 800 m.
 //!
 //! ```wesl
-//! import gale_physics::effects::ocean::{OceanSea, OceanTile, ocean_start};
+//! import gale_gpu::effects::ocean::{OceanSea, OceanTile, ocean_start};
 //!
 //! const points = 256u;
 //! const tiles = array<OceanTile, 3>(
@@ -49,7 +49,7 @@
 //!
 //! ```wesl
 //! public import workgroup::context::WORKGROUP_SIZE;
-//! import gale_physics::effects::ocean::{OceanTile, ocean_fields};
+//! import gale_gpu::effects::ocean::{OceanTile, ocean_fields};
 //! import nibe_gpu::collectives::fft::{fft_index, inverse_fft};
 //! import workgroup::context::WorkgroupContext;
 //!

@@ -2,9 +2,9 @@
 //! and camera work as in `smoke_scene`. Positions are in metres. The ground is at
 //! `y = 0` and positive y points up.
 
-import gale_physics::effects::ember::{blackbody_brightness, blackbody_colour};
-import gale_physics::effects::fire::{FireMaterial, FireStep, fire_step};
-import gale_physics::solvers::gas::{gas_fade, gas_open};
+import gale_gpu::effects::ember::{blackbody_brightness, blackbody_colour};
+import gale_gpu::effects::fire::{FireMaterial, FireStep, fire_step};
+import gale_gpu::solvers::gas::{gas_fade, gas_open};
 import nibe_gpu::noise::gradient::gradient_noise_3d;
 import package::gas_grid::is_outer;
 import package::smoke_scene::{SmokeStep, solid_surface};

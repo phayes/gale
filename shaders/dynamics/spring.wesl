@@ -5,7 +5,7 @@
 //! keeps the motion stable even for stiff springs and long frames.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::spring::{anchored_spring_step_vec2f, spring_from_stiffness};
+//! import gale_gpu::dynamics::spring::{anchored_spring_step_vec2f, spring_from_stiffness};
 //! import nibe_gpu::animation::spring::SpringState_vec2f;
 //!
 //! // Let the wind push a lantern away from its resting place below a hook.

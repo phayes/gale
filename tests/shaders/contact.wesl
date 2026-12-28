@@ -1,6 +1,6 @@
 // Resolve contacts for discs, spheres and rigid bodies.
 
-import gale_physics::collision::contact::{
+import gale_gpu::collision::contact::{
     ContactMaterial,
     contact_correction_2d,
     contact_correction_3d,
@@ -9,9 +9,9 @@ import gale_physics::collision::contact::{
     contact_resolve_2d,
     contact_resolve_3d
 };
-import gale_physics::collision::surface::{SurfaceSample_2d, SurfaceSample_3d};
-import gale_physics::dynamics::particle::{ParticleState_2d, ParticleState_3d};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::collision::surface::{SurfaceSample_2d, SurfaceSample_3d};
+import gale_gpu::dynamics::particle::{ParticleState_2d, ParticleState_3d};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidState_3d,

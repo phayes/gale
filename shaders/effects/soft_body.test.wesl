@@ -1,13 +1,13 @@
 // Fit a shape whose points are spread over the workgroup and check the pose against the motion
 // that placed them.
 
-import gale_physics::constraints::shape_match::{
+import gale_gpu::constraints::shape_match::{
     ShapeSums_3d,
     shape_match_add_3d,
     shape_match_goal_3d,
     shape_match_rigid_3d
 };
-import gale_physics::effects::soft_body::soft_body_total;
+import gale_gpu::effects::soft_body::soft_body_total;
 import nibe_gpu::math::float::comparison::{approx_eq_abs_f32, approx_eq_abs_vec3f};
 import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 import workgroup::scratch::scratch_max_missing;

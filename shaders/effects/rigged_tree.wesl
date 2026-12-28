@@ -5,7 +5,7 @@
 //! parent, where a damped spring pulls it back towards its rest direction. When a
 //! branch turns, it carries its twigs with it. A push on a twig also bends the
 //! branches below it, all the way to the trunk. For stems that bend independently,
-//! `gale_physics::effects::plant` costs less.
+//! `gale_gpu::effects::plant` costs less.
 //!
 //! Assign one invocation to each point. Store a `SpringState_vec3f` per point and
 //! start it at zero. Its `position` describes how far the bone has turned from rest
@@ -14,7 +14,7 @@
 //! changes in radians per second.
 //!
 //! ```wesl
-//! import gale_physics::effects::rigged_tree::{
+//! import gale_gpu::effects::rigged_tree::{
 //!     RiggedTreePoint, rigged_tree_begin, rigged_tree_connect, rigged_tree_end, rigged_tree_ok, rigged_tree_pose,
 //!     rigged_tree_step
 //! };
@@ -60,7 +60,7 @@
 //!
 //! To save points, leave out the smallest twigs and attach their vertices to the bone that
 //! carries them. They then move with the branch, but do not sway on their own. Animate them
-//! with `gale_physics::effects::plant` if they should.
+//! with `gale_gpu::effects::plant` if they should.
 //!
 //! ### Choose stiffness and mass
 //!
@@ -142,8 +142,8 @@
 //!
 //! The shader compiler must support the WGSL language feature `unrestricted_pointer_parameters`.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::spring::{SpringParams, anchored_spring_step_vec3f};
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::spring::{SpringParams, anchored_spring_step_vec3f};
 import nibe_gpu::animation::spring::SpringState_vec3f;
 import nibe_gpu::bits::power_of_two::is_power_of_two_u32;
 import nibe_gpu::collections::bitset::{bitset_mask, bitset_test};

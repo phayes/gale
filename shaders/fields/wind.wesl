@@ -10,7 +10,7 @@
 //! `Wind` across all objects.
 //!
 //! ```wesl
-//! import gale_physics::fields::wind::{Wind, wind_advance, wind_velocity};
+//! import gale_gpu::fields::wind::{Wind, wind_advance, wind_velocity};
 //!
 //! // Blow along x with a pattern that repeats every 128 m. Gusts span
 //! // 128 / 8 = 16 m and smaller eddies span 128 / 64 = 2 m.
@@ -58,7 +58,7 @@
 //! cells per edge or the texture dimensions.
 //!
 //! ```wesl
-//! import gale_physics::fields::wind::{Wind, wind_tile_texel, wind_tile_uv, wind_velocity_from_tile};
+//! import gale_gpu::fields::wind::{Wind, wind_tile_texel, wind_tile_uv, wind_velocity_from_tile};
 //!
 //! const tile_side = 64u;
 //! const tile_cells = 8;

@@ -1,7 +1,7 @@
 import demo::gas_grid::touches_inside;
 import demo::mist_scene::{MistStep, move_cell, normal_density, settle_cell, settling_lift, sharpen_cell, sharpen_density};
-import gale_physics::effects::mist::MistLayer;
-import gale_physics::solvers::gas::GasMaterial;
+import gale_gpu::effects::mist::MistLayer;
+import gale_gpu::solvers::gas::GasMaterial;
 
 @group(1) @binding(0) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(1) var velocity: texture_3d<f32>;

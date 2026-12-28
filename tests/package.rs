@@ -33,7 +33,7 @@ fn shaders(dir: &Path) -> Vec<PathBuf> {
 /// an application uses.
 fn compile(dir: &Path, name: &str) -> String {
     let mut resolver = wesl::resolver::StandardResolver::new(dir);
-    for package in gale_physics::shader_packages() {
+    for package in gale_gpu::shader_packages() {
         resolver.add_package(package);
     }
     wesl::Compiler::default()
@@ -59,17 +59,14 @@ fn validate(name: &str, wgsl: &str) -> (naga::Module, naga::valid::ModuleInfo) {
 
 #[test]
 fn dependencies_are_shared_with_nibe() {
-    let ours = gale_physics::gale_physics::PACKAGE.dependencies;
+    let ours = gale_gpu::gale_gpu::PACKAGE.dependencies;
     let mut names: Vec<_> = ours.iter().map(|package| package.root.name).collect();
     names.sort_unstable();
     assert_eq!(names, ["nibe_gpu", "workgroup"]);
 
     // Both packages must reference the same `workgroup` instance so a shader has a
     // single workgroup size configuration.
-    for package in [
-        &gale_physics::gale_physics::PACKAGE,
-        &nibe_gpu::nibe_gpu::PACKAGE,
-    ] {
+    for package in [&gale_gpu::gale_gpu::PACKAGE, &nibe_gpu::nibe_gpu::PACKAGE] {
         assert!(
             package
                 .dependencies

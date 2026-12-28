@@ -1,12 +1,12 @@
 //! Estimate drag for fast objects such as sparks, raindrops and balls.
 //!
-//! A constant drag rate in `gale_physics::dynamics::particle` suits small or slow
+//! A constant drag rate in `gale_gpu::dynamics::particle` suits small or slow
 //! particles such as dust. For drag that grows with speed squared, recompute the rate
 //! at the start of each step.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::drag::quadratic_drag_rate_3d;
-//! import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+//! import gale_gpu::dynamics::drag::quadratic_drag_rate_3d;
+//! import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 //!
 //! // Use the spark's speed relative to the wind to set drag for this step.
 //! fn fly(spark: ParticleState_3d, wind: vec3f, dt: f32) -> ParticleState_3d {

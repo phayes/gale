@@ -1,6 +1,6 @@
 // The reference heights in the footprint tests come from a separate model in Python.
 
-import gale_physics::effects::soft_ground::{
+import gale_gpu::effects::soft_ground::{
     GroundCell,
     GroundMaterial,
     ground_open,

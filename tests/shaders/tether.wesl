@@ -1,8 +1,8 @@
 // Lift each crate with a rope running from a winch over a fixed pulley, through two rings on the
 // crate and up to the ceiling.
 
-import gale_physics::constraints::tether::{TetherPath_3d, tether_max_points, tether_pull_3d, tether_tension_xpbd};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::constraints::tether::{TetherPath_3d, tether_max_points, tether_pull_3d, tether_tension_xpbd};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidState_3d,

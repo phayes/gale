@@ -3,10 +3,10 @@
 //! Each invocation updates one strand in the storage buffer. Allocate 32 bytes per
 //! point and zero the buffer to start with straight hair.
 
-import gale_physics::collision::contact::contact_project_3d;
-import gale_physics::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
-import gale_physics::constraints::distance::{PointPair_3d, distance_xpbd_3d};
-import gale_physics::dynamics::particle::{ParticleState_3d, particle_step_3d};
+import gale_gpu::collision::contact::contact_project_3d;
+import gale_gpu::constraints::bend::{PointTriple_3d, bend_xpbd_3d};
+import gale_gpu::constraints::distance::{PointPair_3d, distance_xpbd_3d};
+import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
 import nibe_gpu::rand::sample::sphere_direction;
 import package::breeze::scene_wind;
 import package::scene::{Scene, gravity, past_capsule_surface, random};

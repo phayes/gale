@@ -7,7 +7,7 @@
 //! Use equally sized textures and run one invocation per cell. Keep the pressure between
 //! steps.
 
-import gale_physics::solvers::gas::{gas_release, gas_velocity};
+import gale_gpu::solvers::gas::{gas_release, gas_velocity};
 import nibe_gpu::diff::stencil::{central_curl_3d, face_divergence_3d, face_gradient_3d};
 import nibe_gpu::numerics::poisson::relax_poisson_3d;
 import package::gas_grid::{is_outer, step_along, touches_inside};

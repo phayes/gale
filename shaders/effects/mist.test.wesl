@@ -1,4 +1,4 @@
-import gale_physics::effects::mist::{MistLayer, mist_density, mist_refill};
+import gale_gpu::effects::mist::{MistLayer, mist_density, mist_refill};
 
 // Use ground density 2, depth 0.5 and patch width 4. Set recovery to 0.5 per second.
 fn layer(patchiness: f32) -> MistLayer {

@@ -6,9 +6,9 @@
 //! borrows `workgroup::scratch` for the bodies. Keep joints and ropes in your own buffers.
 //!
 //! ```wesl
-//! import gale_physics::dynamics::moving_frame::MovingFrame_3d;
-//! import gale_physics::dynamics::rigid_body::{RigidLoad_3d, rigid_load_add_3d};
-//! import gale_physics::effects::rigging::{
+//! import gale_gpu::dynamics::moving_frame::MovingFrame_3d;
+//! import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, rigid_load_add_3d};
+//! import gale_gpu::effects::rigging::{
 //!     Rigging, RiggingDamping, RiggingJoint, RiggingPass, RiggingTether,
 //!     rigging_count, rigging_move, rigging_relax_joint, rigging_relax_tether
 //! };
@@ -97,7 +97,7 @@
 //! ### Stand on something that moves
 //!
 //! Measure poses from one point on the frame, along its axes. For a hull, use its centre of mass.
-//! Pass the hull's last step to `gale_physics::dynamics::moving_frame::moving_frame_3d`. The
+//! Pass the hull's last step to `gale_gpu::dynamics::moving_frame::moving_frame_3d`. The
 //! returned loads use the same axes, with torque about the chosen point. Rotate the loads into
 //! scene coordinates using the hull's orientation and add them to its other loads for the next
 //! hull step.
@@ -115,7 +115,7 @@
 //!
 //! 1. Give the hull the combined mass and moments of inertia. Measure every pose from the
 //!    combined centre of mass.
-//! 2. For each body, subtract `gale_physics::dynamics::moving_frame::moving_frame_rigid_load_3d`
+//! 2. For each body, subtract `gale_gpu::dynamics::moving_frame::moving_frame_rigid_load_3d`
 //!    from the load. Apply only the difference to the hull.
 //!
 //! ### Calm the structure
@@ -142,7 +142,7 @@
 //! An impact can briefly raise the load far above its average. To ignore short spikes, average
 //! the load over several steps or require several consecutive overloads. For a flexible joint,
 //! you can use the angle at which it breaks instead. See
-//! `gale_physics::constraints::joint::joint_angles_3d`.
+//! `gale_gpu::constraints::joint::joint_angles_3d`.
 //!
 //! ### Land on the frame
 //!
@@ -178,12 +178,12 @@
 //!
 //! These functions require the WGSL language feature `unrestricted_pointer_parameters`.
 
-import gale_physics::collision::contact::contact_project_rigid_3d;
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::constraints::joint::{JointEnd_3d, JointSettings_3d, joint_push_3d, joint_twist_3d};
-import gale_physics::constraints::tether::{TetherPath_3d, tether_max_points, tether_pull_3d, tether_tension_xpbd};
-import gale_physics::dynamics::moving_frame::{MovingFrame_3d, moving_frame_rigid_step_3d};
-import gale_physics::dynamics::rigid_body::{
+import gale_gpu::collision::contact::contact_project_rigid_3d;
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::constraints::joint::{JointEnd_3d, JointSettings_3d, joint_push_3d, joint_twist_3d};
+import gale_gpu::constraints::tether::{TetherPath_3d, tether_max_points, tether_pull_3d, tether_tension_xpbd};
+import gale_gpu::dynamics::moving_frame::{MovingFrame_3d, moving_frame_rigid_step_3d};
+import gale_gpu::dynamics::rigid_body::{
     RigidBody_3d,
     RigidLoad_3d,
     RigidPose_3d,
@@ -240,7 +240,7 @@ public struct RiggingPoint {
 /// A rope that pulls only when taut. Each rope uses 96 bytes in a buffer.
 public struct RiggingTether {
     /// List the first end, up to three pulleys and the last end in order. The rope can visit a
-    /// body more than once. For longer paths see `gale_physics::constraints::tether`.
+    /// body more than once. For longer paths see `gale_gpu::constraints::tether`.
     points: array<RiggingPoint, tether_max_points>,
     /// Number of points in use, from 2 to 5. Set it to zero to cut the rope and stop it pulling.
     count: u32,

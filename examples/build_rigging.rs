@@ -1,4 +1,4 @@
-//! Prepare buffers for `gale_physics::effects::rigging` by grouping ropes and joints into passes
+//! Prepare buffers for `gale_gpu::effects::rigging` by grouping ropes and joints into passes
 //! the shader can solve in order.
 //!
 //! Reuse `order_passes` in your application. The example builds the fore mast of a full-rigged
@@ -279,7 +279,7 @@ fn place(structure: &Structure, (body, [x, y, z]): (u32, Vector)) -> Vector {
     [cx + cos * x + sin * z, cy + y, cz + cos * z - sin * x]
 }
 
-/// Packs the structure for `gale_physics::effects::rigging`. Give the wind `pressure` on each
+/// Packs the structure for `gale_gpu::effects::rigging`. Give the wind `pressure` on each
 /// sail in newtons per square metre.
 fn lay_out(structure: &Structure, pressure: f32) -> Buffers {
     // Start all bodies at rest and apply each sail's force perpendicular to its yard.

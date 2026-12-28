@@ -6,11 +6,11 @@
 //! slack and exerts no force.
 //!
 //! The rope has no weight and cannot sag. For a rope that swings and drapes, use
-//! `gale_physics::effects::rope`.
+//! `gale_gpu::effects::rope`.
 //!
 //! ```wesl
-//! import gale_physics::constraints::tether::{TetherPath_3d, tether_pull_3d, tether_tension_xpbd};
-//! import gale_physics::dynamics::rigid_body::{
+//! import gale_gpu::constraints::tether::{TetherPath_3d, tether_pull_3d, tether_tension_xpbd};
+//! import gale_gpu::dynamics::rigid_body::{
 //!     RigidBody_3d, RigidState_3d, rigid_force_at_3d, rigid_inverse_mass_at_3d, rigid_shift_3d
 //! };
 //! import nibe_gpu::transforms::quaternion::quat_rotate;
@@ -33,7 +33,7 @@
 //!
 //! If the rope touches one body at several points, sum `rigid_force_at_3d(arm, direction)` for
 //! those points before calling `rigid_inverse_mass_along_3d`. Use
-//! `gale_physics::effects::rigging` to do this for many ropes.
+//! `gale_gpu::effects::rigging` to do this for many ropes.
 //!
 //! ### Choose the compliance
 //!
@@ -51,7 +51,7 @@
 //! If you still need more than five points, split the rope at a pulley. The two parts then have
 //! separate tensions and rope cannot slide from one part to the other.
 
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 import nibe_gpu::math::vector::normalize_or_zero_vec3f;
 
 /// Maximum number of path points, including both ends and up to three pulleys.
@@ -106,11 +106,11 @@ public fn tether_pull_3d(path: TetherPath_3d, rest_length: f32) -> TetherPull_3d
 /// `dt * dt` to get tension as a force.
 ///
 /// Multiply each body's pull by the correction and apply it with
-/// `gale_physics::dynamics::rigid_body::rigid_shift_3d`.
+/// `gale_gpu::dynamics::rigid_body::rigid_shift_3d`.
 ///
 /// - Pass `stretch` from `tether_pull_3d`.
 /// - For `weight_sum`, add the results of
-///   `gale_physics::dynamics::rigid_body::rigid_inverse_mass_along_3d` for all bodies. If the sum
+///   `gale_gpu::dynamics::rigid_body::rigid_inverse_mass_along_3d` for all bodies. If the sum
 ///   is zero, nothing can move and the correction is zero.
 /// - `compliance` sets the stretch per unit of force. At zero, one correction removes the
 ///   stretch, though a small amount can remain if the bodies move far.
@@ -120,7 +120,7 @@ public fn tether_pull_3d(path: TetherPath_3d, rest_length: f32) -> TetherPull_3d
 /// block on a rope stretched straight between two fixed points could fly far away with zero
 /// compliance.
 ///
-/// Solve once per step. The limits in `gale_physics::solvers::xpbd` apply.
+/// Solve once per step. The limits in `gale_gpu::solvers::xpbd` apply.
 @must_use
 public fn tether_tension_xpbd(stretch: f32, weight_sum: f32, compliance: f32, dt: f32) -> f32 {
     if stretch <= 0.0 {

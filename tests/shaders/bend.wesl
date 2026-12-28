@@ -1,6 +1,6 @@
 // Straighten each group of three points and measure the bend that remains.
 
-import gale_physics::constraints::bend::{
+import gale_gpu::constraints::bend::{
     PointTriple_3d,
     bend_energy_3d,
     bend_error_3d,

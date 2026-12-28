@@ -1,6 +1,6 @@
 //! Draw the sky and the sea around the boat.
 
-import gale_physics::dynamics::rigid_body::RigidState_3d;
+import gale_gpu::dynamics::rigid_body::RigidState_3d;
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_rotate};
 import package::ocean_hull::{hull_distance, inside_hull};
 import package::ocean_surface::{HullEffect, SkyPoint, WaterPoint, sky_colour, sky_corner, water_colour, water_corner};

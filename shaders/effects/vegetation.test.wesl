@@ -3,10 +3,10 @@
 // frequency in radians per second. At w t = 2 the remaining fraction is 3 * exp(-2) =
 // 0.40600585 of d.
 
-import gale_physics::collision::surface::SurfaceSample_3d;
-import gale_physics::dynamics::spring::SpringParams;
-import gale_physics::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve};
-import gale_physics::effects::vegetation::{
+import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::dynamics::spring::SpringParams;
+import gale_gpu::effects::grass::{GrassContactLimits, GrassShape, grass_contact, grass_curve};
+import gale_gpu::effects::vegetation::{
     VegetationCell,
     vegetation_bend,
     vegetation_shape,

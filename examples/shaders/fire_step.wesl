@@ -4,7 +4,7 @@
 //!
 //! Use the same textures, sampler settings and dispatch sizes as for `smoke_step`.
 
-import gale_physics::solvers::gas::{gas_departure, gas_lift, gas_move_velocity, gas_open, gas_wall};
+import gale_gpu::solvers::gas::{gas_departure, gas_lift, gas_move_velocity, gas_open, gas_wall};
 import package::fire_scene::{FireSettings, burn_cell, world_position};
 import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
 import package::smoke_scene::solid_surface;

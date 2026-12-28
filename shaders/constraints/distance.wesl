@@ -2,11 +2,11 @@
 //!
 //! A stretched link pulls its ends together. A compressed link pushes them apart.
 //! Compliance controls how much the length changes under load. See
-//! `gale_physics::solvers::xpbd` for how to use compliance and solve constraints in a
+//! `gale_gpu::solvers::xpbd` for how to use compliance and solve constraints in a
 //! time step.
 //!
 //! ```wesl
-//! import gale_physics::constraints::distance::{PointPair_3d, distance_xpbd_3d};
+//! import gale_gpu::constraints::distance::{PointPair_3d, distance_xpbd_3d};
 //!
 //! // Hang a 0.1 kg weight (inverse mass 10) from a fixed hook on a 1 m elastic cord.
 //! // At rest the cord stretches by its compliance times the weight's force, about 1 mm.
@@ -18,10 +18,10 @@
 //! ### Solve many links
 //!
 //! Links that share a point must be solved one after the other, not at the same time.
-//! Along a rope, solve every second link, then the rest. `gale_physics::effects::rope`
+//! Along a rope, solve every second link, then the rest. `gale_gpu::effects::rope`
 //! does this for a whole rope.
 
-import gale_physics::solvers::xpbd::xpbd_multiplier_change_f32;
+import gale_gpu::solvers::xpbd::xpbd_multiplier_change_f32;
 import nibe_gpu::math::vector::normalize_or_zero_vec3f;
 
 /// The positions of two linked points.
@@ -77,7 +77,7 @@ public fn distance_energy_3d(points: PointPair_3d, rest_length: f32, compliance:
 /// The points move along the line between them. Their centre of mass stays fixed
 /// unless one point is pinned. If both are pinned or the points are too close to
 /// determine a direction, the result is `points`. The limits in
-/// `gale_physics::solvers::xpbd` apply.
+/// `gale_gpu::solvers::xpbd` apply.
 @must_use
 public fn distance_xpbd_3d(
     points: PointPair_3d,

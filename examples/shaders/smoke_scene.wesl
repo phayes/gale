@@ -1,8 +1,8 @@
 //! Share the grid, ball and camera settings between the smoke shaders.
 //! World positions are in metres, with the ground at `y = 0` and positive y pointing up.
 
-import gale_physics::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
-import gale_physics::solvers::gas::GasMaterial;
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_from_grad_3d, surface_nearest_3d};
+import gale_gpu::solvers::gas::GasMaterial;
 import nibe_gpu::geom::box::{Box_3d_f32, box_ray_interval_3d};
 import nibe_gpu::sdf::gradient::sdf_sphere_grad;
 

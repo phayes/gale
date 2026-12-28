@@ -1,6 +1,6 @@
 //! Benchmark one update of a square water grid with a ball partly submerged at its centre.
 
-import gale_physics::effects::ripples::{RippleCell, RippleMaterial, ripple_filled, ripple_step};
+import gale_gpu::effects::ripples::{RippleCell, RippleMaterial, ripple_filled, ripple_step};
 import nibe_gpu::memory::index::flatten_2d;
 import nibe_gpu::sdf::primitives::sdf_sphere;
 

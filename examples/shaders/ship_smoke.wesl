@@ -3,10 +3,10 @@
 //! Positions are in scene coordinates in metres. The grid stores air velocity relative to
 //! the wind, so zero means the air travels with the wind.
 
-import gale_physics::collision::surface::rigid_point_velocity_3d;
-import gale_physics::dynamics::rigid_body::{RigidState_3d, rigid_point_position_3d};
-import gale_physics::effects::fire::{FireMaterial, FireStep, fire_step};
-import gale_physics::solvers::gas::{GasMaterial, gas_fade};
+import gale_gpu::collision::surface::rigid_point_velocity_3d;
+import gale_gpu::dynamics::rigid_body::{RigidState_3d, rigid_point_position_3d};
+import gale_gpu::effects::fire::{FireMaterial, FireStep, fire_step};
+import gale_gpu::solvers::gas::{GasMaterial, gas_fade};
 import nibe_gpu::geom::box::Box_3d_f32;
 import nibe_gpu::noise::gradient::gradient_noise_3d;
 import nibe_gpu::transforms::quaternion::quat_rotate;

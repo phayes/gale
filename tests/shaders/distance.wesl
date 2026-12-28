@@ -1,7 +1,7 @@
 // Correct each link towards its rest length of 0.1 and record the remaining
 // length error and stored energy.
 
-import gale_physics::constraints::distance::{
+import gale_gpu::constraints::distance::{
     PointPair_3d,
     distance_energy_3d,
     distance_error_3d,
