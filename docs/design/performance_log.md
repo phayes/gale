@@ -71,13 +71,15 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 - [x] Soft objects: keep the rest shape's sums.
 - [x] Find out why a pressure pass is slow. See the results.
 - [x] Volume drawing: measure and skip empty space.
-- [ ] Volume drawing: fewer samples far away.
+- [-] Volume drawing: fewer samples far away. Dropped: it only speeds up drawing.
 - [x] Ropes: one lane per short rope. Better up to about 16 points. See `effects/rope.wesl`.
 - [x] Hair: keep the strand in local variables. 16,384 strands went from 385 to 210 µs.
 - [-] Water and snow: several steps in one dispatch. Soft ground of 1024 × 1024 cells went from
   373 to 983 µs, since every group also has to work out a border around its cells.
 - [-] Rigging: regroup the ropes. Waiting between passes costs nothing next to a rope solve, which
-  takes 6 to 7 µs. A cheaper solve and fewer steps gave more. Averaging wasn't tried.
+  takes 6 to 7 µs. A cheaper solve and fewer steps gave more.
+- [-] Rigging: solve all ropes at once instead of in 25 passes. At equal cost it is no better than
+  the passes. See the results.
 
 ### New
 
@@ -87,10 +89,12 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
   rigging went from 950 to 660 µs.
 - [-] Cloth: 256 lanes per sheet. A plain sheet went from 297 to 224 µs, but the flags from 311
   to 348 and the sails from 1160 to 1372.
-- [ ] Tight map of the gas, widened in three passes along the axes. (Codex)
+- [x] Map of the gas: sample each place once per workgroup and share the result as bits. The map is
+  the same. With a margin of 4 cells it takes 16 instead of 164 µs. (From an idea by Codex)
 - [ ] Skip moving the gas in empty tiles. (Codex)
 - [ ] Rigging: work out how a body responds to a push once per rope instead of twice. (Codex)
-- [ ] Light half of the smoke's volume in each frame.
+- [-] Light half of the smoke's volume in each frame. Dropped: it only speeds up drawing, and Gale
+  is a physics library.
 - [x] Soft objects: the stretchy fit works out the rotation a second time. (Codex)
 - [x] Swirl push evaluates the same cells up to four times. Store the result once. A smoke step
   went from 422 to 379 µs. (Codex)
@@ -98,7 +102,8 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 - [x] Fire fuel noise: skip it outside the reach of the source. (Codex)
 - [x] Sails: arrays for eight points per lane, but only two are used. (Codex)
 - [ ] Ocean: five iterations to find the water under a point. Try two or three. (Codex)
-- [ ] Ocean demo: foam, barrels and boat parts cost time when hidden. (Codex)
+- [-] Ocean demo: foam, barrels and boat parts cost time when hidden. Dropped: it only helps one
+  demo. (Codex)
 - [ ] Trees: rebuild the skeleton's fixed data once instead of every frame. (Codex)
 - [ ] Cloth: a graph with fewer colours, or larger groups per lane.
 - [ ] Smoke: step only the blocks around the smoke, as Operandi does. `cover_gas` already finds them.
@@ -220,6 +225,31 @@ in [Quality and speed](../src/quality_and_speed.md#steps-per-second).
   it breaks at the same wind and loses about the same number of spars at 480, 240 and 120 steps.
 - **The ship's sails** run at 600 steps per second instead of 1200. They stretch 0.4% more than at
   2400 instead of 0.2% more. Points shake no more, even at 360 steps.
+
+### All ropes at once
+
+The ship's rigging solves its 109 ropes in 25 passes, then its joints in 5. In this test, all ropes
+were solved from the same positions instead. Each spar's mass was split among its taut ropes, so that
+their sum couldn't overshoot and both ends of a rope still felt the same force. The joints kept their
+passes. "Shake" is the mean change in a spar's movement from frame to frame, over 5 seconds.
+
+| Solve | Steps per second | µs per frame | Shake at 10 and 15 m/s | Spars lost at 10, 15 and 20 m/s |
+|---|---:|---:|---|---|
+| In passes | 120 | 424 | 0.11, 0.30 mm | 0, 0, 9 |
+| In passes | 240 | 679 | 0.13, 0.23 mm | 0, 0, 11 |
+| In passes | 480 | 1173 | 0.21, 0.29 mm | 0, 0, 12 |
+| At once | 120 | 464 | 0.12, 0.47 mm | 0, 3, 9 |
+| At once | 240 | 579 | 0.09, 0.16 mm | 0, 0, 9 |
+| At once | 480 | 817 | 0.14, 0.22 mm | 0, 0, 9 |
+| At once | 960 | 1267 | 0.26, 0.37 mm | 0, 0, 11 |
+
+- **Dropped.** A step costs about 58 instead of 125 µs, but the ropes are softer. At 240 steps per
+  second, one spar moved up to 0.5 m from where it stood with 480 ordered steps, against 0.14 m for the
+  ordered solve. It takes 480 steps to match the ordered solve at 240, and that costs more.
+- About 175 µs of each frame went into finding the ropes on each spar. Preparing those lists
+  beforehand would bring 480 steps to an estimated 640 µs. That is still no real gain, and every
+  application would have to prepare the lists.
+- Light yards and heavy loads were not tested on their own, since the ship already ruled it out.
 
 ### Drawing
 
