@@ -195,6 +195,7 @@ import gale_gpu::dynamics::rigid_body::{
     rigid_shift_3d
 };
 import nibe_gpu::collectives::reduce::reduce_sum_vec3f;
+import nibe_gpu::math::vector::normalize_or_zero_vec3f;
 import nibe_gpu::transforms::quaternion::quat_rotate;
 import workgroup::arena::Allocation;
 import workgroup::context::WorkgroupContext;
@@ -474,6 +475,9 @@ public fn rigging_relax_contact(
 public fn rigging_relax_tether(rigging: Rigging, tether: RiggingTether, dt: f32) -> RiggingPull {
     var points = tether.points;
     let count = min(tether.count, tether_max_points);
+    if count == 2u {
+        return relax_straight(rigging, tether, dt);
+    }
 
     // Locate each point in frame coordinates to find the pull from its neighbours.
     var path = TetherPath_3d();
@@ -556,6 +560,54 @@ public fn rigging_total_load(load: RigidLoad_3d, ctx: WorkgroupContext) -> Rigid
 public fn rigging_end(rigging: Rigging, ctx: WorkgroupContext) {
     // A failed reservation has no memory to release.
     _ = scratch_release(rigging.allocation, ctx);
+}
+
+// Solves a rope without pulleys. This gives the same result as the general solve, but faster.
+fn relax_straight(rigging: Rigging, tether: RiggingTether, dt: f32) -> RiggingPull {
+    // The pulls of a rope that ties a body to itself cancel.
+    let a = tether.points[0];
+    let b = tether.points[1];
+    let bodies = rigging_count(rigging);
+    if a.body == b.body || (a.body >= bodies && b.body >= bodies) {
+        return RiggingPull();
+    }
+
+    // Find how far the rope is stretched and which way it pulls the first end.
+    let a_state = rigging_load(rigging, a.body);
+    let b_state = rigging_load(rigging, b.body);
+    let a_arm = quat_rotate(a_state.pose.orientation, a.point);
+    let b_arm = quat_rotate(b_state.pose.orientation, b.point);
+    let path = b_state.pose.position + b_arm - a_state.pose.position - a_arm;
+    let stretch = length(path) - tether.rest_length;
+    if stretch <= 0.0 {
+        return RiggingPull();
+    }
+    let direction = normalize_or_zero_vec3f(path);
+    let a_load = rigid_force_at_3d(a_arm, direction);
+    let b_load = rigid_force_at_3d(b_arm, -direction);
+
+    let a_mass = load_mass(rigging, a.body);
+    let b_mass = load_mass(rigging, b.body);
+    let weight_sum = rigid_inverse_mass_along_3d(a_state.pose, a_mass, a_load)
+        + rigid_inverse_mass_along_3d(b_state.pose, b_mass, b_load);
+    let tension = tether_tension_xpbd(stretch, weight_sum, tether.compliance, dt);
+
+    // Move the free ends and collect the load from the fixed ones.
+    let force = tension / (dt * dt);
+    var frame_load = RigidLoad_3d();
+    if a_mass.inverse_mass > 0.0 {
+        let correction = RigidLoad_3d(tension * a_load.force, tension * a_load.torque);
+        store_state(rigging, a.body, rigid_shift_3d(a_state, a_mass, correction, dt));
+    } else {
+        frame_load = rigid_force_at_3d(a_state.pose.position + a_arm, force * direction);
+    }
+    if b_mass.inverse_mass > 0.0 {
+        let correction = RigidLoad_3d(tension * b_load.force, tension * b_load.torque);
+        store_state(rigging, b.body, rigid_shift_3d(b_state, b_mass, correction, dt));
+    } else {
+        frame_load = rigid_load_add_3d(frame_load, rigid_force_at_3d(b_state.pose.position + b_arm, -force * direction));
+    }
+    return RiggingPull(force, frame_load);
 }
 
 // Returns true at the first point where this rope touches a given body.

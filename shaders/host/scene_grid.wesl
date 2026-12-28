@@ -87,10 +87,11 @@ public struct SceneGrid {
 @must_use
 public fn scene_grid_word(scene: ptr<storage, SceneSolids>, grid: SceneGrid, index: u32) -> u32 {
     // Any point of the cell lies within half its diagonal from the centre. Allow for rounding, which
-    // grows with the distance from the origin.
+    // grows with the size of the grid and the distance of its corner from the origin.
     let cell = unflatten_3d(index / grid.words, grid.cells);
     let centre = grid.corner + grid.spacing * (vec3f(cell) + 0.5);
-    let reach = grid.reach + 0.8660255 * grid.spacing + 1e-6 * length(centre);
+    let largest = length(grid.corner) + grid.spacing * length(vec3f(grid.cells));
+    let reach = grid.reach + 0.8660255 * grid.spacing + 1e-6 * largest;
 
     let first = 32u * (index % grid.words);
     let count = min((*scene).count, arrayLength(&(*scene).solids));

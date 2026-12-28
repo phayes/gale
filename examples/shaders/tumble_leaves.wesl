@@ -41,10 +41,11 @@ fn new_leaf(index: u32, height: f32) -> TumbleLeaf {
     return TumbleLeaf(ParticleState_3d(position, vec3f(0.0)), facing);
 }
 
-// Return whether the leaf lies flat on the ground.
+// Return whether the leaf lies flat on the ground. Allow a gap of 2 mm for rounding, which is too
+// small to see if a leaf stops at the top of a bounce.
 fn is_flat(leaf: TumbleLeaf) -> bool {
     let normal = quat_rotate(leaf.orientation, vec3f(0.0, 1.0, 0.0));
-    return leaf.motion.position.y < 2.0 * leaf_radius && abs(normal.y) > 0.999;
+    return leaf.motion.position.y < leaf_radius + 0.002 && abs(normal.y) > 0.999;
 }
 
 @compute @workgroup_size(64)

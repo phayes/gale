@@ -79,6 +79,28 @@ fn test_rounding_far_away() -> u32 {
     return scene_grid_word(&scene, SceneGrid(vec3f(1024.0), 0.1, vec3u(4u), 1u, 0.0, 0.0), 0u);
 }
 
+// A tiny ball lies just left of the origin.
+fn fill_tiny(@builtin(local_invocation_index) lane: u32) {
+    if lane == 0u {
+        words[0] = 1u;
+        words[4] = bitcast<u32>(-0.00002);
+        words[7] = bitcast<u32>(0.000001);
+        words[11] = bitcast<u32>(1.0);
+    }
+}
+
+// Seen from the corner at x = -1024, the ball's centre rounds to 0, where cell 8192 starts. That
+// cell has to note the ball, although the ball lies in cell 8191.
+@buffer(words, 24u, 0u)
+@buffer_view(scene, words)
+@buffer(near_words, 80u, 0u)
+@setup(fill_tiny)
+@expects(vec2u(8192u, 1u))
+fn test_rounding_near_origin() -> vec2u {
+    let long = SceneGrid(vec3f(-1024.0, 0.0, 0.0), 0.125, vec3u(8193u, 1u, 1u), 1u, 0.0, 0.0);
+    return vec2u(scene_grid_first_word(long, vec3f(-0.00002, 0.0, 0.0)), scene_grid_word(&scene, long, 8192u));
+}
+
 // A reach of 1 also finds the balls on both sides: bits 2, 3 and 4. Ball 3 moves
 // at 4 along z. Five seconds ago it was 20 lower, so a cell down there must note it too, but only
 // if the grid covers that time.

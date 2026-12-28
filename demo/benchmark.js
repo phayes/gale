@@ -317,8 +317,8 @@ class Benchmark {
   }
 
   // Let the first rope or sheet swing under each group of settings, then time it. Report the
-  // greatest stretch of the rows in percent and the mean distance from the reference in
-  // centimetres.
+  // greatest stretch of any link along the rows in percent, looking at every sixth frame, and the
+  // mean distance from the reference in centimetres.
   async compareSettings({ name, settings, width, spacing, ...entry }, report) {
     let reference;
     for (const setting of settings) {
@@ -331,10 +331,11 @@ class Benchmark {
         const at = Array.from({ length: entry.size }, (_, i) => states.subarray(8 * i, 8 * i + 3));
         path.push(at);
         const links = at.flatMap((point, i) => (i % width === 0 ? [] : Math.hypot(...point.map((v, axis) => v - at[i - 1][axis]))));
-        const mean = links.reduce((sum, length) => sum + length, 0) / links.length;
-        stretch = Math.max(stretch, 100 * (mean / spacing - 1));
+        stretch = Math.max(stretch, 100 * (Math.max(...links) / spacing - 1));
       }
       reference ??= path;
+      const travelled = Math.max(...path[0].map((point, i) => Math.hypot(...point.map((v, axis) => v - path[4][i][axis]))));
+      if (!(travelled > 0.1)) throw new Error(`${name} did not swing.`);
       const gaps = path.flatMap((at, i) => at.map((point, j) => Math.hypot(...point.map((v, axis) => v - reference[i][j][axis]))));
       const apart = (100 * gaps.reduce((sum, gap) => sum + gap, 0)) / gaps.length;
       const words = Object.entries(setting).map(([key, value]) => `${key.replaceAll('_', ' ')} ${value}`).join(', ');
@@ -580,6 +581,11 @@ async function run() {
   }
 }
 
+// Ropes, cloth and trees pass pointers to memory that a workgroup shares.
+function canShareMemory() {
+  return navigator.gpu.wgslLanguageFeatures?.has('unrestricted_pointer_parameters') ?? false;
+}
+
 async function measureAll(adapter, device) {
   // Record the first device error and check for it before reporting each result.
   let failure = null;
@@ -598,6 +604,7 @@ async function measureAll(adapter, device) {
   };
   const only = (new URLSearchParams(location.search).get('run') ?? '').toLowerCase();
   if (only === 'settings') {
+    if (!canShareMemory()) throw new Error('This browser cannot run the ropes and sheets.');
     for (const entry of SETTINGS) {
       status.textContent = `Comparing settings on ${gpu}: ${entry.name}`;
       await benchmark.compareSettings(entry, report);
@@ -618,9 +625,8 @@ async function measureEffects(benchmark, gpu, wind, only, report) {
 
   // Skip ropes, flags and trees when the browser cannot pass pointers to shared workgroup
   // memory.
-  const hasScratch = navigator.gpu.wgslLanguageFeatures?.has('unrestricted_pointer_parameters') ?? false;
-  const effects = EFFECTS.filter(({ shader }) => hasScratch || !benchmark.constants[shader]);
-  const hanging = HANGING.filter(() => hasScratch);
+  const effects = EFFECTS.filter(({ shader }) => canShareMemory() || !benchmark.constants[shader]);
+  const hanging = HANGING.filter(canShareMemory);
   const measures = [
     ...effects.map((entry) => [entry, entry.count, () => benchmark.effect(entry, rock, wind)]),
     ...hanging.map((entry) => [entry, entry.objects * entry.size, () => benchmark.resting(entry)]),
