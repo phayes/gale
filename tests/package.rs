@@ -52,11 +52,20 @@ fn public_functions(module: &TranslationUnit) -> impl Iterator<Item = &Function>
 /// Compiles module `name` in `dir` to WGSL with the same package registrations
 /// an application uses.
 fn compile(dir: &Path, name: &str) -> String {
+    compile_with(dir, name, &[])
+}
+
+/// Compiles a module like [`compile`], with the WESL flags in `features` switched on.
+fn compile_with(dir: &Path, name: &str, features: &[&str]) -> String {
     let mut resolver = wesl::resolver::StandardResolver::new(dir);
     for package in gale_gpu::shader_packages() {
         resolver.add_package(package);
     }
-    wesl::Compiler::default()
+    let mut options = wesl::CompileOptions::default();
+    for feature in features {
+        options.features.set(feature, true);
+    }
+    wesl::Compiler::new(options)
         .with_resolver(resolver)
         .compile_module(&format!("package::{name}").parse().unwrap())
         .unwrap_or_else(|error| panic!("{name}: {error}"))
@@ -362,10 +371,20 @@ fn only_host_modules_depend_on_the_host() {
 #[test]
 fn value_functions_work_with_released_wgpu() {
     // The fork of naga accepts more than released versions do. These shaders use the shape
-    // list and an application's own buffer without passing pointers.
-    let dir = root().join("tests/shaders");
-    for name in ["solid", "scene_portable"] {
-        let wgsl = compile(&dir, name);
+    // list and an application's own buffer without passing pointers. The tumble demo switches
+    // to its `own_loop` shaders in browsers with the same limit.
+    let tests = root().join("tests/shaders");
+    let demos = root().join("examples/shaders");
+    for (dir, name) in [
+        (&tests, "solid"),
+        (&tests, "scene_portable"),
+        (&demos, "tumble_grass"),
+        (&demos, "tumble_leaves"),
+        (&demos, "tumble_smoke_step"),
+        (&demos, "tumble_smoke_draw"),
+        (&demos, "tumble_draw"),
+    ] {
+        let wgsl = compile_with(dir, name, &["own_loop"]);
         let module = naga_released::front::wgsl::parse_str(&wgsl)
             .unwrap_or_else(|error| panic!("{name}: {}", error.emit_to_string(&wgsl)));
         naga_released::valid::Validator::new(

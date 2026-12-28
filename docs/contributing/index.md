@@ -88,6 +88,7 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 cargo doc --locked --workspace --all-features --no-deps
+node --test demo/scene_solids.test.mjs
 niffer check
 niffer test
 rust-script docs/scripts/build_docs.rs

@@ -11,7 +11,7 @@ use workgroup::config::WorkgroupConfig;
 // share `gas_passes` for air flow and `bake_curls` for fine detail. Look for each scene's
 // own passes under `smoke_`, `fire_`, `mist_` or `ship_smoke_`. The benchmark runs smoke,
 // fire, mist, `benchmark_water` and `benchmark_ground`.
-const SHADERS: [&str; 54] = [
+const SHADERS: [&str; 59] = [
     "meadow",
     "grass",
     "step_campfire",
@@ -66,6 +66,20 @@ const SHADERS: [&str; 54] = [
     "mist_draw",
     "soft_step",
     "soft_draw",
+    "tumble_grass",
+    "tumble_leaves",
+    "tumble_smoke_step",
+    "tumble_smoke_draw",
+    "tumble_draw",
+];
+
+// Shaders to build a second time as `<name>_own_loop`. They search the list of shapes with a
+// loop of their own, for browsers that can't pass a pointer to a storage buffer.
+const OWN_LOOP: [&str; 4] = [
+    "tumble_grass",
+    "tumble_leaves",
+    "tumble_smoke_step",
+    "tumble_draw",
 ];
 
 // Each entry gives the shader name, invocations per workgroup and shared memory in 32-bit
@@ -99,16 +113,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = root.join("demo/generated");
     fs::create_dir_all(&out)?;
 
-    for name in SHADERS {
+    let builds = SHADERS.map(|name| (name, name.to_string(), false));
+    let own_loop = OWN_LOOP.map(|name| (name, format!("{name}_own_loop"), true));
+    for (name, output, has_own_loop) in builds.into_iter().chain(own_loop) {
         let mut resolver = wesl::resolver::StandardResolver::new(root.join("examples/shaders"));
         for package in gale_gpu::shader_packages() {
             resolver.add_package(package);
         }
-        let wgsl = wesl::Compiler::default()
+        let mut options = wesl::CompileOptions::default();
+        options.features.set("own_loop", has_own_loop);
+        let wgsl = wesl::Compiler::new(options)
             .with_resolver(resolver)
             .compile_module(&format!("package::{name}").parse()?)?
             .to_string();
-        let path = out.join(name).with_extension("wgsl");
+        let path = out.join(output).with_extension("wgsl");
         fs::write(&path, wgsl)?;
         println!("Wrote {}", path.display());
     }

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gale beside a physics engine</title>
+<link rel="stylesheet" href="page.css">
+<script>
+  if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
+</script>
+</head>
+<body>
+<canvas id="view" role="img" aria-label="Balls, boxes, a capsule and a hammer tumble across a small field. They flatten the grass, kick up fallen leaves and push smoke aside. Drag one to lift or throw it, or drag elsewhere to look around."></canvas>
+<div id="loading" role="status"><span>Loading</span></div>
+<form id="controls">
+  <h1>Gale beside a physics engine</h1>
+  <p id="message" role="alert"></p>
+  <p id="notice"></p>
+  <label title="Average wind speed over the field and through the smoke">Wind <input type="range" name="wind" min="0" max="3" step="0.1" value="0.6"><output name="speed"></output></label>
+  <button name="drop" type="button">Drop everything again</button>
+  <button name="teleport" type="button" title="Move the ball in one jump. Nothing along the way is disturbed">Teleport the big ball</button>
+  <dl>
+    <dt>Frames per second</dt><dd id="fps">–</dd>
+    <dt>Rapier on the CPU</dt><dd id="engine">–</dd>
+    <dt>Physics on the GPU</dt><dd id="physics">–</dd>
+    <dt>Drawing on the GPU</dt><dd id="drawing">–</dd>
+  </dl>
+  <p>Drag a shape to lift or throw it. Drag elsewhere to look around.<span class="wide"> Scroll to move closer or further away.</span></p>
+</form>
+<script type="module" src="tumble.js"></script>
+</body>
+</html>

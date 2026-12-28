@@ -1,0 +1,82 @@
+// Check the bytes and velocities that the tumble demo sends to the GPU.
+// Run `node --test demo/scene_solids.test.mjs` from the repository root.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { packSolids, solidsBufferSize, velocityAt } from './scene_solids.mjs';
+import { createWorld } from './tumble_world.mjs';
+
+// Keep these the same as `two_solids` in `crates/gale_host/tests/scene.rs`.
+const TWO_SOLIDS = [
+  { position: [1, 2, 3], orientation: [0.5, 0.5, 0.5, 0.5], halfSize: [4, 5, 6], radius: 0.25, velocity: [7, 8, 9], spin: [0.125, 0.375, 0.625] },
+  { position: [-1, -2, -3], orientation: [0, 0, 0, 1], halfSize: [0, 1.5, 0], radius: 0.75, velocity: [0, 0, 0], spin: [0, 0, 0] },
+];
+
+test('packs the same bytes as gale_host', () => {
+  const expected = readFileSync(new URL('../crates/gale_host/tests/two_solids.hex', import.meta.url), 'utf8');
+  assert.equal(Buffer.from(packSolids(TWO_SOLIDS)).toString('hex'), expected.replaceAll('\n', ''));
+});
+
+test('an empty list still fills the smallest buffer', () => {
+  assert.equal(solidsBufferSize(0), 96);
+  assert.deepEqual(new Uint8Array(packSolids([])), new Uint8Array(96));
+});
+
+test('finds the velocity away from the centre of mass', () => {
+  // (1, 2, 3) x (4, 5, 6) = (-3, 6, -3).
+  const motion = { velocity: [10, 20, 30], spin: [1, 2, 3], centreOfMass: [1, 1, 1] };
+  assert.deepEqual(velocityAt([5, 6, 7], motion), [7, 26, 27]);
+});
+
+test('each shape moves at the velocity it reports', async () => {
+  // A short step keeps the path of a turning shape close to a straight line.
+  const seconds = 1e-3;
+  const world = await createWorld(seconds);
+  const before = world.solids();
+  world.step();
+  const after = world.solids();
+  assert.equal(after.length, world.count);
+
+  after.forEach(({ position, velocity }, i) => {
+    const moved = position.map((value, axis) => (value - before[i].position[axis]) / seconds);
+    moved.forEach((speed, axis) => assert.ok(Math.abs(speed - velocity[axis]) < 0.02, `shape ${i}: ${moved} is not ${velocity}`));
+  });
+
+  // The hammer's shapes sit away from its centre of mass, so the spin must carry them at
+  // clearly different velocities.
+  const [handle, head] = after.slice(-2);
+  assert.ok(Math.hypot(...handle.velocity.map((value, axis) => value - head.velocity[axis])) > 0.5);
+});
+
+test('a teleported ball reports no velocity from the jump', async () => {
+  const world = await createWorld(1 / 60);
+  for (let i = 0; i < 60; i++) world.step();
+  const fallen = world.solids()[0].position;
+  world.teleport();
+  const [ball] = world.solids();
+  assert.ok(ball.position[1] - fallen[1] > 1, 'the ball should have fallen before the jump');
+  assert.deepEqual(ball.velocity, [0, 0, 0]);
+});
+
+test('a held body follows the pointer and keeps its speed when released', async () => {
+  const world = await createWorld(1 / 60);
+  for (let i = 0; i < 240; i++) world.step();
+
+  // Look down on the big ball from 10 m away, outside the walls, and lift it by the near side.
+  const centre = world.solids()[0].position;
+  const direction = [0.6, -0.8, 0];
+  const eye = centre.map((value, i) => value - 10 * direction[i]);
+  assert.ok(Math.abs(world.grab(eye, direction) - (10 - 0.36)) < 0.01);
+  assert.ok(world.isHolding());
+  world.drag([0, 1.5, 0]);
+  for (let i = 0; i < 90; i++) world.step();
+
+  // The held point is on the ball's surface, 0.36 from its centre.
+  const lifted = world.solids()[0].position;
+  assert.ok(Math.abs(Math.hypot(lifted[0], lifted[1] - 1.5, lifted[2]) - 0.36) < 0.1, `${lifted}`);
+  world.drag([0, 3.5, 0]);
+  for (let i = 0; i < 8; i++) world.step();
+  world.release();
+  assert.ok(world.solids()[0].velocity[1] > 2);
+});
