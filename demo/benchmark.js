@@ -44,6 +44,7 @@ const EFFECTS = [
   { name: 'Ropes of 32 points', shader: 'swing', entry: 'step_swing', count: 256 * 32, stride: 32, perGroup: 32, reads: { floats: 64 * 16, at: 8 * 16 + 12, values: [3.95, 2.49, -2.45] } },
   { name: 'Flags of 512 points', shader: 'flag', entry: 'step_flag', count: 64 * 512, stride: 32, perGroup: 512 },
   { name: 'Trees of 64 points', shader: 'tree', entry: 'step_tree', count: 256 * 64, stride: 64, perGroup: 64, reads: { floats: 32 * 8, at: 8, values: [0, -0.07, 0] } },
+  { name: 'Hair of 12 points', shader: 'hair', entry: 'step_hair', count: 16384 * 12, stride: 32, perGroup: 64 * 12 },
   { name: 'Grass, every blade', shader: 'grass', entry: 'step_grass', count: 100000, stride: 16, perGroup: 64, rock: true },
   { name: 'Grass, near blades only', shader: 'grass', entry: 'step_grass', count: 100000, stride: 16, perGroup: 64, rock: true, meadow: true },
   { name: 'Grass, every blade', shader: 'grass', entry: 'step_grass', count: 1000000, stride: 16, perGroup: 64, rock: true },
