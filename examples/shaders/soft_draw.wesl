@@ -19,6 +19,7 @@ import package::soft_scene::{
     GroupPose,
     RestPoint,
     SoftShape,
+    group_bounds,
     group_distance,
     most_groups,
     objects,
@@ -122,26 +123,62 @@ fn object_distance(object: u32, point: vec3f) -> f32 {
     return nearest;
 }
 
-// Find the smallest signed distance in metres, excluding `skipped`. Pass `objects`
-// to include every object when shading the floor.
-fn nearest_object(point: vec3f, skipped: u32) -> f32 {
+// Find the smallest signed distance in metres to any object.
+fn nearest_object(point: vec3f) -> f32 {
     var nearest = 1e9;
     for (var object = 0u; object < objects; object++) {
-        if object != skipped {
-            nearest = min(nearest, object_distance(object, point));
-        }
+        nearest = min(nearest, object_distance(object, point));
     }
     return nearest;
 }
 
 // Estimate how much of the lamp reaches `point`, from 0 in full shadow to 1 in
-// full light. Skip the object being shaded so it cannot block its own light.
+// full light. Skip the object being shaded so it cannot block its own light. Pass
+// `objects` to include every object when shading the floor.
 fn lamp_visibility(point: vec3f, skipped: u32) -> f32 {
+    // Most rays pass far from most groups, so list the few that can block the lamp.
+    var blockers: array<u32, objects * most_groups>;
+    var count = 0u;
+    for (var object = 0u; object < objects; object++) {
+        for (var group = 0u; group < shapes[object].groups && object != skipped; group++) {
+            let slot = object * most_groups + group;
+            if can_block(point, group_bounds(shapes[object], group, poses[slot].now)) {
+                blockers[count] = slot;
+                count++;
+            }
+        }
+    }
+    if count == 0u {
+        return 1.0;
+    }
+
     var ray = soft_shadow_begin(point, lamp, lamp_radius, 0.01, 0.03, distance(point, lamp));
     for (var i = 0u; i < 40u && !soft_shadow_done(ray); i++) {
-        ray = soft_shadow_step(ray, nearest_object(soft_shadow_point(ray), skipped));
+        let place = soft_shadow_point(ray);
+        var nearest = 1e9;
+        for (var j = 0u; j < count; j++) {
+            let slot = blockers[j];
+            let rest = to_rest(poses[slot].now, place);
+            nearest = min(nearest, group_distance(shapes[slot / most_groups], slot % most_groups, rest));
+        }
+        ray = soft_shadow_step(ray, nearest);
     }
     return soft_shadow_visibility(ray);
+}
+
+// Return whether a sphere reaches into the cone from `point` to the rim of the lamp.
+// Give the sphere's centre in `xyz` and its radius in `w`.
+fn can_block(point: vec3f, sphere: vec4f) -> bool {
+    let offset = lamp - point;
+    let reach = length(offset);
+    let direction = offset / reach;
+    let slope = lamp_radius / reach;
+
+    // Find where along the ray the sphere comes closest to the widening cone.
+    let along = dot(sphere.xyz - point, direction);
+    let aside = distance(sphere.xyz, point + along * direction);
+    let nearest = clamp(along + aside * slope / sqrt(1.0 - slope * slope), 0.0, reach);
+    return distance(sphere.xyz, point + nearest * direction) < sphere.w + slope * nearest;
 }
 
 @fragment
@@ -153,7 +190,7 @@ fn paint_floor(in: Vertex) -> @location(0) vec4f {
     var open = 1.0;
     if away < 7.0 {
         lit = lamp_visibility(in.point, objects);
-        open = mix(0.45, 1.0, smoothstep(-0.02, 0.25, nearest_object(in.point, objects)));
+        open = mix(0.45, 1.0, smoothstep(-0.02, 0.25, nearest_object(in.point)));
     }
 
     // Space grid lines half a metre apart. Soften their edges and fade the grid

@@ -107,6 +107,16 @@ public fn group_distance(shape: SoftShape, group: u32, rest: vec3f) -> f32 {
     return sdf_rounded_box_3d(rest - vec3f(part.middle, 0.0, 0.0), part.half_size, shape.radius);
 }
 
+/// Returns a sphere around the rounded section of `group`, in scene coordinates: its
+/// centre in `xyz` and its radius in `w`, in metres. Use a pose whose axes describe only
+/// rotation.
+@must_use
+public fn group_bounds(shape: SoftShape, group: u32, pose: ShapePose_3d) -> vec4f {
+    let part = group_part(shape, group);
+    let centre = shape_match_goal_3d(pose, vec3f(part.middle, 0.0, 0.0));
+    return vec4f(centre, length(part.half_size - shape.radius) + shape.radius);
+}
+
 /// Converts a scene position in metres to the group's original local coordinates.
 /// Use a pose whose axes describe only rotation, without stretch or shear.
 @must_use
