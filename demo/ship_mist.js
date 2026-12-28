@@ -1,5 +1,5 @@
-// Set the wind to zero to watch mist settle on the sea. The hull leaves a wake in the mist,
-// and cannon blasts clear patches beside the ship. Raise the wind to 3 m/s to clear the view.
+// Set Wind to 0 knots and watch the ship leave a wake in the mist. Fire the cannons
+// on either side to open a wide gap in the mist. Raise Wind to 6 knots to clear the view.
 
 import { limit } from './common.js';
 import { computeMaker } from './sea.js';
@@ -15,6 +15,11 @@ const SPACING = 1;
 
 // Advance the mist in steps of 1/30 second, half as often as the faster-moving cannon smoke.
 const STEP = 1 / 30;
+
+// Use this many pairs of pressure passes per step to spread the blast through the mist.
+const BLAST_PAIRS = 2;
+// Seconds after the last order to fire before returning to one pair per step.
+const BLAST_TIME = 4;
 
 // Reserve this many bytes for each `MistSettings` update, including padding.
 const SETTINGS_BYTES = 40;
@@ -104,6 +109,7 @@ export async function createShipMist(device, [passes, stepShader, drawShader], b
       }
       const air = wind.map((speed, i) => speed + CREEP[i]);
       const steps = countSteps(dt);
+      grid.setPairs(Math.min(...firingAges) < BLAST_TIME ? BLAST_PAIRS : 1);
       for (let i = 0; i < steps; i++) {
         time += STEP;
         this.drift = this.drift.map((far, axis) => far + air[axis] * STEP);

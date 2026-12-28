@@ -19,16 +19,16 @@ You are the crew: trim the sails, steer, and take in sail before a storm breaks 
   can't sail straight into the wind.
 - **Fore yards** and **Main yards** turn the sails. Swing them until the sails fill. If the wind
   gets in front of them, they press against the masts and stop her.
-- **Hold course** steers for you. Moving the rudder yourself turns it off.
+- Use **Rudder** to steer. Watch **Heading** and make small corrections as she drifts off course.
 - **Sails** takes in part of every sail.
-- Choose **Fire left side** or **Fire right side** to fire all 27 cannons on that side.
-  Each side reloads in 7 seconds. You can fire the other side while you wait.
-- Set **Wind** to 0 and mist gathers over the sea. She leaves a wake in it until she stops. It
-  clears when the wind picks up.
+- **Fire Larboard** fires all 27 cannons on her left side. **Fire Starboard** fires the 27 on
+  her right. Each side takes 7 seconds to reload. You can fire the other side while you wait.
+- Set **Wind** to 0 knots and watch mist gather over the sea. As she moves, she leaves a wake
+  in the mist. Fire the cannons to open a wide gap. Raise **Wind** to 6 knots to clear the mist.
 - **Speed** is how fast she moves forwards, and drops below zero when she drifts backwards.
   **Heading** is where her bow points, measured like **From**.
 
-To turn her through the wind, which sailors call tacking, start with the wind at 12 m/s from 295°
+To tack (turn her bow through the wind), set **Wind** to 23 knots, **From** to 295°
 and both sets of yards at −38°. Let her gather speed, then:
 
 1. Set the rudder to −35°. She turns into the wind.
@@ -172,11 +172,16 @@ wake that slowly closes behind her. It works like
 - **Make deep mist light.** Its weight decides how fast the wake closes. The demo sets `weight` in
   [`GasMaterial`](reference/solvers/gas.md#gasmaterial) to 0.03. With 0.3, which suits ankle-deep
   mist, the wake closes within a ship's length.
-- **Let the guns stir it.** Each shot pushes the air in front of its muzzle and dries up the mist
-  there.
+- **Clear the mist with cannon fire.** Burning gunpowder releases hot gas that pushes the
+  mist aside. As with [a fireball](smoke_and_fire.md#set-off-a-fireball), subtract the rate
+  at which each cell gains gas from its net outflow. This tells the pressure solver how much
+  air to push out. Run two pairs of pressure passes per step for 4 seconds after each order
+  to fire. Carry heat with the air so it keeps drying the mist and widening the gap.
+  Keep `gravity` low so the hot air spreads sideways before it rises out of the shallow grid.
 - **Take fewer steps.** The mist moves slowly, so 30 steps per second are enough.
-- **Follow the wind slowly.** The mist takes 20 seconds to gather below 0.5 m/s and 7 seconds to
-  clear above 3 m/s. To thicken it, scale the density when you draw it. Once the air is clear,
+- **Let the mist change gradually.** At 0 knots, mist builds to full thickness in 20 seconds.
+  At 6 knots or more, it clears in 7 seconds. Scale the density as you draw the mist to
+  show the gradual change. Once the air is clear,
   stop simulating and drawing it.
 - **Draw only the layer.** Work out where each line of sight enters and leaves the mist, and take
   up to 16 samples between them. Use the shadow map, so that the ship casts her shadow on it.

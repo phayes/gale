@@ -20,7 +20,7 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: #b8d46a; }
 select, button { font: inherit; }
 button { width: 100%; margin-top: 6px; }
 .pair { display: flex; gap: 6px; }
-.pair button { padding-inline: 2px; }
+.pair button { flex: 1 1 auto; width: auto; padding-inline: 0; white-space: nowrap; }
 dl { display: grid; grid-template-columns: 1fr auto; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / 0.18); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #message:empty, #notice:empty { display: none; }

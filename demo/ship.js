@@ -21,9 +21,9 @@ const SHADOW_SIZE = 2048;
 // Number of force exchanges per frame between sails and spars. Match `ship_state.wesl`.
 const EXCHANGES = 2;
 const SPARS = 26;
-const SHIP_BYTES = 1008;
-const FIRST_SET = 72;
-const LAST_SET = 120;
+const SHIP_BYTES = 992;
+const FIRST_SET = 71;
+const LAST_SET = 119;
 
 // Wrap the drift after one repeat of the wind pattern, measured in metres.
 // Keep this equal to `gust_period` in `ocean_scene.wesl` to avoid a sudden shift.
@@ -220,7 +220,7 @@ async function main() {
     const state = [0, -0.95, 0, 0, 0, Math.sin(COURSE / 2), 0, Math.cos(COURSE / 2), START_SPEED * Math.sin(COURSE), 0, START_SPEED * Math.cos(COURSE)];
     start.set(state, 0);
     start.set(state, 16);
-    start.set([COURSE, 0, 1, 1], 40);
+    start.set([0, 1, 1], 40);
     start.fill(1, FIRST_SET, LAST_SET);
     device.queue.writeBuffer(shipBuffer, 0, start);
   }
@@ -374,7 +374,7 @@ async function main() {
   controls.addEventListener('submit', (event) => event.preventDefault());
   controls.addEventListener('change', () => timer?.reset());
   const showSettings = () => {
-    controls.speed.value = `${controls.wind.value} m/s`;
+    controls.speed.value = `${controls.wind.value} knots`;
     controls.bearing.value = `${controls.direction.value}°`;
     controls.foreAngle.value = `${controls.fore.value}°`;
     controls.mainAngle.value = `${controls.main.value}°`;
@@ -382,9 +382,6 @@ async function main() {
     controls.rudderAngle.value = `${controls.rudder.value}°`;
   };
   controls.addEventListener('input', showSettings);
-
-  // Moving the rudder control turns off automatic steering.
-  controls.rudder.addEventListener('input', () => { controls.hold.checked = false; });
   showSettings();
   // Start further away in a narrow window, so that the whole ship fits.
   const look = { yaw: 2.35, pitch: 0.07, distance: limit((130 * canvas.clientHeight) / Math.max(canvas.clientWidth, 1), 98, 150) };
@@ -395,7 +392,10 @@ async function main() {
   const floats = new Float32Array(scene);
   const integers = new Uint32Array(scene);
   const turn = (degrees) => (degrees * Math.PI) / 180;
-  const wind = { speed: Number(controls.wind.value), direction: turn(Number(controls.direction.value)) };
+
+  // Convert the wind speed on the slider from knots to metres per second for the simulation.
+  const chosenWind = () => Number(controls.wind.value) / KNOTS_PER_METRE_PER_SECOND;
+  const wind = { speed: chosenWind(), direction: turn(Number(controls.direction.value)) };
   const cloudDrift = [0, 0];
   const gustDrift = [0, 0];
   let time = 0;
@@ -403,7 +403,7 @@ async function main() {
   // Change wind speed and direction gradually so the waves build smoothly. Return true if the
   // wind needed adjustment this frame.
   function moveWind(dt) {
-    const speed = Number(controls.wind.value);
+    const speed = chosenWind();
     let turning = turn(Number(controls.direction.value)) - wind.direction;
     turning -= 2 * Math.PI * Math.round(turning / (2 * Math.PI));
     const isChanging = speed !== wind.speed || turning !== 0;
@@ -437,12 +437,11 @@ async function main() {
     floats.set([1.15 + 0.25 * storm, storm], 8);
     integers.set([1, frame], 10);
     floats.set([...cloudDrift, 0, turn(Number(controls.rudder.value))], 12);
-    integers.set([Number(controls.hold.checked)], 16);
-    floats.set([turn(Number(controls.fore.value)), turn(Number(controls.main.value)), Number(controls.sails.value) / 100, canvas.height], 17);
-    floats.set([300000 * 0.25 ** anger, 1 + 1.1 * anger], 21);
-    floats.set(gustDrift, 24);
-    floats.set(firingAges, 26);
-    floats.set([...mist.drift, mist.amount], 28);
+    floats.set([turn(Number(controls.fore.value)), turn(Number(controls.main.value)), Number(controls.sails.value) / 100, canvas.height], 16);
+    floats.set([300000 * 0.25 ** anger, 1 + 1.1 * anger], 20);
+    floats.set(gustDrift, 22);
+    floats.set(firingAges, 24);
+    floats.set([...mist.drift, mist.amount], 26);
     device.queue.writeBuffer(sceneBuffer, 0, scene);
   }
 
@@ -461,7 +460,7 @@ async function main() {
   // Seconds since each side's last order, left (port) first and right (starboard) second.
   // A click sets that side to −1 until the next frame starts its timer at zero.
   const firingAges = [LONG_AGO, LONG_AGO];
-  const guns = [controls.port, controls.starboard];
+  const guns = [controls.larboard, controls.starboard];
   guns.forEach((button, side) => button.addEventListener('click', () => {
     firingAges[side] = -1;
     button.disabled = true;
@@ -482,7 +481,7 @@ async function main() {
     smoke.clear();
 
     // Apply the selected wind immediately so a previous storm cannot damage the new ship.
-    wind.speed = Number(controls.wind.value);
+    wind.speed = chosenWind();
     wind.direction = turn(Number(controls.direction.value));
     mist.settle(windVelocity());
   });

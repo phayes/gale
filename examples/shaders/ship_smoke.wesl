@@ -171,6 +171,18 @@ public fn blast_share(blast: Blast, point: vec3f, time: f32) -> f32 {
     return fading * saturate(0.5 + (edge - away) / smoke_spacing);
 }
 
+/// Returns the fraction of air replaced at `point` by the strongest cannon blast there.
+/// The result ranges from 0 (no blast reaches it) to 1 (all the air is replaced).
+/// Pass the active blasts in `window`. Give `point` in metres and simulation `time` in seconds.
+@must_use
+public fn strongest_blast(window: ptr<storage, SmokeWindow>, point: vec3f, time: f32) -> f32 {
+    var strongest = 0.0;
+    for (var i = 0u; i < window.blast_count; i++) {
+        strongest = max(strongest, blast_share(window.blasts[i], point, time));
+    }
+    return strongest;
+}
+
 /// Returns the air velocity relative to the wind at `point` after all active jets pass through.
 /// Pass `air` relative to the wind and `wind` relative to the scene, both in m/s. Use the
 /// simulation time in seconds for `time`.
@@ -190,13 +202,11 @@ public fn blown_air(window: ptr<storage, SmokeWindow>, air: vec3f, point: vec3f,
 /// fraction of oxygen used, in that order.
 @must_use
 public fn burnt_smoke(window: ptr<storage, SmokeWindow>, gas: vec4f, point: vec3f, time: f32, dt: f32) -> FireStep {
-    var content = gas;
-    for (var i = 0u; i < window.blast_count; i++) {
-        let share = blast_share(window.blasts[i], point, time);
-        content = max(content, share * vec4f(blast_smoke, blast_heating, blast_fuel, 0.0));
-    }
+    // Where blasts overlap, use the strongest one to replenish smoke, heat and fuel.
+    let share = strongest_blast(window, point, time);
+    let content = max(gas, share * vec4f(blast_smoke, blast_heating, blast_fuel, 0.0));
 
-    // Let the smoke thin and cool after the fuel burns.
+    // Burn the powder for one step, then let the smoke thin and cool.
     let burnt = fire_step(content, smoke_ambient, powder, dt);
     return FireStep(vec4f(gas_fade(burnt.gas.xy, smoke_material, dt), burnt.gas.zw), burnt.expansion);
 }

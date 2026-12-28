@@ -11,8 +11,6 @@ import gale_gpu::dynamics::rigid_body::{
     rigid_step_3d
 };
 import gale_gpu::effects::floating::{FloatingPart, FloatingWater, floating_part_load};
-import nibe_gpu::math::consts::tau;
-import nibe_gpu::math::float::periodic::wrap_to_period_centred_f32;
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_from_rotation_vector, quat_rotate};
 import package::ocean_sample::water_between;
 import package::ship_guns::{PartCopy, broadside_time, first_barrel, gun_count, gun_kick, gun_since_fired};
@@ -59,12 +57,8 @@ const rudder_place = vec3f(0.0, -1.6, -23.5);
 const rudder_height = 5.0;
 const rudder_area = 40.0;
 
-// Maximum rudder angle in radians and turning rate in radians per second.
-const widest_rudder = 0.61;
+// Maximum rate at which the rudder turns towards the selected angle, in radians per second.
 const rudder_speed = 0.15;
-
-// Minimum angle in radians between the automatic course and the direction into the wind.
-const closest_to_wind = 1.2;
 
 // The yards are the poles that carry the square sails. Limit their angle in radians and their
 // turning rate in radians per second.
@@ -97,10 +91,6 @@ fn sample_water(@builtin(global_invocation_id) id: vec3u) {
     }
 }
 
-fn turn_between(first: f32, second: f32) -> f32 {
-    return wrap_to_period_centred_f32(second - first, tau);
-}
-
 // Return water height and velocity at a hull box. `share` runs from 0 at the start of the
 // frame to 1 at the end. Wave motion weakens with depth. Give `height` in ship coordinates.
 fn water_at(part: u32, height: f32, share: f32) -> FloatingWater {
@@ -114,31 +104,6 @@ fn water_at(part: u32, height: f32, share: f32) -> FloatingWater {
 
 fn approach(value: f32, goal: f32, step: f32) -> f32 {
     return value + clamp(goal - value, -step, step);
-}
-
-// Return the target heading in radians. If the chosen course points too far into the wind,
-// steer as close as allowed on the current side of the wind.
-fn direction_to_steer(heading: f32) -> f32 {
-    let windward = atan2(-scene.wind.x, -scene.wind.y);
-    var goal = ship.course;
-    if length(scene.wind) > 0.5 && abs(turn_between(windward, goal)) < closest_to_wind {
-        goal = windward + select(-closest_to_wind, closest_to_wind, turn_between(windward, heading) >= 0.0);
-    }
-    return goal;
-}
-
-// Follow the rudder control unless automatic steering is on.
-fn steer(heading: f32, turning: f32, ahead: f32) {
-    var wanted = -scene.rudder;
-    if scene.hold_course == 1u {
-        // The rudder works the other way round when the ship moves backwards.
-        let turn = turn_between(heading, direction_to_steer(heading));
-        wanted = clamp(1.6 * turn - 25.0 * turning, -widest_rudder, widest_rudder);
-        wanted = select(wanted, -wanted, ahead < -0.2);
-    } else {
-        ship.course = heading;
-    }
-    ship.rudder = approach(ship.rudder, wanted, rudder_speed * scene.dt);
 }
 
 // Adjust the sails to match the controls, independent of wind direction.
@@ -215,9 +180,7 @@ fn step_ship() {
         }
         hull.pose.position.y += height;
     }
-    let bow = quat_rotate(hull.pose.orientation, vec3f(0.0, 0.0, 1.0));
-    let heading = atan2(bow.x, bow.z);
-    steer(heading, hull.spin.y, dot(hull.velocity, bow));
+    ship.rudder = approach(ship.rudder, -scene.rudder, rudder_speed * scene.dt);
 
     // Spread the rig's previous impulse over the current frame, even if its length changed.
     // Add this frame's recoil before rotating both loads into scene coordinates.
@@ -228,6 +191,7 @@ fn step_ship() {
     );
     ship.rig_load = RigidLoad_3d();
     ship.before = hull;
+    let bow = quat_rotate(hull.pose.orientation, vec3f(0.0, 0.0, 1.0));
     let steps = clamp(u32(ceil(scene.dt / longest_step)), 1u, 4u);
     for (var k = 0u; k < steps; k++) {
         let share = (f32(k) + 0.5) / f32(steps);

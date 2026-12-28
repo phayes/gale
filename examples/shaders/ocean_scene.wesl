@@ -31,8 +31,6 @@ public struct OceanScene {
     throttle: f32,
     /// Steering angle in radians. Positive values turn the boat right under forward power.
     rudder: f32,
-    /// 1 for automatic course control on the tall ship, 0 for manual steering with `rudder`.
-    hold_course: u32,
     /// Target angles in radians for the poles carrying the square sails on the front mast and
     /// on the other masts. Zero points the poles across the ship. Limit each angle to
     /// `widest_trim` from `ship_float.wesl` in either direction.

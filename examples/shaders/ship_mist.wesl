@@ -1,10 +1,8 @@
-//! Models the low mist that gathers over the sea as the wind dies.
-//! The hull parts the mist and leaves a wake. Cannon blasts stir the air and clear
-//! patches beside the ship.
+//! Models the sea mist that gathers around the ship in calm weather.
+//! The hull leaves a wake in the mist. When the cannons fire, expanding gas pushes
+//! the mist aside. Heat travels with the air and widens the gap after the shots.
 //!
-//! `gale_gpu::effects::mist` supplies the drifting patches across the sea.
-//! `gale_gpu::solvers::gas` moves them on a shallow 3D grid around the ship.
-//! When drawing the mist, multiply the density by the scene's `mist` value.
+//! When drawing the mist, multiply its density by the scene's `mist` value.
 
 import gale_gpu::effects::mist::{MistLayer, mist_density};
 import gale_gpu::solvers::gas::GasMaterial;
@@ -32,8 +30,20 @@ public struct MistSettings {
 /// surface density remains. A cleared patch recovers about 60% of its density in a minute.
 public const layer = MistLayer(1.0, 2.4, 0.5, 40.0, 0.015);
 
-/// Controls how dense mist sinks into the wake and how strongly the air swirls.
-public const mist_material = GasMaterial(285.0, 9.8, 0.03, 2.0, 0.0, 0.0, 0.0);
+/// Controls how quickly mist settles back into the wake, how strongly the air swirls
+/// and how quickly hot air rises and cools after a shot.
+public const mist_material = GasMaterial(285.0, 0.2, 0.03, 2.0, 0.0, 0.0, 0.15);
+
+/// Maximum rate at which a cannon blast adds gas to a grid cell, in cell volumes per second.
+/// A higher rate pushes the mist farther from the ship.
+public const blast_swell = 500.0;
+
+/// Temperature rise in kelvin above the surrounding air at full blast strength.
+public const blast_heating = 1900.0;
+
+/// Rate at which heat thins the mist, per second for each kelvin above the surrounding
+/// air temperature. Warmer air clears mist faster.
+public const drying = 0.1;
 
 /// Grid size in cells along x, y and z. Keep in sync with `CELLS` in `demo/ship_mist.js`.
 public const mist_cells = vec3u(160, 8, 160);

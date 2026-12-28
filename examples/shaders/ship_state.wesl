@@ -84,8 +84,6 @@ public struct Ship {
     /// time they act to get linear impulse in N s and angular impulse in N m s. The hull uses
     /// these in the next frame.
     rig_load: RigidLoad_3d,
-    /// Direction the crew tries to steer, in radians about the y axis from +z towards +x.
-    course: f32,
     /// Rudder angle in radians. Positive values steer to port when moving forward.
     rudder: f32,
     /// Side setting for the triangular sails at the end and start of the frame. It moves
