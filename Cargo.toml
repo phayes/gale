@@ -33,6 +33,6 @@ gale_host = { path = "crates/gale_host" }
 wesl = "=0.6.0"
 # The wgpu fork that niffer and Pecania also pin. It adds the pointer support that
 # `workgroup::scratch` needs. Use the same commit in all three.
-naga = { git = "https://github.com/phayes/wgpu", rev = "ba116ff27b49ae2f2a50069fc5096b26d9cca651", features = ["wgsl-in"] }
+naga = { git = "https://github.com/phayes/wgpu", rev = "c8c8c36d8dc91df9a149e4778aeb366e16d62b3c", features = ["wgsl-in"] }
 # The released version. It checks that Gale's plain functions work without the fork.
 naga_released = { package = "naga", version = "31.0.1", features = ["wgsl-in"] }
