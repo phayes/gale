@@ -8,13 +8,14 @@ noted.
 
 | Chunk | State |
 |---|---|
-| Prior art and ideas | First round done, listed below |
-| Benchmark page: more effects, and effects at rest | Next |
-| Same look, less work | Not started |
-| Pressure in blocks | Not started |
-| Rest | Not started |
-| Shared collision grid | Not started |
+| Pressure in blocks, with a coarse grid | Done |
+| Same look, less work: sails, rigging, soft objects, grass | Done |
+| Shared collision grid | Done |
+| Rest: ropes, cloth, water, soft ground, soft objects, leaves | Done |
+| Drawing: flames, soft shadows, gas | Done |
+| Rest: gas, grass, trees, hair, rigging | To do or to explain |
 | Other layouts and settings | Not started |
+| Benchmark page: hair, soft objects, sails, rigging | Not started |
 | Remaining ideas | Not started |
 
 ## Rules
@@ -22,6 +23,9 @@ noted.
 - Measure before and after on the benchmark page. Keep only what pays.
 - Do one untimed run first, then alternate the versions being compared.
 - Commit each reviewed chunk to the local `performance` branch.
+- **Trust totals, not single rows, of `?profile`.** Passes overlap on the GPU, and the profile
+  gives the time to whichever pass ends first. A row can include up to 1 ms of its neighbour. An
+  empty compute pass shows about 0.65 ms.
 
 ## Prior art
 
@@ -29,7 +33,7 @@ noted.
   [three-avbd](https://github.com/sbobyn/three-avbd/pull/146) measured about 8 µs for an
   indirect dispatch against 0.7 µs for a direct one on an M4 Max. Most of it is Chrome
   checking the arguments. Sleeping must therefore share one indirect dispatch among many
-  objects.
+  objects. The same holds here: about 7 to 8 µs.
 - **Skipping the whole step saves the most.** In the same project, a pile that was fully
   asleep still cost 0.55 ms while its passes were recorded, and almost nothing once the CPU
   [skipped them](https://github.com/sbobyn/three-avbd/pull/176).
@@ -51,18 +55,20 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 
 ### From issue 10
 
-- [ ] Pressure in 8 × 8 × 8 blocks in workgroup memory, shifted between passes.
-- [ ] Multigrid or a coarse first solve for pressure.
-- [ ] Shared collision grid for the shape list.
+- [x] Pressure in 8 × 8 × 8 blocks in workgroup memory, shifted between passes.
+- [x] Multigrid or a coarse first solve for pressure.
+- [x] Shared collision grid for the shape list.
 - [ ] Update grass less often by distance.
 - [ ] Shear and bending every other step in cloth.
 - [ ] Long ocean waves less often.
 - [ ] 16-bit numbers.
-- [ ] Sails: work out rest lengths and masses once.
-- [ ] Grass contact: test the root's distance first.
-- [ ] Soft objects: keep the rest shape's sums.
-- [ ] Find out why a pressure pass is slow.
-- [ ] Volume drawing: measure, skip empty space, fewer samples far away.
+- [x] Sails: work out areas once. Rest lengths are still found in every pass.
+- [x] Grass contact: test the root's distance first. It helped in the meadow. In the tumble demo it
+  was slower than the collision grid.
+- [x] Soft objects: keep the rest shape's sums.
+- [x] Find out why a pressure pass is slow. See the results.
+- [x] Volume drawing: measure and skip empty space.
+- [ ] Volume drawing: fewer samples far away.
 - [ ] Ropes: one lane per short rope.
 - [ ] Hair: keep the strand in local variables.
 - [ ] Water and snow: several steps in one dispatch.
@@ -71,42 +77,49 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 ### New
 
 - [ ] Fewer pressure sweeps when the flow is calm, with the old pressure as a start. (Codex)
-- [ ] Soft objects: the stretchy fit works out the rotation a second time. (Codex)
+- [x] Soft objects: the stretchy fit works out the rotation a second time. (Codex)
 - [ ] Swirl push evaluates the same cells up to four times. Store the result once. (Codex)
 - [ ] Fire and mist work out burning and settling twice per cell. (Codex)
 - [ ] Fire fuel noise: skip it outside the reach of the source. (Codex)
-- [ ] Sails: arrays for eight points per lane, but only two are used. (Codex)
+- [x] Sails: arrays for eight points per lane, but only two are used. (Codex)
 - [ ] Ocean: five iterations to find the water under a point. Try two or three. (Codex)
 - [ ] Ocean demo: foam, barrels and boat parts cost time when hidden. (Codex)
 - [ ] Trees: rebuild the skeleton's fixed data once instead of every frame. (Codex)
 - [ ] Cloth: a graph with fewer colours, or larger groups per lane.
-- [ ] Smoke: step only the blocks around the smoke, as Operandi does.
-- [ ] Grass: sort blades by place, so whole workgroups can skip.
+- [ ] Smoke: step only the blocks around the smoke, as Operandi does. `cover_gas` already finds them.
+- [x] Grass: keep the blades of a workgroup together, so whole patches can skip.
+- [x] Fire: light the ground once per frame instead of adding up 96 lamps per pixel.
+- [x] Soft shadows: list the parts that can block the light, then march only through those.
+- [x] Flames: return early where bounds on the noise rule out any gas, and take double steps through
+  empty space.
+- [-] Cannon smoke: check once per cell for the hull and the jets. The frame took the same time.
+- [ ] Check every demo shader with Tint in CI. Chrome rejects some shaders that naga accepts.
 
 ## Bugs found on the way
 
-- [ ] `ship_sails::move_sheet` adds up contact forces over the steps but keeps only the last rod's
-  index, so one rod can receive the force of several. (Codex)
-- [ ] `gas_grid.js::repeat` ignores `setSweeps`, so it times the full number of sweeps. (Codex)
+- [x] `ship_sails::move_sheet` added up contact forces over the steps but kept only the last rod's
+  index, so one rod could receive the force of several. (Codex)
 - [ ] `mist_draw::collect` may run out of samples about 36 m along a level ray, short of the
   120 m horizon. (Codex, to check)
+- [x] Tint rejected the ship's sails between `4a001e9` and `8f7d33b`, so the ship demo failed in
+  Chrome. A barrier stood in a branch that Tint can't prove uniform.
 
 ## Results
 
-### Baseline, whole demos
+### Whole demos
 
 `?profile` on any demo page times each pipeline and render pass over 240 frames of 1/60 s each.
-At 1024 × 768 and two pixels per point, in ms per frame on `master` at `cc19e79`:
+At 1024 × 768 and two pixels per point, in ms per frame. "Before" is `master` at `cc19e79`:
 
-| Demo | Total | Largest costs |
-|---|---:|---|
-| Ship | 8.9 | sails 2.96, rigging 2.87, drawing 2.4 |
-| Meadow | 7.6 | marching the campfire 3.7, scene 2.5 |
-| Fire | 6.4 | pressure 2.16, march 1.97, paint 1.77 |
-| Soft objects | 4.5 | drawing 3.5, step 0.98 |
-| Tumble | 3.3 | drawing 2.1, smoke 1.1 |
-| Smoke | 2.7 | march 0.93, pressure 0.73, paint 0.57 |
-| Ocean | 2.6 | drawing 1.73, boat 0.33, barrels 0.13 |
+| Demo | Before | Now | What changed most |
+|---|---:|---:|---|
+| Ship | 8.9 | 6.5 | sails 2.96 → 1.70, rigging 2.87 → 1.95 |
+| Meadow | 7.6 | 5.0 | campfire 4.4 → 2.0 |
+| Fire | 6.4 | 3.2 | pressure 2.16 → 0.8, march 1.97 → 1.3, paint 1.77 → 0.45 |
+| Soft objects | 4.5 | 2.3, or 1.6 at rest | drawing 3.5 → 1.6, step 0.99 → 0.63, or 0 at rest |
+| Tumble | 3.3 | 3.0 | |
+| Smoke | 2.7 | 2.0 | pressure 0.73 → 0.24 |
+| Ocean | 2.6 | 2.5 | |
 
 ### Pressure in blocks
 
@@ -134,3 +147,64 @@ averaged over the steps.
 - **Working out the fixed factors once** saved 20% of a block pass.
 - **For Nibe:** a block solver for this equation is general and could move there.
 
+### Shared collision grid
+
+A pass writes the shapes near each grid cell as bits. Every effect then tests only those.
+
+| Work, with 64 shapes | Before | After |
+|---|---:|---:|
+| Grass, 100,000 blades | 279 | 93 |
+| Leaves | 133 | 44 |
+| Pushing the smoke | 512 | 67 |
+| A whole smoke step | 627 | 180 |
+
+Filling the grid takes 23 µs with 64 shapes. It pays off from about five shapes.
+
+### Rest
+
+| Effect | Moving | At rest |
+|---|---:|---:|
+| 256 ropes of 32 points | 32 | 5 |
+| 64 flags of 512 points | 311 | 6.5 |
+| Water, 1024 × 1024 | 56 | 24 |
+| Sand, 256 × 256 | 38 | 16 |
+| Sand, 1024 × 1024 | 375 | 61 |
+| 100,000 leaves | 33 | 11.5 |
+| Four soft objects | 634 | 0 |
+
+- **A dispatch that depends on the one before costs about 3 µs** even if it does nothing. Water grids
+  of 256 × 256 and smaller finish so quickly that checking tiles costs more than it saves.
+- **Water tiles:** letting every lane check its neighbours was slower than the work itself. A list
+  with indirect dispatches never got below 8.5 µs. A separate pass that checks each tile won.
+- **The CPU can skip a whole effect.** Soft objects do that, from poses that the demo reads back.
+
+### Grass in patches
+
+Each workgroup's 64 blades now stand in one small patch.
+
+| Blades | Before | After |
+|---|---:|---:|
+| 100,000, all updated | 40 | 25 |
+| 100,000, only those nearby | 29 | 13 |
+| 1,000,000, all updated | 295 | 179 |
+| 1,000,000, only those nearby | 217 | 74 |
+| 100,000 with 64 shapes | 93 | 54 |
+
+### Drawing
+
+| Pass | Before | After | Change |
+|---|---:|---:|---|
+| Campfire, half resolution | 3500 | 1615 | Early exits, then double steps through empty space |
+| Campfire, blending | 906 | 438 | The same |
+| Soft objects | 3500 | 1640 | Shadow rays test only the parts that can block the lamp |
+| Fire, march | 1950 | 1300 | Skip empty blocks |
+| Fire, paint | 1770 | 450 | Light on the ground from a texture |
+| Cannon smoke, march | 2470 | 990 | Skip empty blocks |
+| Smoke, march | 890 | 770 | The same |
+
+- **Early exits in `flame_sample`** changed the density at 60,000 random points by at most one part in
+  a million.
+- **The map of empty blocks** costs 64 µs for 64 × 96 × 64 cells and 190 µs for the ship's million. It
+  pays when much of the view through the grid is empty. In the smoke demo it only breaks even.
+- **For Nibe:** the map and `empty_ahead` work for any density texture. So does the test that tells
+  whether a sphere can block a soft shadow.
