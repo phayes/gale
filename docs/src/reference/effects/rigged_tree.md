@@ -44,7 +44,8 @@ One step per frame is enough, however stiff the tree is.
 
 ### Order of calls
 
-1. `rigged_tree_begin`, then `rigged_tree_connect`, or load the links that it gave earlier.
+1. Call `rigged_tree_begin`. Then call `rigged_tree_connect` or load its saved result for each
+   point.
 2. `rigged_tree_pose` works out where every point is. Use the result to sample the wind.
 3. `rigged_tree_step` advances the springs.
 4. For contact, call `rigged_tree_pose` again, sample the surface at each point, and call
@@ -89,11 +90,13 @@ branch takes several frames to lean in, and longer at a low frame rate.
 
 ### Save time on distant trees
 
-A tree in the wind never rests, but it stays stable at any time step. Step distant trees only
-every second to fourth frame, with a `dt` that covers the frames in between. Dispatch only the
-trees whose turn it is. On an Apple M1 Max, a tree of 64 points took 0.17 microseconds per step
-with stored links, and 0.6 when each step called `rigged_tree_connect`.
-In still air, use `gale_gpu::dynamics::rest` to skip whole trees that have stopped.
+Update distant trees every 2 to 4 frames. Dispatch only the trees due for an update and set `dt`
+to the time since their last update. In still air, use `gale_gpu::dynamics::rest` to skip trees
+that have stopped moving.
+
+Reusing the connections also saves time. On an Apple M1 Max, a 64-point tree took 0.17
+microseconds per step with saved links and 0.6 microseconds with a call to `rigged_tree_connect`
+each step.
 
 ### Draw the tree
 
@@ -215,8 +218,8 @@ public struct RiggedTreeLinks {
 ```
 
 Connections and inertia for one point. Each invocation uses its own result from
-`rigged_tree_connect`. You can keep it in a storage buffer, where it takes 64 bytes. While
-the buffer is still zero, the tree counts as unusable and stays still.
+`rigged_tree_connect`. Allow 64 bytes per point in a storage buffer. If all entries are zero,
+the tree stays still until you fill the buffer.
 
 - `descendants` One bit for each point that this point carries, directly or indirectly.
 
@@ -230,7 +233,7 @@ the buffer is still zero, the tree counts as unusable and stays still.
 - `inertia` Resistance to changes in rotation at rest. Sum each point's mass times its
   squared distance from the joint for this point and all its descendants.
 
-- `valid` 1 if the tree is usable, otherwise 0. The same in every invocation.
+- `valid` 1 if the tree is usable, 0 otherwise. All invocations receive the same value.
 
 ## Functions
 
@@ -259,12 +262,12 @@ public fn rigged_tree_connect(
 ```
 
 Returns the connections and inertia for this invocation's point. Call this
-collective after `rigged_tree_begin`. It discards the poses, so call `rigged_tree_pose` next.
+collective after `rigged_tree_begin`. It overwrites the poses in scratch memory.
+Call `rigged_tree_pose` before using them again.
 
-This takes longer than all other calls of a step together. Call it once for each kind of tree
-and store the results, one per point. In later dispatches, load them instead. All trees with
-the same `count`, parents, offsets and masses can share one set. Work them out again when any
-of these change.
+To avoid rebuilding the connections every step, save one result per point. Trees can share these
+results if they have the same `count`, parent indices, offsets and masses. Rebuild the links
+whenever any of those values change.
 
 `point` describes this invocation's point. It is ignored in invocations without one.
 

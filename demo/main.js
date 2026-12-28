@@ -23,8 +23,8 @@ if (document.documentElement.classList.contains('embed')) controls.blades.value 
 // rope positions, then the swing reads the new limb position. Set `control` when the switch
 // has a different name. For example, the campfire switch also controls smoke and embers.
 //
-// `prepare` names an entry point that fills an extra buffer once, at the start. Steps read it at
-// the same binding.
+// Use `prepare` for data shared across frames, such as tree connections. Its entry point fills a
+// buffer once at startup. Each simulation step reads that buffer at the same binding.
 //
 // The grass draw call uses the meadow grid for distant blades. The meadow needs no separate
 // draw call. Set its count to the width times the height in `meadow_size` in `meadow.wesl`.
@@ -235,7 +235,7 @@ async function main() {
   const steps = {};
   await Promise.all(supported.map(async (name) => { steps[name] = await stepPipeline(name); }));
 
-  // Fill the buffers that never change.
+  // Run each effect's setup pass once before the first frame.
   const prepared = {};
   const prepareEncoder = device.createCommandEncoder();
   for (const name of supported.filter((effect) => EFFECTS[effect].prepare)) {

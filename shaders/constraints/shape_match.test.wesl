@@ -74,7 +74,7 @@ const stretchy_goals = array<vec3f, 5>(
     vec3f(-0.44544066, 1.45815737, 1.23063292),
 );
 
-// Fits the rotation, then adds a share of the stretch.
+// Fit the rotation first, then retain part of the stretch.
 fn stretchy_pose(sums: ShapeSums_3d, rest_inverse: mat3x3f, stretch: f32) -> ShapePose_3d {
     return shape_match_stretchy_3d(sums, shape_match_rigid_3d(sums), rest_inverse, stretch);
 }

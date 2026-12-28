@@ -40,9 +40,9 @@
 //! }
 //! ```
 //!
-//! For large grids, store `ripple_pack(cell)` in an `array<vec2u>` instead. Read the cell itself
-//! with `ripple_unpack` and its neighbours with `ripple_packed_height`. A step of 1024 × 1024
-//! cells then took 34 instead of 58 microseconds on an Apple M1 Max.
+//! For large grids, store `ripple_pack(cell)` in an `array<vec2u>`. Read the current cell with
+//! `ripple_unpack`. For neighbours you only need `ripple_packed_height`. Packing reduced the time
+//! per step for 1024 × 1024 cells from 58 to 34 microseconds on an Apple M1 Max.
 //!
 //! ### Choose the step
 //!
@@ -106,14 +106,15 @@
 //!
 //! ### Skip still water
 //!
-//! Water needs a little damping to come to rest. For grids of 512 × 512 cells and more, split the
-//! grid into tiles and let `gale_gpu::dynamics::rest` find those that can sleep. Smaller grids
-//! cost less than the check: 3 microseconds for 128 × 128 cells on an Apple M1 Max. For those,
-//! look at the largest height and velocity on the CPU now and then. When both are too small to
-//! see, stop recording the steps.
+//! Use a little damping so waves can die away. For grids of 512 × 512 cells or larger, use
+//! `gale_gpu::dynamics::rest` to skip tiles where the water has settled.
 //!
-//! Wake the water when it rains and whenever `filled` changes in any cell. That happens when an
-//! object enters, leaves or moves under water, and also when you remove or teleport one.
+//! For smaller grids the check can cost more than an update. A 128 × 128 grid took 3 microseconds
+//! per step on an Apple M1 Max. Periodically check the largest wave height and speed on the CPU.
+//! Pause updates when both are too small to see.
+//!
+//! Resume when it rains or any cell's `filled` length changes. This includes objects entering,
+//! leaving or moving underwater, even if you remove or teleport them.
 //!
 //! ### Open edges
 //!
@@ -205,28 +206,28 @@ public fn ripple_step(
 
 /// Packs a cell into 8 bytes instead of 12. Large grids update faster this way.
 ///
-/// The velocity and the filled length lose some precision, about 1 part in 2000, or 6e-8 near zero.
-/// Both must be below 65,000 in size. The height shifts by as much as the filled length, so it is
-/// off by up to 1 part in 2000 of that while an object is in the column. Keep whole cells if
-/// objects reach thousands of times deeper than the waves that matter.
+/// Keep the magnitudes of velocity and filled length below 65,000. Packing rounds both to about 1
+/// part in 2000, or 6e-8 near zero. The height changes by the same amount as the filled length. If
+/// an object extends thousands of wave heights underwater, this error can hide small waves. Use
+/// unpacked cells in that case.
 @must_use
 public fn ripple_pack(cell: RippleCell) -> vec2u {
     let rest = pack2x16float(vec2f(cell.velocity, cell.filled));
 
-    // The next step raises the surface by the change in filled length. Take the rounding of the
-    // stored length out of the height, so the water level doesn't creep.
+    // Preserve height minus filled length. Otherwise the next step treats rounding as a change in
+    // displacement and a stationary object can make the water level drift.
     let height = cell.height + (unpack2x16float(rest).y - cell.filled);
     return vec2u(bitcast<u32>(height), rest);
 }
 
-/// Returns the cell that `ripple_pack` packed.
+/// Decodes a cell stored by `ripple_pack`.
 @must_use
 public fn ripple_unpack(cell: vec2u) -> RippleCell {
     let rest = unpack2x16float(cell.y);
     return RippleCell(ripple_packed_height(cell), rest.x, rest.y);
 }
 
-/// Returns the height of a cell that `ripple_pack` packed. Use this to read the neighbours.
+/// Reads just the height of a packed cell. Use this for neighbouring cells.
 @must_use
 public fn ripple_packed_height(cell: vec2u) -> f32 {
     return bitcast<f32>(cell.x);

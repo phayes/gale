@@ -46,18 +46,17 @@ Use one length unit throughout and measure time in seconds.
 
 ### Update many blades quickly
 
-- **Keep the blades of a workgroup together.** Give each group of 64 blades a small patch of
-  ground and place the blades at random within it. They then read the same part of the wind and
-  of your collision data. Scattering them over the whole field took 1.5 to 3 times as long in a
-  benchmark. Let patches overlap a little to hide their edges.
-- **Skip whole patches** that are out of sight or far away, from the position of the patch alone.
-  `gale_gpu::effects::vegetation` can move distant blades instead.
-- **Skip contact** where no object is within a blade's length of the root.
-  `gale_gpu::host::scene_grid` finds nearby objects if you have more than a few.
+- **Group nearby blades.** Place each workgroup's 64 blades randomly in one small patch so they
+  read nearby wind and collision data. Scattering them across the field took 1.5 to 3 times as
+  long in a benchmark. Overlap patches slightly to hide their edges.
+- **Check visibility once per patch.** Skip patches outside the view and use
+  `gale_gpu::effects::vegetation` for distant blades.
+- **Skip unnecessary collisions.** A blade can only touch objects within its length of the root.
+  For more than a few objects, use `gale_gpu::host::scene_grid` to find nearby ones.
 
-Blades in the wind never rest, and a step costs about as much as finding out whether it is
-needed. On an Apple M1 Max, 100,000 blades took 25 microseconds, or 13 when only the patches
-near the camera were updated.
+Checking individual blades for rest costs about as much as updating them in the wind. On an
+Apple M1 Max, updating 100,000 blades took 25 microseconds. Updating only patches near the
+camera took 13 microseconds.
 
 ## Structs
 

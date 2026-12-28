@@ -49,8 +49,8 @@ belongs to the next cell, so read its velocity from texel `(i + 1, j, k)`.
 Leave room for outside air along each axis. Reserve one layer at the low end
 and two at the high end. Keep smoke, heating and pressure at zero in these
 cells so smoke can escape. Set face velocities to the wind, except where a
-face borders an inner cell. Update those shared faces as usual. `gas_is_outside` and
-`gas_inner_faces` tell which cells and faces these are.
+face touches an inner cell. Use `gas_is_outside` to identify outside air and `gas_inner_faces`
+to find the faces that still need velocity updates.
 
 At the high end, the first outside layer stores the shared faces. The second
 supplies the wind speed for incoming air. Without it, air entering the box
@@ -69,21 +69,24 @@ units per second.
    Apply `gas_wall` where objects block the flow.
 3. Measure how much more air leaves each cell than enters it. Store this net outflow
    with `nibe_gpu::diff::stencil::face_divergence_3d`.
-4. Adjust the pressure to balance the flow with `gale_gpu::solvers::gas_pressure`.
+4. Use `gale_gpu::solvers::gas_pressure` to find the pressure that balances incoming and
+   outgoing air in each cell.
 5. Compute the pressure gradient across each face with
    `nibe_gpu::diff::stencil::face_gradient_3d`. Pass it to `gas_release` to correct
    the velocities.
 
-### Balance the flow yourself
+### Balance the flow with smaller workgroups
 
-`gale_gpu::solvers::gas_pressure` needs 8 × 8 × 4 invocations per workgroup. If your device
-allows fewer, update one cell at a time with
-`nibe_gpu::numerics::poisson::relax_poisson_3d`. This takes about four times as long.
+The block updates in `gale_gpu::solvers::gas_pressure` require 8 × 8 × 4 invocations per
+workgroup. If your device supports fewer, use `nibe_gpu::numerics::poisson::relax_poisson_3d` to
+update individual cells. This takes about four times as long.
 
-Pass the net outflow as `source` and the open fraction of each face as its weight. Update cells
-whose coordinates add up to an even number, then those with an odd sum. Start with 8 such pairs
-of passes per step and a relaxation of 1.7. Keep at least 4 pairs. With only 2, pressure errors
-can build up from step to step until the plume breaks apart.
+Use net outflow as `source` and weight each face by the fraction open to air. Split each update
+into two passes so neighbouring cells can read each other's pressure safely. First update cells
+where x + y + z is even, then those where it is odd.
+
+Start with 8 pairs of passes per step and a relaxation of 1.7. Keep at least 4 pairs. With only
+2, pressure errors can build up until the plume breaks apart.
 
 ### Stop when the air is clear
 
@@ -160,8 +163,8 @@ Controls how heat and smoke move the air and how quickly they fade.
 public fn gas_is_outside(cell: vec3u, dims: vec3u) -> bool
 ```
 
-Returns true for cells that hold outside air: the first layer and the last two along each axis.
-`dims` is the number of cells along each axis, at least four.
+Returns true if `cell` holds outside air. These cells occupy the first layer and the last two
+layers along each axis. Each component of `dims` must be at least 4 cells.
 
 ### `gas_inner_faces`
 
@@ -170,8 +173,9 @@ Returns true for cells that hold outside air: the first layer and the last two a
 public fn gas_inner_faces(cell: vec3u, dims: vec3u) -> vec3<bool>
 ```
 
-Returns which of the low x, y and z faces of `cell` border at least one inner cell. Move the air
-through these faces as usual, also when `cell` itself lies outside. Set the others to the wind.
+Returns one flag for each low face of `cell`, in x, y, z order. A true flag means the face
+touches an inner cell. Update its velocity even if `cell` holds outside air. Set the velocity on
+every other face to the wind.
 
 `dims` is the number of cells along each axis, at least four.
 

@@ -1,12 +1,15 @@
 //! Measure rotation and balance the air entering and leaving each smoke or mist cell.
 //!
-//! Run `measure_spin` after moving the gas and `measure_outflow` after applying forces. Then
-//! update the pressure with a few `relax_blocks` passes and finish with one `release` pass. Fire
-//! also runs `gather_error` and `relax_coarse`, and `correct_blocks` in place of the first
-//! `relax_blocks`. `gale_gpu::solvers::gas_pressure` explains these passes and
-//! `demo/gas_grid.js` shows the full sequence.
+//! Run `measure_spin` after moving the gas and `measure_outflow` after applying forces. For smoke
+//! and mist, run `relax_blocks` twice with shifts 0 and 4. Finish with `release` to correct the air
+//! speeds.
 //!
-//! Use equally sized textures and keep the pressure between steps.
+//! For fire, start each pair with `gather_error` and two `relax_coarse` passes. Then run
+//! `correct_blocks` with shift 0 and `relax_blocks` with shift 4. Run `release` once after the
+//! final pair. See `demo/gas_grid.js` for the dispatch sequence.
+//!
+//! Match texture sizes within each grid and keep the fine pressure between steps. See
+//! `gale_gpu::solvers::gas_pressure` for coarse texture dimensions.
 
 import gale_gpu::solvers::gas::{gas_inner_faces, gas_is_outside, gas_release, gas_velocity};
 import gale_gpu::solvers::gas_pressure::{
@@ -23,13 +26,15 @@ import package::gas_grid::step_along;
 // Positive cell width in metres. Match the width used to move the gas.
 override spacing = 1.0;
 
-// Number of cells to move the blocks towards the origin. Use 0 and 4 in turn.
+// Shift blocks by 0 cells on the first pass and 4 on the second so pressure crosses block
+// boundaries.
 override shift: u32 = 0;
 
-// Number of times that a pass updates every cell of a block.
+// Updates per cell in one pass. Use 4 for the fine grid and 8 for the coarse grid.
 override sweeps: u32 = 4;
 
-// Between 1 and 2. Values above 1 go further with each update and usually need fewer passes.
+// Scale each pressure adjustment by this factor, at least 1 and less than 2. Try 1.5 to reduce the
+// number of updates needed.
 override relaxation = 1.5;
 
 // Interpolate linearly and clamp samples at the texture edges.
@@ -107,7 +112,8 @@ fn relax_blocks(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_i
     store_pressure(gas_pressure_relax(walls, outflow, pressure, pressure_settings(), group, index));
 }
 
-// Prepare the coarse grid from the flow that the pressure doesn't balance yet.
+// Measure the remaining flow imbalance in each group of 4 × 4 × 4 cells and clear its coarse
+// pressure.
 @compute @workgroup_size(4, 4, 4)
 fn gather_error(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
     let cell = gas_pressure_gather(walls, outflow, pressure, spacing, group, index);
@@ -124,7 +130,7 @@ fn relax_coarse(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_i
     store_pressure(gas_pressure_relax_coarse(walls, outflow, pressure, pressure_settings(), group, index));
 }
 
-// Add the coarse pressure to one block of cells, then update it.
+// Add the coarse correction before updating this block of fine cells.
 @compute @workgroup_size(8, 8, 4)
 fn correct_blocks(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) index: u32) {
     store_pressure(gas_pressure_correct(walls, outflow, pressure, correction, pressure_settings(), group, index));

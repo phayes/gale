@@ -13,8 +13,8 @@ export const BOX_SHADERS = ['gas_passes', 'smoke_step', 'smoke_light'];
 
 // Create a smoke simulation with a lighting grid at half the resolution on each axis.
 // Give the x, y and z counts in `cells` as multiples of 8 so both grids fit whole
-// workgroups. Use a positive `spacing` in metres. `pairs` and `hasCoarse` choose the pressure
-// passes, as in `createGasGrid`.
+// workgroups. Set `spacing` to the positive cell width in metres. As in `createGasGrid`, `pairs`
+// sets the number of pressure pass pairs per step and `hasCoarse` enables a coarse correction.
 //
 // Pass the shaders in `BOX_SHADERS` order and a `SmokeView` uniform buffer for lighting.
 // Release the box with `destroy` when finished.

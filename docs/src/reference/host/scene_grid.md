@@ -4,21 +4,21 @@
 
 [Source](https://github.com/phayes/gale/blob/master/shaders/host/scene_grid.wesl)
 
-Find the few moving shapes near a point without checking the whole list.
+Find nearby shapes without testing every shape at every point.
 
-Divide the part of the scene where your effects are into large cells. Once per frame, note
-for every cell which shapes come near it. All effects can then share these notes and check
-only the shapes of their own cell.
+Divide the scene into cells. Once per frame, mark the shapes that might come close to each cell.
+Grass, leaves and smoke can then share this grid and check only nearby shapes.
 
-This pays off from about five shapes. With fewer, `gale_gpu::host::scene::scene_nearest_3d`
-is as fast and needs no extra pass. In a benchmark with 64 shapes, grass and leaves ran three
-times as fast with the grid, and the part of the smoke that shapes push seven times.
+Try the grid with about five shapes or more. For fewer shapes,
+`gale_gpu::host::scene::scene_nearest_3d` is just as fast and needs no setup pass. In a
+benchmark with 64 shapes, the grid made grass and leaves three times as fast. The pass that lets
+shapes push smoke ran seven times as fast.
 
 ### Fill the grid
 
-The notes are a buffer of bits, one per shape and cell. Allocate
-`cells.x * cells.y * cells.z * words` values of 4 bytes, where each word covers 32 shapes.
-Run this pass once per frame, after uploading the shapes and before the effects.
+Allocate a storage buffer of `cells.x * cells.y * cells.z * words` four-byte values. Each cell
+uses one bit per shape, with 32 bits in each word. After uploading the shapes, run this pass
+once per frame before any effect reads the grid.
 
 ```wesl
 import gale_gpu::host::scene::SceneSolids;
@@ -55,15 +55,14 @@ fn surface_at(leaf: vec3f) -> SurfaceSample_3d {
 
 ### Choose the grid
 
-- **`spacing`:** about the size of your shapes. Smaller cells hold fewer shapes but take
-  longer to fill.
-- **`reach`:** the largest distance at which any effect needs to know about a shape, such as
-  the contact radius of the largest leaf. Grass also needs the length of a blade if it looks
-  up its root only.
-- **`corner` and `cells`:** cover all effects that use the grid. Points outside still get the
-  right answer, but have to check the whole list.
-- **`words`:** the largest number of shapes divided by 32, rounded up. Shapes beyond that are
-  checked everywhere.
+- Choose `spacing` close to the size of a typical shape. Smaller cells reduce the number of
+  shapes to check but take longer to fill.
+- Set `reach` to the greatest distance any effect needs to search. Include the largest leaf's
+  contact radius. If you check grass only at the root, allow for the full blade length.
+- Choose `corner` and `cells` to cover every effect. A lookup outside the grid checks the entire
+  shape list.
+- Divide the maximum shape count by 32 and round up to get `words`. Use at least 1. Every lookup
+  checks any shapes beyond this capacity.
 
 These functions need the WGSL feature `unrestricted_pointer_parameters`.
 
@@ -92,7 +91,7 @@ public struct SceneGrid {
 }
 ```
 
-Where the grid lies and what it notes. It takes 48 bytes in a uniform buffer.
+Position, dimensions and search range of the grid. Allow 48 bytes in a uniform buffer.
 
 - `corner` Corner of the grid with the lowest x, y and z, in scene coordinates.
 
@@ -100,11 +99,12 @@ Where the grid lies and what it notes. It takes 48 bytes in a uniform buffer.
 
 - `cells` Number of cells along x, y and z.
 
-- `words` Number of 32-bit words per cell. Each holds 32 shapes. Must be at least 1.
+- `words` Number of 32-bit words per cell, at least 1. Each word covers 32 shapes.
 
-- `reach` Largest distance to a shape that a lookup can find, in length units.
+- `reach` Distance in length units within which the grid must find every shape.
 
-- `seconds` Length of a frame in seconds. Lookups can then pass any `seconds_ago` from 0 to this.
+- `seconds` Frame duration in seconds. Lookups can sample any time from the start to the end of this
+  frame.
 
 ## Functions
 
@@ -119,8 +119,8 @@ public fn scene_grid_word(
 ) -> u32
 ```
 
-Returns the word to store at position `index` of the buffer of bits. The word covers 32
-shapes for one cell.
+Returns the 32 bits to store at word index `index`. Each set bit marks a shape that might come
+within `grid.reach` of the cell during the frame.
 
 ### `scene_grid_first_word`
 
@@ -129,11 +129,11 @@ shapes for one cell.
 public fn scene_grid_first_word(grid: SceneGrid, point: vec3f) -> u32
 ```
 
-Returns the position in the buffer of bits of the first word for the cell around `point`.
-Points outside the grid return `scene_grid_outside`.
+Returns the first word index for the cell containing `point`, or `scene_grid_outside` if the
+point lies outside the grid.
 
-Read the words yourself to learn whether any shape is near, for example to skip contact where
-all of them are zero. This only holds if the words cover every shape in the list.
+If the grid covers every shape, you can skip collision tests inside a cell when all `grid.words`
+words for that cell are zero.
 
 ### `scene_grid_nearest_3d`
 
@@ -149,9 +149,11 @@ public fn scene_grid_nearest_3d(
 ) -> SurfaceSample_3d
 ```
 
-Returns the surface with the smallest signed distance to `point`, comparing `initial` with
-the active shapes in `scene`. The result is the same as from
-`gale_gpu::host::scene::scene_nearest_3d`, except that shapes further away than `grid.reach`
-can be missed.
+Returns the closest surface among `initial` and the candidate shapes. The smallest signed
+distance wins. Negative distances mean the point is inside a shape.
 
-`near` holds the words from `scene_grid_word` for the same `scene` and `grid`.
+Pass the `near` buffer built by `scene_grid_word` for this `scene` and `grid`. Measure
+`seconds_ago` backwards from the end of the frame, from 0 to `grid.seconds`.
+
+Shapes beyond `grid.reach` may be missed. Use `gale_gpu::host::scene::scene_nearest_3d` if you
+need the nearest surface at any distance.

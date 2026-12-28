@@ -151,9 +151,8 @@ fn test_outside_cells() -> vec3<bool> {
     );
 }
 
-// All faces of an inner cell count. The cell at x = 7 lies just beyond the inner cells, so only its
-// low x face touches one. The cell below the box at y = 0 stores no such face, because the shared
-// face belongs to the cell above.
+// All three low faces of an inner cell touch simulated air. At x = 7 only the low x face does. At y
+// = 0 none do, because the cell above stores the shared face.
 @expects(vec4(true))
 fn test_inner_faces() -> vec4<bool> {
     let dims = vec3u(9u, 8u, 10u);

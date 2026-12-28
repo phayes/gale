@@ -20,10 +20,10 @@ fn settings(puff_radius: f32) -> FireSettings {
     return FireSettings(air, vec3f(2.5, 4.0, 4.5), puff_radius, 3.0, 0.25, fire);
 }
 
-// The ground texture's middle distance is 6 m, so 6 m from the origin lies halfway to the edge.
+// A point 6 m along either ground axis maps halfway from the texture centre to the edge.
 //
-// A lamp 3 m overhead with a reach of 4 m counts as 5 m away, since 3² + 4² = 25. The light on the
-// ground is 10 × (3 / 5) / 25 = 0.24.
+// A lamp 3 m overhead with a reach of 4 m has an effective distance of sqrt(3² + 4²) = 5 m. The
+// light on the ground is 10 × (3 / 5) / 25 = 0.24.
 @expects(vec3(true))
 fn test_ground_light() -> vec3<bool> {
     let lamp = Lamp(vec3f(1.0, 3.0, 2.0), 4.0, vec3f(10.0, 0.0, 5.0));

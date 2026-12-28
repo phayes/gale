@@ -1,5 +1,5 @@
-//! Note which shapes are near each cell of the tumble demo's grid. Run this once per frame,
-//! after uploading the shapes and before the grass, leaves and smoke look them up.
+//! Mark shapes near each grid cell so grass, leaves and smoke can skip distant shapes. Run once per
+//! frame after uploading the shapes and before updating these effects.
 
 import gale_gpu::host::scene_grid::scene_grid_word;
 import package::tumble_solids::{solid_grid, solids};

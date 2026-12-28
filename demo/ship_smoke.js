@@ -13,8 +13,8 @@ const SPACING = 0.8;
 const SETTINGS_BYTES = 32;
 const WINDOW_BYTES = 816;
 
-// Use `HOT_PAIRS` pairs of pressure passes per step for the first `HOT_TIME` seconds
-// after the latest order to fire. As the smoke cools, switch to `COLD_PAIRS`
+// Run `HOT_PAIRS` pairs of pressure passes per step for `HOT_TIME` seconds after the most recent
+// firing order. As the smoke cools, switch to `COLD_PAIRS`
 // to save work.
 const HOT_PAIRS = 2;
 const COLD_PAIRS = 1;

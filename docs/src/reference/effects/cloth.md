@@ -380,29 +380,27 @@ flat or make the diagonal links softer.
 Diagonal links also resist stretching a little. For cloth that drapes freely, give them
 a much larger compliance than the stretch links.
 
-The time grows with the number of steps. In this test, a sheet of 32 by 16 points, 5 cm apart,
-hangs from one side and swings for three seconds. "Longest link" looks at the links that run
-down from that side. "Off" is the mean distance from a run with 4800 steps per second.
-The time is for 64 such sheets and one frame of 1/60 s on an Apple M1 Max.
+More steps reduce stretching but cost more time. In this test, a sheet of 32 × 16 points spaced
+5 cm apart hangs from one edge and swings for three seconds. The table shows the greatest
+stretch along links running down from that edge and the mean distance from a reference run at
+4800 steps per second. Times cover 64 sheets for one 1/60 s frame on an Apple M1 Max.
 
-| Steps per second | Microseconds | Longest link | Off |
+| Steps per second | Microseconds | Maximum stretch | Mean distance |
 |---|---|---|---|
-| 1200 | 532 | 0.6% too long | 0.6 cm |
+| 1200 | 532 | 0.6% | 0.6 cm |
 | 600 | 297 | 2.3% | 0.8 cm |
 | 360 | 205 | 5.3% | 1.4 cm |
 | 240 | 162 | 9.8% | 2.3 cm |
 | 120 | 116 | 31% | 6.2 cm |
 
-Try 600 for cloth near the camera, 360 further away and 240 in the distance. Always solve all
-links in every step. Solving the diagonal and bending links only every other step makes the
-sheet unstable.
+Try 600 steps per second near the camera, 360 farther away and 240 in the distance. Solve every
+link each step. Skipping diagonal and bending links on alternate steps makes the sheet unstable.
 
 ### Skip sheets at rest
 
-A sheet that hangs still doesn't need solving. Store the step in which any of its points last
-moved and let `gale_gpu::dynamics::rest` decide when the whole sheet may sleep. Wake it when a
-pin moves, the wind picks up or a shape comes near. On an Apple M1 Max, 64 flags of 512 points
-took 6 microseconds per frame at rest and 311 in the wind.
+Record the last step when any point moved. Use `gale_gpu::dynamics::rest` to skip the entire
+sheet once it settles. Wake it when a pin moves, the wind picks up or a shape approaches. On an
+Apple M1 Max, 64 flags of 512 points took 6 microseconds per frame at rest and 311 in the wind.
 
 ### Rules for calling
 
@@ -427,8 +425,8 @@ of 4 words per invocation is often too small. Count the points in the grid,
 then divide by 32 and round up to get the number of groups of points.
 
 - Reserve 6 words per point plus 1 per group in `workgroup::scratch`.
-- Add 1 word per point unless the flat pattern is a parallelogram with straight edges, such
-  as a rectangle.
+- Add 1 word per point if the flat pattern isn't a straight-sided parallelogram. Rectangles need
+  no extra space.
 - If `tears` is true, add 1 word per point.
 - If `max_pins` is positive, add 1 word per group, 3 per reserved pin and
   1 for elapsed time. Count at most one reserved pin per point.

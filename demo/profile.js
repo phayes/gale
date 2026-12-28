@@ -1,12 +1,13 @@
-// Time every compute pipeline and render pass of a demo. Add `?profile` to its URL.
+// Add `?profile` to a demo URL to time its compute pipelines and render passes on the GPU.
 //
-// After `WARM_UP_FRAMES`, this measures `FRAMES` frames. It then prints `PROFILE` to the console,
-// followed by the mean GPU microseconds per frame for each label as one line of JSON. Call
-// `startProfile()` in the console to measure again, for example after changing a control.
+// After `WARM_UP_FRAMES` warm-up frames, the profiler samples `FRAMES` frames. Look for `PROFILE`
+// in the console. Each JSON row gives a label, mean GPU time in microseconds per frame and mean
+// pass count per frame. Run `startProfile()` in the console to repeat the measurement after
+// changing a control.
 //
-// Each pipeline runs in a pass of its own while measuring, so the total is a little higher than
-// normal. Frames run back to back, each simulating 1/60 s, so that every run does the same work
-// and the GPU stays at full speed. The page moves faster or slower than real time.
+// During profiling, each frame advances the simulation by 1/60 s as soon as the GPU is ready. The
+// demo may run faster or slower than real time. Timing each pipeline separately adds some overhead,
+// so expect slightly higher totals than usual.
 
 const WARM_UP_FRAMES = 240;
 const FRAMES = 240;
@@ -14,7 +15,7 @@ const FRAMES = 240;
 // Largest number of timed passes in one frame.
 const MOST_PASSES = 512;
 
-// Replace the device's encoders with ones that time each pass. Call this before creating any.
+// Enable pass timing before the demo creates its first command encoder.
 export function profileDevice(device) {
   const { QUERY_RESOLVE, COPY_SRC, COPY_DST, MAP_READ } = GPUBufferUsage;
   const queries = device.createQuerySet({ type: 'timestamp', count: 2 * MOST_PASSES });
@@ -25,9 +26,8 @@ export function profileDevice(device) {
   let totals = new Map();
   let frames = 0;
 
-  // While measuring, draw the next frame once the GPU has finished all submitted work and tell the
-  // page that 1/60 s has passed. Afterwards, draw at the usual rate, but keep counting from the
-  // page's time so that it never jumps.
+  // Advance the simulation clock by 1/60 s per frame while profiling. Keep the offset from real
+  // time when normal drawing resumes so the simulation clock stays continuous.
   const nextFrame = window.requestAnimationFrame.bind(window);
   let clock = performance.now();
   let ahead = null;
@@ -63,7 +63,7 @@ export function profileDevice(device) {
     }
     if (target !== totals || frames >= FRAMES) return;
 
-    // Passes can overlap, so count only the time after every earlier pass has ended.
+    // Count overlapping GPU time only once. Attribute the overlap to the earlier pass.
     let done = 0n;
     labels.forEach((label, i) => {
       const { time = 0, passes = 0 } = totals.get(label) ?? {};
@@ -127,7 +127,7 @@ export function profileDevice(device) {
   };
 }
 
-// Stand in for a compute pass. Start a new pass whenever the pipeline changes.
+// Split the compute pass at each pipeline change and restore the current bindings in the new pass.
 function splitPass(begin) {
   let pass = null;
   let current = null;

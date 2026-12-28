@@ -26,4 +26,4 @@ Each module shows what to do without it.
 | Module | What it does |
 | --- | --- |
 | [`scene`](host/scene.md) | Share one buffer of moving shapes across all your effects. |
-| [`scene_grid`](host/scene_grid.md) | Find the few moving shapes near a point without checking the whole list. |
+| [`scene_grid`](host/scene_grid.md) | Find nearby shapes without testing every shape at every point. |

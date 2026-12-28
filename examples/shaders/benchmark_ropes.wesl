@@ -1,6 +1,6 @@
-//! Benchmark ropes that hang in still air and come to rest. Each workgroup updates one rope and
-//! stops at once if the rope rests and no ball disturbs it. Run `count_step` from
-//! `benchmark_tiles` before each update.
+//! Measure the cost of updating ropes as they settle in still air. Run `count_step` from
+//! `benchmark_tiles` before each update. Each workgroup handles one rope and skips it while it
+//! sleeps.
 
 import gale_gpu::collision::solid::{Solid_3d, solid_disturbs_3d};
 import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};
@@ -28,12 +28,12 @@ const spacing = 0.07;
 // The benchmark page changes this to compare accuracy with cost.
 override steps_per_frame: u32 = 16;
 
-// Slowest movement in metres per second that keeps a rope awake, and the number of still updates
-// before it rests. A negative speed keeps every rope awake.
+// Movement above `least_speed` in metres per second keeps the rope awake. Set a negative threshold
+// to disable sleep. `patience` counts consecutive quiet updates before settling.
 override least_speed: f32 = 0.01;
 const patience = 30u;
 
-// All invocations must agree on the phase, so one of them decides.
+// One invocation chooses the phase so the entire workgroup updates or skips the rope together.
 var<workgroup> shared_phase: u32;
 
 @compute @workgroup_size(WORKGROUP_SIZE)

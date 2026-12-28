@@ -27,9 +27,8 @@ public fn tumble_blade(index: u32, count: u32) -> GrassShape {
     let place = random(index, 0u, 1u);
     let form = random(index, 0u, 2u);
 
-    // Keep the 64 blades of a workgroup together in a square patch, so that they read the same
-    // wind and shapes. Place the patches in a spiral, which spreads them evenly over the circular
-    // field. They overlap enough to hide their edges.
+    // Group 64 nearby blades in a square patch so each workgroup reads nearby wind and collision
+    // data. Arrange patches in a spiral to cover the circular field and overlap them to hide seams.
     let patches = f32(count) / 64.0;
     let turn = 2.3999632 * f32(index / 64u);
     let centre = field_radius * sqrt((f32(index / 64u) + 0.5) / patches) * vec2f(cos(turn), sin(turn));

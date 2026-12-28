@@ -34,8 +34,8 @@ public fn grass_spring() -> SpringParams {
     return spring_from_stiffness(stiffness, damping, 1.0);
 }
 
-/// A square piece of the field that 64 blades share. One workgroup updates all of them, so it can
-/// skip a patch without looking at its blades.
+/// A square patch of 64 blades. One workgroup can skip the whole patch with a single distance
+/// check.
 struct Patch {
     /// Centre in x and z, in metres.
     centre: vec2f,
@@ -76,8 +76,8 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
 
-    // Skip the whole patch when the meadow grid supplies the entire bend of all its blades. The
-    // nearest corner lies half a diagonal closer to the camera than the centre.
+    // Skip the patch if the meadow grid supplies all the bending, even at the closest possible
+    // root. Subtract half the diagonal from the centre distance to bound how close a root can be.
     let grass_patch = blade_patch(id.x, arrayLength(&blades));
     let centre = vec3f(grass_patch.centre.x, 0.0, grass_patch.centre.y);
     let to_camera = scene.camera - centre;
@@ -93,9 +93,8 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
     let pull = wind_drag_rate * shape.length / average_blade_length * wind;
     var blade = grass_step(shape, blades[id.x], pull, grass_spring(), scene.dt);
 
-    // No part of a blade is further from its root than its length. Skip contact if nothing is that
-    // near. Otherwise resolve contact at t = 0.6 first, since it can move the tip before the second
-    // test.
+    // Skip collisions beyond the blade's length from its root. Check `t = 0.6` before the tip
+    // because bending the blade at that point can move the tip.
     if nearest_object(shape.root).distance <= shape.length + blade_radius {
         blade = touch_objects(shape, blade, 0.6);
         blade = touch_objects(shape, blade, 1.0);

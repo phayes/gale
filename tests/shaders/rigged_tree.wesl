@@ -25,7 +25,7 @@ import workgroup::scratch::scratch_report_exhaustion;
 @group(0) @binding(4) var<storage, read_write> missing: atomic<u32>;
 @group(0) @binding(5) var<storage, read_write> stored_links: array<RiggedTreeLinks>;
 
-// Work out the connections once for all trees.
+// Build one set of connections for all trees with this shape.
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn connect(ctx: WorkgroupContext) {
     let tree = rigged_tree_begin(WORKGROUP_SIZE, ctx);

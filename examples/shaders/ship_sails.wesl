@@ -77,14 +77,15 @@ const air_density = 1.2;
 const friction = 0.3;
 const max_correction = 0.01;
 
-// Keep at most `near_rods` nearby spars or ropes per cloth point. Give the rope radius in metres.
+// Keep the closest `near_rods` spars or ropes for each cloth point. Measure rope radius in metres.
 const near_rods = 4u;
 const rope_radius = 0.03;
 
-// Fastest speed in m/s at which a cloth point can approach a spar or rope without passing through.
+// Maximum approach speed in m/s assumed when searching for potential collisions. Faster points can
+// pass through a spar or rope.
 const fastest_approach = 60.0;
 
-// Return how far away a spar or rope may be and still be reached within one exchange, in metres.
+// Maximum distance in metres a point can close before the next exchange between sails and rigging.
 fn near_distance() -> f32 {
     return fastest_approach * scene.dt / f32(exchanges);
 }
@@ -343,7 +344,8 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     }
     cloth_share_pins(cloth, ctx);
 
-    // List the rods near each free point. Work out each rod once for all points of an invocation.
+    // Find nearby spars and ropes for each unpinned point. Reuse each rod's position and motion
+    // across the points handled by this invocation.
     var gaps = array<array<f32, near_rods>, own_points>();
     for (var word = 0u; word < rod_words; word++) {
         for (var bits = near[word]; bits != 0u; bits &= bits - 1u) {
@@ -368,7 +370,8 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
                     continue;
                 }
 
-                // Once the list is full, replace the furthest one if this one is closer.
+                // Keep the nearest rods by replacing the most distant entry only when the new rod
+                // is closer.
                 var slot = rod_counts[own];
                 if slot == near_rods {
                     slot = 0u;
@@ -437,8 +440,8 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
                     }
                 }
                 if nearest.distance < 0.0 {
-                    // Only one rod can receive the force. Start again when the point moves on to
-                    // another, so that no rod gets the force of two.
+                    // Each point reports force to just one rod. Clear the accumulated force when
+                    // contact switches so the new rod receives only its own load.
                     if index != touched[own] {
                         touches[own] = vec3f(0.0);
                     }
@@ -453,8 +456,8 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
         cloth = cloth_advance(cloth);
     }
 
-    // Save the sheet and the force on everything that holds it. All invocations read the old
-    // pulls to find the mast, so wait for them first.
+    // Wait until every invocation has read the previous pulls to locate the mast. Then store the
+    // updated sheet and the forces on its supports.
     storageBarrier();
     if cloth_ok(cloth) {
         for (var point = ctx.index; point < cloth_count(cloth); point += WORKGROUP_SIZE) {

@@ -31,7 +31,7 @@ export async function openDevice() {
     console.error(event.error.message);
   });
 
-  // Both timers need the passes' only timestamp slots, so profiling turns the page's own off.
+  // The profiler uses each pass's timestamp slots, so disable the demo's own timer while profiling.
   const isProfiled = timed && new URLSearchParams(location.search).has('profile');
   if (isProfiled) (await import('./profile.js')).profileDevice(device);
   return { device, timed: timed && !isProfiled, isLost: () => lost };

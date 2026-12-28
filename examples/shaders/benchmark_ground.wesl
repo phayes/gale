@@ -49,8 +49,8 @@ fn underside(cell: vec2i) -> f32 {
 // The state of each tile from `check_tiles` in `benchmark_tiles`.
 @group(0) @binding(4) var<storage> phases: array<u32>;
 
-// Slowest movement in metres per second and thinnest loose layer in metres that keep a tile
-// awake.
+// Keep a tile awake if its surface speed in metres per second or its loose layer thickness in
+// metres exceeds the corresponding threshold.
 const least_speed = 0.002;
 const least_loose = 0.0001;
 
@@ -69,8 +69,7 @@ fn spread_ground(@builtin(global_invocation_id) id: vec3u) {
     }
 }
 
-// Update one cell unless its tile rests. The sand counts as moving while it slides or while loose
-// sand is on its way.
+// Skip settled tiles. A tile stays active while sand slides downhill or loose sand remains.
 @compute @workgroup_size(8, 8)
 fn press_ground_tiles(@builtin(global_invocation_id) id: vec3u) {
     let tile = tile_around(id.xy, grid.size);

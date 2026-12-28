@@ -16,10 +16,10 @@
 //!
 //! ### Skip particles at rest
 //!
-//! A step costs little, so checking whether a particle sleeps only pays if the step also looks for
-//! things to hit. Set the velocity of a particle that lies still to zero. While it stays zero and
-//! no moving shape is near, skip the particle. With thousands of leaves, this saves some time. With
-//! fewer, don't bother.
+//! Skipping stationary particles saves the most time when thousands of them would otherwise check
+//! for collisions. Set the velocity to zero when a particle settles. Skip it until a moving shape
+//! comes near or another force sets it in motion. For a few particles, the check can cost as much
+//! as a step.
 //!
 //! ### Units and limits
 //!

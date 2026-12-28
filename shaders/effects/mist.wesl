@@ -39,11 +39,11 @@
 //!
 //! Keep swirl weak and apply it only where `length(spin)` exceeds about 1 per second.
 //! This helps prevent ripples in still air. To balance the flow in a shallow grid, start
-//! with 4 pairs of even and odd pressure passes and a relaxation of 1.5. If you update the
-//! pressure in blocks, as `gale_gpu::solvers::gas` suggests, one pair of passes is enough.
+//! with 4 pairs of even and odd pressure passes and a relaxation of 1.5. With the block updates in
+//! `gale_gpu::solvers::gas_pressure`, one pair is enough.
 //!
-//! Undisturbed mist needs no simulation. When nothing has moved through the grid for a while and
-//! the last tracks have closed, stop the steps and draw `mist_density` alone.
+//! Once the last tracks have filled in and nothing is disturbing the mist, pause the simulation and
+//! draw the mist with `mist_density` alone.
 //!
 //! ### Move the grid with the player
 //!

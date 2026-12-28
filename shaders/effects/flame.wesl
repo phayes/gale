@@ -149,9 +149,10 @@ const steepest_lean = 2.5;
 // Greatest distance from the leaning axis in radii, and from the base in heights.
 const widest = 2.4;
 const highest = 1.6;
-// Greatest distance of any gas from the swaying centre, relative to the flame's width there.
+// Maximum distance from the moving centre, measured in local flame widths.
 const widest_edge = 1.4;
-// Largest size of a value from `layer`: 1.6 times the largest gradient noise, sqrt(3) / 2.
+// Bound on the magnitude of `layer`. The largest gradient noise is sqrt(3) / 2 and the layer scales
+// it by 1.6.
 const layer_limit = 1.39;
 
 /// Returns the flame's motion and flicker after `dt` seconds. Gas takes `height / rise_speed`
@@ -226,8 +227,8 @@ public fn flame_sample(offset: vec3f, flame: Flame, state: FlameState) -> FlameG
         return FlameGas(0.0, 0.0);
     }
 
-    // Tear the edges with finer noise, more towards the tips and in wind. Skip each layer where it
-    // can't add any gas.
+    // Add fine detail along the edges, especially near the tips and in wind. Skip noise layers that
+    // cannot reach this point.
     let smooth_body = min(1.0 - edge * edge, 1.15 * (1.0 - up));
     let roughness = 0.12 + 0.45 * min(up, 1.0) + 0.2 * ragged;
     if smooth_body + 1.5 * layer_limit * roughness <= 0.0 {

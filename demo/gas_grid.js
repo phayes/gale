@@ -12,12 +12,11 @@ const CURLS_SIDE = 64;
 // Run these stages in order so each uses the results of the preceding stages.
 const STAGES = ['move', 'sharpen', 'spin', 'push', 'measure', 'relax', 'release'];
 
-// Unless a pass sets its own workgroup counts, a workgroup writes four texels along each of the
-// three axes.
+// By default, each workgroup writes a block of 4 × 4 × 4 texels.
 const GROUP = 4;
 
-// Cells along each side of a block in the pressure passes, and fine cells along each side of a
-// coarse cell. `gale_gpu::solvers::gas_pressure` sets both.
+// Match `gale_gpu::solvers::gas_pressure`. `BLOCK` counts cells across one pressure block.
+// `COARSE_WIDTH` counts fine cells across one coarse cell.
 const BLOCK = 8;
 const COARSE_WIDTH = 4;
 
@@ -35,8 +34,8 @@ export function gasPass(device, pipeline, uses) {
   return { pipeline, group: bindGroup(device, pipeline.getBindGroupLayout(0), resources) };
 }
 
-// Record a pass over the x, y and z counts in `size`. Use multiples of four. A pass with its own
-// workgroup counts in `groups` ignores `size`.
+// Give the three grid dimensions in `size` as multiples of four. If a pass specifies `groups`,
+// dispatch those workgroup counts directly.
 export function runPass(encoder, { pipeline, group, groups }, size) {
   encoder.setPipeline(pipeline);
   encoder.setBindGroup(0, group);
@@ -46,9 +45,9 @@ export function runPass(encoder, { pipeline, group, groups }, size) {
 // Create a grid for smoke or mist. Give the x, y and z counts in `cells` as multiples of
 // 4 and a positive cell width `spacing` in metres.
 //
-// Each step balances the flow with `pairs` pairs of pressure passes. Start with 1 for smoke and
-// mist. Set `hasCoarse` to true for gas that expands quickly, such as fire, and for grids with more
-// than about 100 cells along an axis. It makes each pair slower but carries pressure much further.
+// Set `pairs` to the number of pressure pass pairs per step. Start with 1 for smoke and mist.
+// Enable `hasCoarse` for rapidly expanding gas or grids with more than about 100 cells along any
+// axis. The extra passes carry pressure changes farther across the grid.
 //
 // Supply `gas_passes` first, followed by a shader with `move_gas` and `push_gas` using
 // the bindings in `smoke_step`. Set `stepBytes` to the size of that shader's step
@@ -158,8 +157,8 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
       passes = passesWith(chosen);
     },
 
-    // Set the number of pairs of pressure passes per step, starting from 1. Fewer pairs save time
-    // but can leave more air flowing into a cell than out of it, or vice versa.
+    // Use at least one pair of pressure passes per step. Fewer pairs save time but can leave a
+    // larger difference between incoming and outgoing airflow.
     setPairs(count) {
       activePairs = count;
     },
@@ -189,8 +188,8 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   };
 }
 
-// Prepare one pair of pressure passes that reads and writes `pressure`, using the shader entries
-// described in `gas_passes.wesl`. Repeat `passes` for a smaller error.
+// Build one pair of pressure updates using `gas_passes.wesl`. Each pair starts and ends in
+// `pressure`, so repeating `passes` refines the previous result.
 async function createBalance(device, shader, { cells, spacing, hasCoarse }, { walls, outflow, pressure }) {
   const compute = computeMaker(device);
   const textures = [];
@@ -212,7 +211,7 @@ async function createBalance(device, shader, { cells, spacing, hasCoarse }, { wa
   const destroy = () => textures.forEach((texture) => texture.destroy());
   if (!hasCoarse) return { passes: [pass(first, fine[0], blocks(cells, 0)), second], destroy };
 
-  // Solve the coarse grid with two passes of its own, then add its pressure in the first pass.
+  // Run two coarse passes, then apply their correction during the first fine pass.
   const [gather, ...relaxCoarse] = await Promise.all([
     compute(shader, 'gather_error', 'auto', { spacing }),
     ...[0, BLOCK / 2].map((shift) => compute(shader, 'relax_coarse', 'auto', { spacing, sweeps: 8, shift })),

@@ -766,8 +766,8 @@ fn sail_held(point: u32, edge: u32) -> bool {
 // Simulate a tall ship's lower mainsail, about 24 m wide, at 600 steps per second. An
 // independent double-precision CPU model gives the final positions at the middle of the
 // bottom edge and near the centre, plus the largest fractional change in link length. The
-// same model in single precision agrees within 1e-4. The 506 points of the uneven pattern need
-// 7 × 506 words and their pins need 16 more, for a total of 3558.
+// same model in single precision agrees within 1e-4. Allow 7 words for each of the 506 points in
+// this uneven pattern and 16 for pin flags, or 7 × 506 + 16 = 3558 words.
 @expects(vec4(true))
 @pipeline_override(SCRATCH_SIZE, 3558u)
 fn test_cloth_fills_a_large_square_sail(ctx: WorkgroupContext) -> vec4<bool> {

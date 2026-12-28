@@ -133,10 +133,9 @@ slowing it down. The frame feels no load from damping.
 
 ### Skip structures at rest
 
-Forces travel through the whole structure, so let all its bodies and ropes sleep and wake
-together. `gale_gpu::dynamics::rest` decides when. A crane or a mast in still air can sleep.
-Wake it when a load, the wind or the frame changes. A ship at sea never rests. Far from the
-camera, give it fewer steps instead.
+A pull on one rope can move the whole structure. Use one `gale_gpu::dynamics::rest` group for
+all its bodies and ropes. A crane in still air can sleep until the load, wind or supporting
+frame changes. For a distant ship that keeps rocking, reduce the number of simulation steps.
 
 ### Let things break
 

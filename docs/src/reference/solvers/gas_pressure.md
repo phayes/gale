@@ -4,15 +4,15 @@
 
 [Source](https://github.com/phayes/gale/blob/master/shaders/solvers/gas_pressure.wesl)
 
-Find the pressure that keeps smoke, mist or fire from piling up, much faster than cell by cell.
+Compute the pressure needed to balance airflow in smoke, mist and fire simulations.
 
-`gale_gpu::solvers::gas` moves the air. After each step, more air flows into some cells than out
-of them. This module finds the pressure that evens this out. It splits the grid into blocks of
-8 × 8 × 8 cells. Each workgroup copies one block into fast shared memory and updates it several
-times before writing it back.
+After `gale_gpu::solvers::gas` moves the air, some cells receive more air than they lose. Others
+lose more than they receive. Use the pressure difference across each face to correct the air
+speed there.
 
-Run two passes per step. They read one texture and write another, then the other way round. The
-second pass moves the blocks by half their width, so that no cell always lies at an edge.
+Run `gas_pressure_relax` twice per step. Each workgroup updates a block of 8 × 8 × 8 cells. Use
+`shift = 0` first, then `shift = 4` to put cells on opposite sides of a block boundary in the
+same block. Swap the input and output pressure textures between passes.
 
 ```wesl
 import gale_gpu::solvers::gas_pressure::{GasPressureSettings, gas_pressure_relax};
@@ -40,67 +40,83 @@ fn relax_pressure(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation
 
 ### Prepare the textures
 
-All textures have one texel per cell, with outside air around the grid as
-`gale_gpu::solvers::gas` describes. The functions read mip level 0.
+Use one texel per cell at mip level 0. Reserve the first layer and the last two layers along
+each axis for outside air, as in `gale_gpu::solvers::gas`.
 
 | Texture | Format | Contents |
 |---|---|---|
-| `walls` | `rgba16float` | Open fraction of the low x, y and z faces, from `gas_open` |
-| `outflow` | `r32float` | Air that leaves the cell minus air that enters it, in cell volumes per second |
-| `pressure` | two of `r32float` | Pressure times `dt`, divided by the density of the air |
+| `walls` | `rgba16float` | Fraction open on each low x, y and z face, from `gas_open` |
+| `outflow` | `r32float` | Net outflow in cell volumes per second |
+| `pressure` | two `r32float` textures | Pressure times `dt` divided by air density |
 
-Work out `outflow` with `nibe_gpu::diff::stencil::face_divergence_3d`. If gas expands, as in a
-fire, subtract the expansion. Keep the pressure for the next step, which starts from it. Set it
-to zero before the first step. Afterwards, pass the pressure to `gas_release`.
+Use `nibe_gpu::diff::stencil::face_divergence_3d` to compute outgoing flow minus incoming flow.
+For expanding gas, subtract the expansion rate before storing `outflow`.
+
+Start with zero pressure. After the last pass, compute the pressure gradient with
+`nibe_gpu::diff::stencil::face_gradient_3d` and pass it to `gas_release`. Keep the pressure as
+the starting point for the next step.
 
 ### Dispatch
 
-| Function | Workgroup size | Workgroups along an axis with `n` cells |
+Count cells along each axis separately. For `gas_pressure_relax_coarse`, use the coarse texture
+dimensions, including the extra layer. For all other passes, use the fine grid dimensions.
+
+| Function | Workgroup size | Workgroups per axis of size `n` |
 |---|---|---|
-| `gas_pressure_relax`, `gas_pressure_correct`, `gas_pressure_relax_coarse` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
+| `gas_pressure_relax` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
+| `gas_pressure_correct` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
+| `gas_pressure_relax_coarse` | 8, 8, 4 | `(n + shift) / 8`, rounded up |
 | `gas_pressure_gather` | 4, 4, 4 | `n / 4 + 1` |
 
 ### Choose the settings
 
-Smoke and mist need one pair of passes with 4 sweeps and a relaxation of 1.5. With fewer than 2
-sweeps, errors build up from step to step until the smoke breaks apart. On an Apple M1 Max, a
-pair took 155 microseconds for 64 × 96 × 64 cells. Updating the whole grid 8 times without blocks
-took 655.
+For smoke and mist, start with one pair of passes per step. Use 4 sweeps per pass and a
+relaxation of 1.5. A sweep updates each cell in the block once. With fewer than 2 sweeps, errors
+can accumulate until the smoke breaks apart.
 
-### Violent flows and large grids
+On an Apple M1 Max, one pair took 155 microseconds for 64 × 96 × 64 cells. Updating the entire
+grid 8 times without blocks took 655 microseconds.
 
-Blocks need many passes to carry pressure across a grid. Explosions need more than that, and so
-do grids with more than about 100 cells along an axis. Add a coarse grid with a quarter of the
-cells along each axis:
+### Fire, explosions and large grids
 
-1. `gas_pressure_gather` adds up the flow that is not balanced yet. Store it, and set the coarse
-   pressure to zero.
-2. `gas_pressure_relax_coarse` runs twice, with a shift of 0 and then 4. Use 8 sweeps.
-3. `gas_pressure_correct` replaces the first `gas_pressure_relax`. It also adds the coarse
-   pressure.
+For rapidly expanding gas or grids with more than about 100 cells along any axis, use a second,
+coarser grid. Each coarse cell covers 4 × 4 × 4 fine cells, so pressure changes travel farther
+in each pass.
 
-The coarse textures have `n / 4 + 1` texels along an axis with `n` cells. `n` must be a multiple
-of 4. Use the formats from the table above.
+Each fine grid dimension `n` must be a multiple of 4. Allocate a second set of textures in the
+same formats with `n / 4 + 1` texels along that axis. The extra layer stores the openings at the
+far edge.
 
-One pair with a coarse grid took 280 microseconds in the same grid. That is enough for a fire that
-burns steadily. Run two pairs during an explosion and for a second afterwards.
+Run these passes for each pair of fine grid updates.
 
-`examples/shaders/gas_passes.wesl` and `demo/gas_grid.js` show all passes.
+1. Call `gas_pressure_gather` to measure how much flow the current pressure still leaves
+   unbalanced. Store the coarse openings and outflow and clear the coarse pressure to zero.
+2. Call `gas_pressure_relax_coarse` twice with 8 sweeps per pass. Use shifts of 0 and 4 in that
+   order and swap the coarse pressure textures between passes.
+3. Call `gas_pressure_correct` with shift 0 to apply the coarse result and update the fine grid.
+4. Swap the fine pressure textures and call `gas_pressure_relax` with shift 4.
+
+For a steady fire, use one such pair per step. It took 280 microseconds on the same device and
+grid. Use two pairs per step during an explosion and for one second afterwards.
+
+See `examples/shaders/gas_passes.wesl` and `demo/gas_grid.js` for a complete example.
 
 ### Shared memory
 
-These functions use workgroup memory of their own, up to 4256 bytes. They don't use
-`workgroup::scratch` and need no optional language feature.
+Call only one pressure function per compute dispatch. Every invocation in the workgroup must
+reach the call in uniform control flow. Keep the call outside any branch that depends on the
+invocation's cell. Check which results to write after the call.
 
-Every invocation in the workgroup must call the function, outside any condition that differs
-between them. Call only one of these functions per dispatch.
+Allow up to 4256 bytes of workgroup memory for these functions. They allocate it directly and
+require neither `workgroup::scratch` nor optional language features.
 
 ### Limits
 
-- The coarse grid only sees how open its faces are on average. Behind walls thinner than about
-  four cells, it can push air the wrong way at first. The passes that follow correct that.
-- A cell without any open face loses its pressure over time.
-- Air trapped in a space without openings can't be balanced. Its pressure keeps growing.
+- The coarse grid averages the openings on each face. Behind walls thinner than about four fine
+  cells, it can initially push air the wrong way. The fine passes correct this.
+- Pressure fades in a cell with no open faces.
+- If gas keeps expanding in a sealed space, the excess air has nowhere to go and pressure keeps
+  rising.
 
 ## Structs
 
@@ -115,17 +131,18 @@ public struct GasPressureSettings {
 }
 ```
 
-How to update the pressure in each pass. All fields must be the same in every invocation.
+Settings for one pressure pass. Use the same values in every invocation.
 
-- `spacing` Width of a cell of the fine grid in length units, the same as for moving the gas. Must be
-  positive. Use the same value in the coarse grid.
+- `spacing` Width of a fine cell in length units. Use the same positive spacing as for moving the gas,
+  even in coarse passes.
 
-- `shift` Number of cells to move the blocks towards the origin. Use 0 and 4 in turn.
+- `shift` How many cells to shift each block towards the origin along all three axes. Alternate
+  between 0 and 4.
 
-- `sweeps` Number of times to update every cell of a block. Use 4, or 8 in the coarse grid.
+- `sweeps` Updates per cell in this pass. Start with 4 on the fine grid and 8 on the coarse grid.
 
-- `relaxation` How far each update goes, from 1 up to but not including 2. Values above 1 overshoot, which
-  usually needs fewer sweeps. Use 1.5.
+- `relaxation` Multiplier for each pressure adjustment. Use a value from 1 up to but excluding 2. A value
+  of 1 applies the computed change exactly. Try 1.5 to balance the flow in fewer sweeps.
 
 ### `GasPressureCells`
 
@@ -137,13 +154,13 @@ public struct GasPressureCells {
 }
 ```
 
-New pressure of two cells that are neighbours along z.
+Pressure results for two adjacent cells along the z axis.
 
-- `first` The first cell. The second is one further along z.
+- `first` Coordinates of the first cell. Add 1 to z for the second cell.
 
-- `pressure` Pressure of the first and the second cell.
+- `pressure` Updated pressures in cell order, in square length units per second.
 
-- `in_grid` Whether each of the two cells lies in the grid. Don't store the pressure of the others.
+- `in_grid` Store `pressure[i]` only if `in_grid[i]` is true. A shifted block can extend past the grid.
 
 ### `GasCoarseCell`
 
@@ -154,11 +171,12 @@ public struct GasCoarseCell {
 }
 ```
 
-One cell of the coarse grid.
+Inputs for one coarse cell, computed by `gas_pressure_gather`.
 
-- `walls` How open the low x, y and z faces are. Up to 8/3 at the edge of the grid.
+- `walls` Weights for the low x, y and z faces. These average the open fractions and can reach 8/3 at
+  the grid boundary. Store them without clamping.
 
-- `outflow` Mean flow out of the fine cells that their pressure doesn't balance, in cell volumes per
+- `outflow` Average net outflow left after accounting for fine grid pressure, in cell volumes per
   second.
 
 ## Functions
@@ -177,14 +195,14 @@ public fn gas_pressure_relax(
 ) -> GasPressureCells
 ```
 
-Updates the pressure of one block and returns the new pressure of this invocation's two cells.
+Updates one block of the fine grid. Each invocation gets the pressures of two adjacent cells.
 
-- Read the introduction for the contents of `walls`, `outflow` and `pressure`. All textures must
-  have the same size.
-- `group` is the `workgroup_id` and `index` the `local_invocation_index` of an entry point with
-  `@workgroup_size(8, 8, 4)`.
+Use equally sized `walls`, `outflow` and `pressure` textures as described above. Pass
+`workgroup_id` as `group` and `local_invocation_index` as `index` from a compute shader with
+`@workgroup_size(8, 8, 4)`.
 
-Store the result in another texture than `pressure`, as the introduction shows.
+Write each result marked `in_grid` to a separate pressure texture. Other blocks still need the
+original pressure during this pass.
 
 ### `gas_pressure_relax_coarse`
 
@@ -200,11 +218,11 @@ public fn gas_pressure_relax_coarse(
 ) -> GasPressureCells
 ```
 
-Updates the pressure of one block of the coarse grid and returns the new pressure of this
-invocation's two cells.
+Computes a pressure correction for two cells per invocation on the coarse grid.
 
-Pass the `walls`, `outflow` and `pressure` that you stored after `gas_pressure_gather`.
-Otherwise, call it like `gas_pressure_relax`.
+Call it like `gas_pressure_relax` with the coarse `walls` and `outflow` from
+`gas_pressure_gather`. Keep `settings.spacing` equal to the fine cell width. Start with zero
+coarse pressure and use the first pass's output as the second pass's input.
 
 ### `gas_pressure_correct`
 
@@ -221,11 +239,11 @@ public fn gas_pressure_correct(
 ) -> GasPressureCells
 ```
 
-Adds the coarse pressure `correction` to one block of the fine grid, then updates the block like
-`gas_pressure_relax`.
+Applies the coarse pressure correction and updates one fine block in the same pass.
 
-Pass the last result of `gas_pressure_relax_coarse` as `correction`, and textures of the fine
-grid for the rest.
+Use this in place of the first `gas_pressure_relax` call. Pass the final pressure texture from
+`gas_pressure_relax_coarse` as `correction`. Use the same fine textures, workgroup size, indices
+and output rules as for `gas_pressure_relax`.
 
 ### `gas_pressure_gather`
 
@@ -241,11 +259,11 @@ public fn gas_pressure_gather(
 ) -> GasCoarseCell
 ```
 
-Returns one cell of the coarse grid, made from 4 × 4 × 4 fine cells. **Only invocation 0 gets
-the result.** Let it store the cell at `group` in the coarse textures, along with a pressure of
-zero.
+Combines 4 × 4 × 4 fine cells into one coarse cell.
 
-- `walls`, `outflow` and `pressure` belong to the fine grid, and `spacing` is the width of its
-  cells in length units.
-- `group` is the `workgroup_id` and `index` the `local_invocation_index` of an entry point with
-  `@workgroup_size(4, 4, 4)`.
+Pass the fine grid textures and their positive cell width `spacing` in length units. Use
+`@workgroup_size(4, 4, 4)` with `workgroup_id` as `group` and `local_invocation_index` as
+`index`.
+
+Every invocation must call this function. **Only invocation 0 receives the complete result.**
+Have it write `walls`, `outflow` and a pressure of zero at `group` in the coarse textures.

@@ -1,5 +1,4 @@
-// Collide particles with the few shapes noted for their part of the scene. Particles far from
-// any shape skip the test.
+// Use the grid to skip particle collisions in cells with no nearby shapes.
 
 import gale_gpu::collision::contact::{ContactMaterial, contact_resolve_3d};
 import gale_gpu::collision::surface::surface_empty_3d;

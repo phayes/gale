@@ -1,5 +1,5 @@
-// Balance the pressure of a gas with and without a coarse grid. Dispatch `gather`, `relax_coarse`
-// twice, then `correct` and `relax`.
+// For the fine grid alone, dispatch `relax` twice with shifts 0 and 4. For a coarse correction,
+// dispatch `gather` once, `relax_coarse` twice, then `correct` and `relax`.
 
 import gale_gpu::solvers::gas::{gas_inner_faces, gas_is_outside};
 import gale_gpu::solvers::gas_pressure::{
@@ -22,7 +22,8 @@ override sweeps: u32 = 4;
 @group(0) @binding(5) var outflow_out: texture_storage_3d<r32float, write>;
 @group(0) @binding(6) var walls_out: texture_storage_3d<rgba16float, write>;
 
-// Open every face that borders an inner cell and start with an outflow of 1 in all of them.
+// Open every face next to an inner cell. Give each inner cell a net outflow of 1 cell volume per
+// second.
 @compute @workgroup_size(4, 4, 4)
 fn prepare(@builtin(global_invocation_id) cell: vec3u) {
     let dims = textureDimensions(walls_out);

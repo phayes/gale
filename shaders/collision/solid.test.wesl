@@ -169,8 +169,8 @@ fn test_comes_near_while_moving() -> vec4<bool> {
     );
 }
 
-// A shape that lies still disturbs nothing, even in contact. Neither does one below the speed
-// limit. The bar's ends move at about 0.1 x 10 = 1, although its centre rests.
+// A stationary shape or one below the speed threshold should leave the group asleep even in
+// contact. The rotating bar has a stationary centre, but its tips move at about 0.1 × 10 = 1.
 @expects(vec4(false, false, true, false))
 fn test_disturbs() -> vec4<bool> {
     let still_ball = still(vec3f(0.0), 1.0);

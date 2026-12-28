@@ -18,8 +18,7 @@ const SPACING = 0.1;
 // Distance in metres over which the wind pattern repeats.
 export const WIND_PERIOD = 40;
 
-// Number of words in the grid of nearby shapes. Match `solid_grid` in `tumble_solids.wesl`,
-// which has two words per cell.
+// Allocate two 32-bit words per cell to match `solid_grid` in `tumble_solids.wesl`.
 const GRID_WORDS = 22 * 11 * 22 * 2;
 
 // Return whether the browser can pass storage buffer pointers to functions.
@@ -61,10 +60,9 @@ export function smokeSettings({ velocity, time, secondsAgo }) {
   return new Float32Array([...velocity, STEP, time, secondsAgo, 0, 0, ...material, 0]);
 }
 
-// Prepare the pass that notes which shapes are near each part of the scene. Record it once per
-// frame, before the effects and after uploading `solids`. Bind `uses` in every effect that
-// looks up shapes, alongside its own resources. Without a `shader`, effects check every shape
-// and `record` does nothing.
+// Call `record` once per frame after uploading `solids` to mark nearby shapes in each grid cell.
+// Add `uses` to the bindings of every effect that looks up shapes. Without a `shader`, `record`
+// does nothing and each effect searches the entire list.
 export async function createShapeLookup(device, shader, solids) {
   if (!shader) return { uses: { 21: solids }, record() {} };
   const near = device.createBuffer({ label: 'near solids', size: 4 * GRID_WORDS, usage: GPUBufferUsage.STORAGE });

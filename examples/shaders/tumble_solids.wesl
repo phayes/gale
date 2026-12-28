@@ -19,16 +19,16 @@ import package::tumble_scene::sun;
 @if(!own_loop)
 @group(0) @binding(22) var<storage, read> near_solids: array<u32>;
 
-/// Grid that covers the whole field up to the top of the smoke. It holds up to 64 shapes.
-/// `demo/tumble_effects.js` allocates `GRID_WORDS` words, the number of cells times two.
+/// The grid covers the field up to the top of the smoke. Each cell uses two 32-bit words for up to
+/// 64 shapes. Allocate `GRID_WORDS` in `demo/tumble_effects.js`.
 ///
-/// The reach of one smoke cell also suits grass and leaves, which only look a few centimetres
-/// away.
+/// A search distance of one smoke cell also covers grass and leaves, which need only a few
+/// centimetres.
 public const solid_grid = SceneGrid(vec3f(-5.5, -0.5, -5.5), 0.5, vec3u(22u, 11u, 22u), 2u, 0.1, 0.05);
 
-/// Returns the sample with the smallest signed distance, starting with `initial`. Finds every
-/// shape within 0.1 m but can miss those further away. Evaluate the shapes `seconds_ago` seconds
-/// before the frame ends. Ties keep the earlier sample.
+/// Returns the surface with the smallest signed distance, including `initial`. The grid covers all
+/// shapes within 0.1 m and may omit more distant shapes. Sample `seconds_ago` seconds before the
+/// end of the frame. The earlier sample wins a tie.
 @if(!own_loop)
 @must_use
 public fn touching_solid(point: vec3f, seconds_ago: f32, initial: SurfaceSample_3d) -> SurfaceSample_3d {

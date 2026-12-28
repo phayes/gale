@@ -1,4 +1,5 @@
-// Hang one rope per workgroup in still air. Skip a rope that hangs still until a ball passes by.
+// Assign one rope to each workgroup. Once the rope settles in still air, skip updates until a
+// moving ball comes near.
 
 import gale_gpu::collision::solid::{Solid_3d, solid_disturbs_3d};
 import gale_gpu::dynamics::particle::{ParticleState_3d, particle_step_3d};

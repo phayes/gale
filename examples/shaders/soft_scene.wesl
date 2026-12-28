@@ -81,7 +81,7 @@ public struct GroupPose {
     now: ShapePose_3d,
     /// Pose one step earlier. Both poses are equal after a reset.
     before: ShapePose_3d,
-    /// Describes the group's original shape. The result of `shape_match_rest_inverse_3d`.
+    /// Reference shape returned by `shape_match_rest_inverse_3d`.
     rest_inverse: mat3x3f,
 }
 

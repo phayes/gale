@@ -340,13 +340,11 @@ fn only_host_functions_take_pointers() {
 
 #[test]
 fn the_library_leaves_resources_to_the_application() {
-    // The pressure solver may declare workgroup memory. It runs in passes of its own and has to
-    // work in browsers without the pointers that shared scratch memory needs.
+    // Only the pressure solver declares its own workgroup memory. Its passes run separately and
+    // support browsers that lack the pointer feature required by shared scratch storage.
     let solver = root().join("shaders/solvers/gas_pressure.wesl");
-    let workgroup = wesl::syntax::DeclarationKind::Var(Some((
-        wesl::syntax::AddressSpace::Workgroup,
-        None,
-    )));
+    let workgroup =
+        wesl::syntax::DeclarationKind::Var(Some((wesl::syntax::AddressSpace::Workgroup, None)));
     for (file, module) in library() {
         for declaration in &module.global_declarations {
             if let GlobalDeclaration::Declaration(variable) = declaration.node() {

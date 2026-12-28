@@ -11,9 +11,9 @@
 //! untouched ground. Read from one buffer and write to the other. Swap them after every pass,
 //! including each spread pass.
 //!
-//! For large grids, store `ground_pack(cell)` in an `array<array<u32, 3>>` and read cells with
-//! `ground_unpack`. A step of 1024 × 1024 cells then took 270 instead of 375 microseconds on an
-//! Apple M1 Max.
+//! For large grids, store `ground_pack(cell)` in an `array<array<u32, 3>>` and read it with
+//! `ground_unpack`. On an Apple M1 Max, packing reduced the time per step for 1024 × 1024 cells
+//! from 375 to 270 microseconds.
 //!
 //! ### Run a step
 //!
@@ -179,12 +179,14 @@
 //!
 //! ### Skip untouched ground
 //!
-//! Most ground lies still. Split the grid into tiles of 8 × 8 cells and let
-//! `gale_gpu::dynamics::rest` find those that can sleep. A tile moves while its surface slides or
-//! while loose material is left in it. If old marks should keep fading, visit the sleeping tiles
-//! in turns, for example each one every 64 steps, and pass all the time since the last visit to
-//! `ground_refill`. On an Apple M1 Max, 1024 × 1024 cells took 56 microseconds per step at rest
-//! and 268 otherwise. Grids of 128 × 128 cells and smaller cost less than the check.
+//! Divide the ground into tiles of 8 × 8 cells. Use `gale_gpu::dynamics::rest` to skip a tile once
+//! its surface stops sliding and no loose material remains.
+//!
+//! To let old marks fade, revisit sleeping tiles in rotation, for example once every 64 steps per
+//! tile. Pass the full time since the tile's last visit to `ground_refill`.
+//!
+//! On an Apple M1 Max, 1024 × 1024 cells took 56 microseconds per step at rest and 268 otherwise.
+//! For grids of 128 × 128 cells or smaller, updating every cell costs less than checking tiles.
 
 import nibe_gpu::math::float::stable::expm1_f32;
 import nibe_gpu::sdf::propagation::distance_from_neighbours_2d;
@@ -228,29 +230,29 @@ const smallest_f16 = 5.9604645e-8;
 
 /// Packs a cell into 12 bytes instead of 20. Large grids update faster this way.
 ///
-/// The sum of `height` and `loose` keeps its precision, but the split between them can shift by
-/// about 1 part in 2000 of `loose`. The other values lose up to 1 part in 1000, or 6e-8 near zero.
-/// All but the height must be below 65,000 in size, except for a `ceiling` of `ground_open`, which
-/// stays far above the ground.
+/// Packing preserves the sum of `height` and `loose`. Their individual values can shift by about 1
+/// part in 2000 of `loose`. Other values lose up to 1 part in 1000, or 6e-8 near zero. Keep all
+/// magnitudes except `height` below 65,000. You can still use `ground_open` for a ceiling far above
+/// the surface.
 ///
-/// Packed cells can't store very small changes of `pressed`. If you use `ground_refill`, call it
-/// seldom enough that `rate * dt` is at least 0.01, for example once a second for a rate of 0.01.
-/// With much shorter intervals, `pressed` never recovers, and new prints stop packing down.
+/// Small changes to `pressed` can round away, preventing old marks from fading and new ones from
+/// deepening. Space calls to `ground_refill` so that `rate * dt` is at least 0.01. For a rate of
+/// 0.01 per second, call it once a second.
 @must_use
 public fn ground_pack(cell: GroundCell) -> array<u32, 3> {
-    // Round the ceiling down. Rounding it up would let the surface rise into an object that rests
-    // there, and pushing it back in every step would never end.
+    // Round the ceiling down so the ground cannot rise into a resting object and need another
+    // correction every step.
     let limited = min(cell.ceiling, 65000.0);
     let is_above = unpack2x16float(pack2x16float(vec2f(limited, 0.0))).x > limited;
     let lowered = limited - max(abs(limited) / 1024.0, smallest_f16);
     let first = pack2x16float(vec2f(cell.loose, select(limited, lowered, is_above)));
 
-    // Add what rounding takes from the loose material to the surface, so that none disappears.
+    // Offset the rounding error in the loose layer by adjusting the surface height.
     let height = cell.height + (cell.loose - unpack2x16float(first).x);
     return array<u32, 3>(bitcast<u32>(height), first, pack2x16float(vec2f(cell.exit_distance, cell.pressed)));
 }
 
-/// Returns the cell that `ground_pack` packed.
+/// Decodes a cell stored by `ground_pack`.
 @must_use
 public fn ground_unpack(cell: array<u32, 3>) -> GroundCell {
     let first = unpack2x16float(cell[1]);

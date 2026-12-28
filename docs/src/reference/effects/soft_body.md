@@ -51,10 +51,10 @@ Call `soft_body_total` once per group, always in the same order in every invocat
 
 ### Skip objects at rest
 
-Store the step in which any point last moved, once per object or once per pile of objects that
-touch. `gale_gpu::dynamics::rest` then decides when they may sleep. With only a few objects,
-read the largest speed back on the CPU instead and stop recording the passes. That takes no
-GPU time at all. Wake them when the player grabs one, a setting changes or a shape comes near.
+Track the last step when any point moved and use `gale_gpu::dynamics::rest` to skip settled
+objects. Give a pile of touching objects one shared record so they wake together. For just a few
+objects, periodically read the maximum speed on the CPU and stop scheduling updates once they
+settle. Resume when the player grabs an object, a setting changes or another shape approaches.
 
 These functions need the WGSL language feature `unrestricted_pointer_parameters`.
 

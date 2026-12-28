@@ -38,8 +38,9 @@ fn test_ground_pack() -> vec4<bool> {
     );
 }
 
-// Packing may lower a ceiling by 1 part in 1000, but only once. If each of the 50 rounds lowered it
-// that much, 0.3 would drop to 0.285. A ceiling of 100 fits in 16 bits and must not change.
+// Packing can lower a ceiling by 1 part in 1000 on the first round. Repeating that loss for 50
+// rounds would reduce 0.3 to about 0.285. A ceiling of 100 is exactly representable in 16 bits and
+// should stay unchanged.
 @expects(vec3(true))
 fn test_ground_pack_ceiling_stays() -> vec3<bool> {
     var cells = array<GroundCell, 3>(
@@ -70,8 +71,8 @@ fn test_ground_pack_recovers() -> bool {
     return abs(ground_unpack(packed).pressed + 0.045985) < 5e-4;
 }
 
-// Open ground stays open: without an object above it, 15% of the 0.4 of loose material settles in
-// one pass.
+// Without an object overhead, one pass settles 15% of the 0.4 loose layer and leaves the ceiling
+// open.
 @expects(vec2(true))
 fn test_ground_pack_open() -> vec2<bool> {
     let cell = ground_unpack(ground_pack(unpressed(0.0, 0.4, ground_open, 0.0)));

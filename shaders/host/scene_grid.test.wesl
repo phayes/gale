@@ -1,5 +1,5 @@
-// Ball i of radius 1 lies at x = 10 i, in the middle of cell i. Its z velocity of i + 1
-// identifies it. With 34 balls, each cell needs two words.
+// Ball i has radius 1 and sits at x = 10 * i, the centre of cell i. Its z velocity, i + 1,
+// identifies it in lookup results. The 34 balls span two 32-bit words per cell.
 
 import gale_gpu::collision::surface::surface_empty_3d;
 import gale_gpu::host::scene::SceneSolids;
@@ -19,8 +19,8 @@ import gale_gpu::host::scene_grid::{
 const balls = 34u;
 const grid = SceneGrid(vec3f(-5.0), 10.0, vec3u(40u, 1u, 1u), 2u, 0.0, 0.0);
 
-// Fill the list. Note balls 1 and 2 in cell 1, balls 31 and 32 in cell 16, ball 33 in cell 33, and
-// nothing in cell 3.
+// Set up the lookup masks by hand. Mark balls 1 and 2 in cell 1, balls 31 and 32 in cell 16 and
+// ball 33 in cell 33. Leave cell 3 empty.
 fn fill(@builtin(local_invocation_index) lane: u32) {
     if lane != 0u {
         return;
@@ -101,9 +101,9 @@ fn test_rounding_near_origin() -> vec2u {
     return vec2u(scene_grid_first_word(long, vec3f(-0.00002, 0.0, 0.0)), scene_grid_word(&scene, long, 8192u));
 }
 
-// A reach of 1 also finds the balls on both sides: bits 2, 3 and 4. Ball 3 moves
-// at 4 along z. Five seconds ago it was 20 lower, so a cell down there must note it too, but only
-// if the grid covers that time.
+// Adding 1 to the half diagonal reaches both neighbours, setting bits 2, 3 and 4. Ball 3 moves at 4
+// units per second along z. Only a search covering the last five seconds should find it 20 units
+// back along its path.
 @buffer(words, 684u, 0u)
 @buffer_view(scene, words)
 @buffer(near_words, 80u, 0u)
@@ -133,15 +133,15 @@ fn test_first_word() -> vec4u {
     );
 }
 
-// Cell index counts along x first, then y, then z: 1 + 4 (2 + 3 x 3) = 45, times three words.
+// Cells run along x first, then y and z. Cell 1 + 4 * (2 + 3 * 3) = 45 starts at word 45 * 3 = 135.
 @expects(135u)
 fn test_first_word_in_three_dimensions() -> u32 {
     let block = SceneGrid(vec3f(0.0), 2.0, vec3u(4u, 3u, 5u), 3u, 0.0, 0.0);
     return scene_grid_first_word(block, vec3f(3.0, 5.0, 7.0));
 }
 
-// The lookup must find ball 33 through the second word. In cell 3 nothing is noted, so it must
-// miss ball 3. Outside the grid it must check the whole list.
+// Ball 33 requires the second word. The deliberately empty mask for cell 3 should hide ball 3.
+// Outside the grid, the lookup must search all balls.
 @buffer(words, 684u, 0u)
 @buffer_view(scene, words)
 @buffer(near_words, 80u, 0u)

@@ -117,12 +117,11 @@
 //! the larger tile. Aim to fit at least three cycles of the longest waves in the largest
 //! tile. In strong winds the dominant waves can be over 200 m long.
 //!
-//! ### Save time
+//! ### Reduce the cost of waves
 //!
-//! The sea never rests, and its cost doesn't depend on the weather. To make it cheaper, use
-//! fewer points per tile or fewer tiles. When no part of the sea is in view and nothing floats on
-//! it, skip it altogether. The waves depend only on the time, so they carry on in the right place.
-//! Only the foam has to build up again.
+//! Calm and rough seas cost the same to update. Use fewer tiles or fewer points per tile to save
+//! time. If the sea is out of view and nothing floats on it, skip updates entirely. Wave positions
+//! depend only on time, so they resume in the right place. Foam needs time to build up again.
 
 import nibe_gpu::hash::vector::hash_cell_2d;
 import nibe_gpu::math::complex::{

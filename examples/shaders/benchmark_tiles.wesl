@@ -1,5 +1,5 @@
-//! Find out which 8 × 8 cell tiles of a square benchmark grid still move, so that the others can
-//! be skipped. Run `count_step` and `check_tiles` before each update of the grid.
+//! Identify which tiles of 8 × 8 cells still need updates. Before each grid update, run
+//! `count_step` to advance the counter, then `check_tiles` to decide which tiles can sleep.
 
 import gale_gpu::dynamics::rest::rest_phase;
 import nibe_gpu::memory::index::{flatten_2d, unflatten_2d};
@@ -21,18 +21,19 @@ public fn tile_around(cell: vec2u, size: u32) -> u32 {
     return flatten_2d(cell / 8u, vec2u((size + 7u) / 8u));
 }
 
-/// Notes that a tile moves in this step.
+/// Records the current step as the last time this tile moved.
 public fn keep_awake(tile: u32) {
     atomicStore(&moved[1u + tile], atomicLoad(&moved[0]));
 }
 
-// Count the steps. A real application would send the number from the CPU.
+// Advance the step counter on the GPU so the benchmark can run several updates per submission.
 @compute @workgroup_size(1)
 fn count_step() {
     atomicAdd(&moved[0], 1u);
 }
 
-// Keep a tile awake if it or a tile next to it moved lately.
+// Use the most recent movement in this tile or its eight neighbours so waves can enter a sleeping
+// tile.
 @compute @workgroup_size(64)
 fn check_tiles(@builtin(global_invocation_id) id: vec3u) {
     let tiles = vec2u((grid.size + 7u) / 8u);

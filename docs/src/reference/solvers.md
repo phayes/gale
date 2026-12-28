@@ -12,7 +12,7 @@ objects in a box of cells. `gas_pressure` does the slowest part of each `gas` st
 | --- | --- |
 | [`xpbd`](solvers/xpbd.md) | Solve constraints such as fixed lengths by moving points directly. |
 | [`gas`](solvers/gas.md) | Simulate smoke rising and curling around objects on a 3D grid. |
-| [`gas_pressure`](solvers/gas_pressure.md) | Find the pressure that keeps smoke, mist or fire from piling up, much faster than cell by cell. |
+| [`gas_pressure`](solvers/gas_pressure.md) | Compute the pressure needed to balance airflow in smoke, mist and fire simulations. |
 
 ## Keep parts together
 

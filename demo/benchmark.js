@@ -1,8 +1,8 @@
 // Measure GPU time in microseconds per simulation update. Click Run or add `?run` to the URL
-// to start automatically. Use `?run=shapes` to time only the shared shape list tests,
-// `?run=settings` to compare the cost and error of different settings, or `?run=<word>` to
-// time only the effects with that word in their name, such as `?run=grass`.
-// The console prints `BENCHMARK` followed by the results as one line of JSON.
+// to start automatically. Use `?run=shapes` for the shared shape list tests or `?run=settings` to
+// compare speed and accuracy. To filter by effect name, supply a word such as `?run=grass`.
+//
+// Look for `BENCHMARK` in the console followed by one line of JSON.
 //
 // Browsers may round GPU timestamps. Timing several updates together and dividing by the
 // batch size reduces the effect. A `~` marks a median batch time below `TARGET_MS` even at
@@ -41,7 +41,7 @@ const rows = document.querySelector('tbody');
 // from tree point 8. Trees use the first two rope points to find the direction of the pull.
 // `floats` and `at` give the buffer length and starting offset in 32-bit floats.
 //
-// `prepare` names an entry point that fills an extra buffer once, before the timing starts.
+// Use `prepare` to initialize a shared buffer once before timing starts.
 const EFFECTS = [
   { name: 'Ropes of 32 points', shader: 'swing', entry: 'step_swing', count: 256 * 32, stride: 32, perGroup: 32, reads: { floats: 64 * 16, at: 8 * 16 + 12, values: [3.95, 2.49, -2.45] } },
   { name: 'Flags of 512 points', shader: 'flag', entry: 'step_flag', count: 64 * 512, stride: 32, perGroup: 512 },
@@ -54,19 +54,17 @@ const EFFECTS = [
   { name: 'Shared grass grid, 96 × 96', shader: 'meadow', entry: 'step_meadow', count: 96 * 96, stride: 24, perGroup: 64 },
 ];
 
-// Time ropes and sheets that hang still. Each workgroup updates one object of `size` points. Give
-// `ballSpeed` in metres per second for a ball that touches the ropes. While it moves, it keeps
-// them awake.
+// Measure one hanging rope or sheet of `size` points per workgroup. Set `ballSpeed` in metres per
+// second. A moving ball keeps nearby ropes awake so you can compare them with resting ropes.
 const HANGING = [
   { name: 'Ropes of 32 points at rest', shader: 'benchmark_ropes', entry: 'step_ropes', objects: 256, size: 32, ballSpeed: 0 },
   { name: 'Ropes of 32 points beside a moving ball', shader: 'benchmark_ropes', entry: 'step_ropes', objects: 256, size: 32, ballSpeed: 1 },
   { name: 'Flags of 512 points at rest', shader: 'benchmark_sheets', entry: 'step_sheets', objects: 64, size: 512 },
 ];
 
-// Compare the cost and the error of ropes and sheets as they swing for `SWING_FRAMES` frames.
-// `spacing` is the length in metres of a link along a row of `width` points. The first entry in
-// `settings` is the reference that the others are compared with. A negative `least_speed` keeps
-// everything awake. These run only with `?run=settings`.
+// Use `?run=settings` to compare time and error over `SWING_FRAMES` frames. The first entry in
+// `settings` supplies the reference motion. Each row contains `width` points spaced `spacing`
+// metres apart. A negative `least_speed` keeps the objects awake throughout the comparison.
 const SWING_FRAMES = 180;
 const SETTINGS = [
   {
@@ -80,8 +78,8 @@ const SETTINGS = [
 ];
 
 // One grid update runs all listed passes in order, swapping the two buffers after each pass.
-// With `rests`, tiles where nothing moves are skipped. Time those after `REST_STEPS` updates,
-// when the ball has stopped making waves. The time includes a small pass that counts the steps.
+// Enable `rests` to skip settled tiles. Wait `REST_STEPS` updates for the waves to die down before
+// timing. The measurement includes the pass that advances the step counter.
 const REST_STEPS = 3000;
 // Match `rest_steps_before_start` in `gale_gpu::dynamics::rest`.
 const FIRST_STEP = 0x10000;
@@ -102,8 +100,8 @@ const SMOKE = [
   { cells: [96, 144, 96], passes: ['step'] },
 ];
 
-// Use the fire demo's grid. Each step runs twice as many pressure passes as a smoke step and
-// also solves a coarse grid.
+// Use the fire demo's grid with twice as many pressure pass pairs as smoke. Each pair includes a
+// coarse grid correction.
 const FIRE = [{ cells: [64, 96, 64], passes: GAS_STAGES }];
 
 // Compare full steps on the demo's 16 m × 2 m × 16 m grid with sharpening off,
@@ -328,9 +326,9 @@ class Benchmark {
     return floats;
   }
 
-  // Let the first rope or sheet swing under each group of settings, then time it. Report the
-  // greatest stretch of any link along the rows in percent, looking at every sixth frame, and the
-  // mean distance from the reference in centimetres.
+  // Sample the first rope or sheet every sixth frame for each setting. Report the maximum
+  // percentage stretch along a row and the mean distance in centimetres from the reference motion.
+  // Then time updates for all objects.
   async compareSettings({ name, settings, width, spacing, ...entry }, report) {
     let reference;
     for (const setting of settings) {
@@ -368,7 +366,7 @@ class Benchmark {
     const [moved, phases] = [4 + 4 * tiles * tiles, 4 * tiles * tiles].map((size) => this.buffer(size, GPUBufferUsage.STORAGE));
     const steps = [];
     for (const [i, entry] of passes.entries()) {
-      // Only the first pass of an update notes which tiles move.
+      // Only the first pass records tile movement for this update.
       const pipeline = await this.pipeline(shader, rests ? `${entry}_tiles` : entry);
       const resting = { ...(i === 0 ? { 3: moved } : {}), 4: phases };
       const groups = [0, 1].map((from) => this.group(pipeline, {
@@ -593,7 +591,7 @@ async function run() {
   }
 }
 
-// Ropes, cloth and trees pass pointers to memory that a workgroup shares.
+// Check for the pointer feature that ropes, cloth and trees need to share workgroup memory.
 function canShareMemory() {
   return navigator.gpu.wgslLanguageFeatures?.has('unrestricted_pointer_parameters') ?? false;
 }
@@ -630,8 +628,7 @@ async function measureAll(adapter, device) {
   console.log(`BENCHMARK ${JSON.stringify({ gpu, results })}`);
 }
 
-// Time individual effect scenes separately from the shared shape list tests. Skip those whose
-// names don't contain `only`.
+// Time individual effects separately from the shared shape tests. Filter effect names by `only`.
 async function measureEffects(benchmark, gpu, wind, only, report) {
   const rock = await benchmark.bakeRock();
 

@@ -57,19 +57,19 @@ public fn lamp_light(lamp: Lamp, point: vec3f, normal: vec3f) -> vec3f {
     return lamp.light * (max(dot(offset, normal), 0.0) * inverseSqrt(squared) / squared);
 }
 
-// Distance in metres from the origin to halfway between the centre and the edge of the texture
-// that holds the light on the ground.
+// Distance in metres along either ground axis that maps halfway from the texture centre to its
+// edge.
 const ground_middle = 6.0;
 
-/// Returns the place in the ground light texture for the ground at `(x, z)` in metres. The texture
-/// covers the whole ground from 0 to 1, with the finest detail around the origin.
+/// Maps ground coordinates `(x, z)` in metres to texture coordinates between 0 and 1. The texture
+/// gives the most detail near the origin.
 @must_use
 public fn ground_uv(place: vec2f) -> vec2f {
     return 0.5 + 0.5 * place / (abs(place) + ground_middle);
 }
 
-/// Returns the `(x, z)` position in metres for a place in the ground light texture. Undoes
-/// `ground_uv`. Keep `uv` between 0 and 1, but not at either end.
+/// Inverts `ground_uv` to return ground coordinates `(x, z)` in metres. Each component of `uv` must
+/// be strictly between 0 and 1.
 @must_use
 public fn ground_place(uv: vec2f) -> vec2f {
     let along = 2.0 * uv - 1.0;

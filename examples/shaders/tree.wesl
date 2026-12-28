@@ -1,10 +1,11 @@
 //! Bend a tree in the wind and let a rope swing pull on one of its lower limbs.
 //!
-//! Run `prepare_tree` once with a single workgroup. It stores how the points are connected, which
-//! never changes. All trees share the result.
+//! Dispatch one workgroup for `prepare_tree` at startup. All trees share the same connections, so
+//! allocate just one link buffer with 64 bytes per point.
 //!
-//! Then run `step_tree` with one workgroup per tree before updating the swing. Allocate 64 bytes
-//! per point and zero the buffer to start at rest. Each tree reads the same two rope points at
+//! Before updating the swing, run `step_tree` with one workgroup per tree. Allocate a separate 64
+//! bytes per point for each tree's state and pose. Zero this buffer to start at rest. Each tree
+//! reads the same two rope points at
 //! binding 2 to find the direction of the pull.
 //!
 //! Set `WORKGROUP_SIZE` to at least `points_per_tree`. For `SCRATCH_SIZE`, reserve seven
@@ -42,7 +43,7 @@ public struct TreePoint {
 @group(0) @binding(1) var<storage, read_write> tree_points: array<TreePoint>;
 // Read the top of the rope from the previous swing update.
 @group(0) @binding(2) var<storage> swing_points: array<ParticleState_3d>;
-// Connections of the points of one tree. Only `prepare_tree` writes them.
+// Shared links for one tree shape. Only `prepare_tree` writes this buffer.
 @group(0) @binding(3) var<storage, read_write> tree_links: array<RiggedTreeLinks, points_per_tree>;
 
 /// Number of points in each tree. Match this value in `demo/main.js`, `demo/benchmark.js` and
@@ -150,7 +151,7 @@ fn describe_point(point: u32) -> RiggedTreePoint {
     return RiggedTreePoint(offset, tree_parent(point), mass, compliance, damping_ratio, 0.7);
 }
 
-// Work out how the points are connected, with one point per invocation.
+// Save each point's connections and resistance to rotation for reuse across frames.
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn prepare_tree(ctx: WorkgroupContext) {
     let tree = rigged_tree_begin(points_per_tree, ctx);

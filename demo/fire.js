@@ -124,7 +124,7 @@ async function main() {
     for (let i = 0; i < steps; i++) writeStep(i);
     writeView();
 
-    // A fireball swells quickly, so balance the flow more carefully until a second after it.
+    // Use two pressure pairs per step while the fireball expands and for one second afterwards.
     box.setPairs(time < puffEnd + 1 ? 2 : 1);
 
     const encoder = device.createCommandEncoder();

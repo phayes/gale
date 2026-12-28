@@ -75,20 +75,18 @@
 //!
 //! ### Skip ropes at rest
 //!
-//! A rope that hangs still doesn't need solving. Store the step in which any of its points last
-//! moved and let `gale_gpu::dynamics::rest` decide when the whole rope may sleep. Wake it when
-//! its support moves, the wind picks up or a shape comes near. On an Apple M1 Max, 256 ropes of
-//! 32 points took 5 microseconds per frame at rest and 32 while they moved.
+//! Track the last step when any point moved. Use `gale_gpu::dynamics::rest` to skip the entire rope
+//! once it settles. Wake it when its support moves, the wind picks up or an object approaches. On
+//! an Apple M1 Max, 256 ropes of 32 points took 5 microseconds per frame at rest and 32 in motion.
 //!
 //! ### Simulate many short ropes
 //!
-//! For thousands of strands with up to about 16 points, such as hair or fringes, let one
-//! invocation solve a whole strand instead of using this module. Copy the strand into a private
-//! array, take all steps of the frame there and write it back at the end. Solve each link with
-//! `gale_gpu::constraints::distance` and each bend with `gale_gpu::constraints::bend`, from the
-//! root to the tip.
+//! For thousands of short strands of hair or fringe with up to about 16 points each, assign one
+//! strand to each invocation. Copy the points into a private array and write them back once after
+//! all steps for the frame. Work from root to tip using `gale_gpu::constraints::distance` for links
+//! and `gale_gpu::constraints::bend` for bends.
 //!
-//! These are microseconds per frame of 16 steps on an Apple M1 Max:
+//! The table compares time in microseconds for one frame of 16 steps on an Apple M1 Max.
 //!
 //! | Ropes | Points | One invocation per rope | One workgroup per rope |
 //! |---|---|---|---|

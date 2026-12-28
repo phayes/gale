@@ -12,7 +12,7 @@ const STEP_BYTES = 192;
 const LAMP_COUNTS = [4, 6, 4];
 const LAMP_BYTES = 32;
 
-// Texels along each side of the texture with the light on the ground. Use a multiple of 8.
+// Width and height of the ground lighting texture in texels. Use a multiple of 8.
 const GROUND_SIDE = 128;
 
 // Pass the loaded shaders to `createFireBox` in this order.
@@ -22,8 +22,8 @@ export const FIRE_SHADERS = ['gas_passes', 'fire_step', 'fire_light'];
 // as the gas grid. Set the x, y and z counts in `cells` to multiples of 8 so both grids
 // fit whole workgroups. Give the cell width `spacing` in metres, greater than zero.
 //
-// `pairs` and `hasCoarse` choose the pressure passes, as in `createGasGrid`. Expanding gas needs
-// more of them than smoke. Pass the shaders in `FIRE_SHADERS` order and a `SmokeView` uniform buffer for
+// Rapid expansion needs more pressure updates. Use `pairs` and `hasCoarse` as in `createGasGrid`.
+// Supply shaders in `FIRE_SHADERS` order and a `SmokeView` uniform buffer for
 // lighting. Call `destroy` to release the box when done.
 export async function createFireBox(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, pairs = 2, hasCoarse = true }) {
   const compute = computeMaker(device);

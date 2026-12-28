@@ -4,12 +4,11 @@
 
 [Source](https://github.com/phayes/gale/blob/master/shaders/dynamics/rest.wesl)
 
-Let things that have stopped moving cost almost nothing until something disturbs them.
+Skip simulation steps for objects that have stopped moving and wake them when something changes.
 
-Split your effect into groups that rest and wake together: a whole rope, sheet or soft
-object, or a tile of a grid. For each group, store one number, the step in which it last
-moved. `rest_phase` then tells you whether to update the group, settle it or skip it. A
-skipped group needs no writes at all, not even to its own number.
+Group parts that move together, such as the points of a rope or the cells in a patch of water.
+Store the last step when any part of the group moved. Call `rest_phase` to decide whether to
+update the group, bring it to a stop or skip it. A sleeping group needs no writes.
 
 ```wesl
 import gale_gpu::dynamics::rest::{rest_asleep, rest_phase, rest_settling};
@@ -36,38 +35,39 @@ fn turn_wheels(@builtin(workgroup_id) group: vec3u, @builtin(global_invocation_i
 }
 ```
 
-Number the steps from `rest_steps_before_start` upwards. A buffer of zeros then means that
-everything is asleep. To start awake, fill it with the number of the first step.
+Start the step counter at `rest_steps_before_start`. Initialize `last_moved` to zero for groups
+that start asleep or to the first step number for groups that start awake.
 
 ### Wake a group
 
-Set its number to the current step, before the step or in it. Do this for anything that can
-set the group in motion:
+To wake a group, write the current step to `last_moved` before or during that step. Check for
+these events.
 
-- **A moving shape nearby.** Use `gale_gpu::collision::solid::solid_disturbs_3d`. It covers
-  shapes that arrive and shapes that leave. When you delete or teleport a shape, wake what
-  was around it yourself.
-- **An active neighbour.** Tiles of a grid pass motion on to each other. As `last_moved`, use
-  the latest step in which the tile or any of the eight around it moved. Leave the numbers
-  of the tiles as they are, or the waking would spread across the whole grid.
-- **A change of wind.** Store the wind at which the group fell asleep. Wake it if the wind
-  now differs by more than a gust you would notice.
-- **A command or a new setting**, such as a jump, a cut rope or a different stiffness.
+- **A nearby shape moves.** Use `gale_gpu::collision::solid::solid_disturbs_3d` to detect shapes
+  approaching or leaving. If you delete or teleport a shape, wake groups near its old position
+  yourself.
+- **A neighbouring tile moves.** A wave can cross a tile boundary. Pass the most recent movement
+  step among the tile and its eight neighbours to `rest_phase`. Keep each tile's own record
+  unchanged so one moving tile doesn't wake the entire grid.
+- **The wind changes.** Save the wind when the group falls asleep. Wake it when the difference
+  would visibly move the group.
+- **The application changes the scene.** Wake affected groups when the player jumps, cuts a rope
+  or changes a setting such as stiffness.
 
-### Choose the speed and the time
+### Choose a speed threshold and a waiting time
 
-Compare speeds with the smallest movement you can see. For something seen from a few metres
-away, start with 1 cm/s and half a second. If things freeze visibly, lower the speed. If they
-never rest, raise it, since most solvers keep trembling a little.
+Record movement when speed exceeds the smallest motion you can see. From a few metres away, try
+1 cm/s and set `patience` to the number of steps in half a second. Lower the threshold if
+objects freeze visibly. Raise it if small vibrations keep them awake.
 
-A pendulum or a wave stands still for a moment when it turns around. Make the time longer than
-that moment, or also compare how far the thing is from its place of rest.
+A pendulum pauses as it reverses direction. Wait longer than that pause or check how far the
+pendulum is from its resting position. The same applies to waves.
 
 ### Ropes, cloth and soft objects
 
-`rope`, `cloth`, `soft_body` and `rigged_tree` in `gale_gpu::effects` work together as a
-workgroup, so all invocations must take the same branch. Let one of them find the phase and
-hand it to the others:
+The `rope`, `cloth`, `soft_body` and `rigged_tree` effects in `gale_gpu::effects` require the
+whole workgroup to take the same branch. Have one invocation choose the phase and share it with
+the others.
 
 ```wesl
 import gale_gpu::dynamics::rest::{rest_asleep, rest_phase};
@@ -90,18 +90,17 @@ fn step_ropes(@builtin(workgroup_id) rope: vec3u, @builtin(local_invocation_inde
 }
 ```
 
-Objects that touch or are tied to each other must also wake each other. The simplest way is to
-let them share one number.
+Objects that touch or are tied together can wake each other by sharing one `last_moved` value.
 
 ### Grids
 
-Tiles of 8 × 8 cells work well for water, sand and snow. Find the phase of every tile in a
-small pass of its own before the step, since tiles have to check their neighbours. Then every
-cell only reads the phase of its tile.
+For water, sand and snow, try tiles of 8 × 8 cells. Before each step, run a separate pass to
+check neighbouring tiles and choose a phase for each tile. Each cell then reads only its own
+tile's phase.
 
-Grids usually read one buffer and write the other. A tile may only be skipped once both
-hold the same values. The settling phase lasts `rest_settling_steps` steps for this reason.
-Copy the old cells to the new buffer in that phase, with their motion set to zero.
+If you alternate between two buffers, both must agree before you skip a tile. During each of the
+`rest_settling_steps` settling steps, copy the tile to the output buffer with its motion set to
+zero.
 
 ### What it saves
 
@@ -116,12 +115,13 @@ Times in microseconds on an Apple M1 Max, including a small pass that counts the
 | Sand, 256 × 256 cells | 30 | 15 |
 | Sand, 1024 × 1024 cells | 268 | 56 |
 
-Every dispatch costs about 3 microseconds here, however little it does. A single small pond
-even loses time to the tiles. Instead, copy the largest number back to the CPU now and then.
-When everything rests, stop recording the effect until something wakes it.
+Each dispatch cost about 3 microseconds on this device. For a small pond the extra tile checks
+cost more than updating the water. Periodically read the most recent movement step back to the
+CPU. When the entire pond sleeps, stop scheduling updates until it wakes.
 
-An indirect dispatch over a list of awake groups avoids starting the others. Browsers check
-its size first, which took about 7 microseconds here. It paid off only for the largest grids.
+For very large grids, you can build a list of awake groups and let the GPU dispatch just those
+groups. The browser's size check for this indirect dispatch took about 7 microseconds, so only
+the largest grids benefited.
 
 ## Constants
 
@@ -131,7 +131,7 @@ its size first, which took about 7 microseconds here. It paid off only for the l
 public const rest_awake = 0u;
 ```
 
-The group moves. Update it as usual.
+Update the group normally, including while it waits to settle.
 
 ### `rest_settling`
 
@@ -139,7 +139,7 @@ The group moves. Update it as usual.
 public const rest_settling = 1u;
 ```
 
-The group has stopped. Set its velocities to zero and store it, without updating it.
+Store the group with zero velocities and skip the normal update.
 
 ### `rest_asleep`
 
@@ -147,7 +147,7 @@ The group has stopped. Set its velocities to zero and store it, without updating
 public const rest_asleep = 2u;
 ```
 
-The group is stored as it should be. Skip it.
+Skip the group entirely. Its stored state is ready to reuse.
 
 ### `rest_settling_steps`
 
@@ -155,8 +155,8 @@ The group is stored as it should be. Skip it.
 public const rest_settling_steps = 4u;
 ```
 
-Number of steps in the settling phase. It is enough to write each of two alternating buffers
-at least once, also with two numbers per group.
+Number of settling steps. This gives both alternating buffers time to store the stopped state,
+even with two movement records per group.
 
 ### `rest_steps_before_start`
 
@@ -164,7 +164,8 @@ at least once, also with two numbers per group.
 public const rest_steps_before_start = 65536u;
 ```
 
-Start counting steps here so that a last movement in step 0 is long past.
+Start counting here so a zero in `last_moved` puts the group to sleep for any positive
+supported value of `patience`.
 
 ## Functions
 
@@ -175,12 +176,12 @@ Start counting steps here so that a last movement in step 0 is long past.
 public fn rest_phase(step: u32, last_moved: u32, patience: u32) -> u32
 ```
 
-Returns `rest_awake`, `rest_settling` or `rest_asleep`.
+Returns the group's phase for this step, one of `rest_awake`, `rest_settling` or `rest_asleep`.
 
 - `step` is the number of the current step. It must go up by one each step.
 - `last_moved` is the step in which the group last moved.
-- `patience` is the number of still steps before the group settles, from 1 to 65,000. With 0
-  the group never rests.
+- `patience` keeps the group awake for 1 to 65,000 steps after its last movement. Set it to 0 to
+  keep the group awake indefinitely.
 
-The numbers may wrap around at the end of the range of `u32`. A group that sleeps for more
-than 2^32 steps, over a year at 120 steps per second, wakes once by mistake.
+Step numbers can wrap around the `u32` limit. After 2^32 steps without movement (over a year at
+120 steps per second), the counter reaches `last_moved` again and wakes the group.

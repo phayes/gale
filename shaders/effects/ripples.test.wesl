@@ -53,8 +53,8 @@ fn test_ripple_step_repeats_every_six_steps() -> vec4<bool> {
     );
 }
 
-// The nearest 16-bit number to 0.3 is 0.300049. Packing raises the height by as much as it raises
-// the filled length, or lowers both. The difference stays at 0.1 - 0.3.
+// The nearest 16-bit float to 0.3 is about 0.300049. Adding the same rounding error to the height
+// preserves the difference 0.1 - 0.3 = -0.2.
 @expects(vec4(true))
 fn test_ripple_pack() -> vec4<bool> {
     let packed = ripple_pack(RippleCell(0.1, -0.5, 0.3));
@@ -67,8 +67,8 @@ fn test_ripple_pack() -> vec4<bool> {
     );
 }
 
-// An object that stays in place must not raise the water. Dropping the rounding of its length
-// would raise or lower it by 5 cm in 1000 steps.
+// A stationary object should leave the water level unchanged. Ignoring the rounding error in its
+// submerged length would shift the surface by about 5 cm over 1000 steps.
 @expects(true)
 fn test_ripple_pack_keeps_level() -> bool {
     var packed = ripple_pack(RippleCell(0.0, 0.0, 0.3));

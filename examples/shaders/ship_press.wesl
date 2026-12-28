@@ -1,5 +1,5 @@
-//! Sum the forces and torques that sails and flags exert on the poles, ropes and hull. They press
-//! against what they touch and pull at their attachments.
+//! Compute the total force and torque on each spar and the hull. Include both the pull at sail and
+//! flag attachments and the pressure where cloth touches spars or ropes.
 
 public import workgroup::context::WORKGROUP_SIZE;
 import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, rigid_force_at_3d, rigid_load_add_3d};
@@ -52,8 +52,8 @@ fn press_load(touched: u32, place: vec3f, force: vec3f, holder: u32, centre: vec
     return load;
 }
 
-// Return the force from one sail attachment and its torque about the receiving body's centre.
-// Use `spar_count` for the hull.
+// Return one attachment's contribution to the force and torque about the body's centre. Pass
+// `spar_count` as the body index for the hull.
 fn pin_load(pin: Pin, force: vec3f, holder: u32) -> RigidLoad_3d {
     var load = RigidLoad_3d();
     if pin.load_hull == 1u || pin.a >= spar_count {
@@ -95,8 +95,8 @@ fn press_spar(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
         }
     }
 
-    // Add the pull of every sail and flag at its attachments. As a sail folds, its corners move
-    // between their fully raised and gathered positions.
+    // Split each attachment's pull between its raised and gathered positions according to how
+    // much of the sail is hoisted.
     for (var i = ctx.index; i < arrayLength(&pins); i += WORKGROUP_SIZE) {
         let pin = pins[i];
         let hoisted = hoisted_at(pin.sheet, true);

@@ -42,7 +42,8 @@ fn height(cell: vec2u) -> f32 {
 // The state of each tile from `check_tiles` in `benchmark_tiles`.
 @group(0) @binding(4) var<storage> phases: array<u32>;
 
-// Slowest movement in metres per second and smallest height in metres that keep a tile awake.
+// Keep the tile awake if the speed in metres per second or the wave height in metres exceeds its
+// threshold.
 const least_speed = 0.002;
 const least_height = 0.0002;
 
@@ -53,8 +54,7 @@ fn step_water(@builtin(global_invocation_id) id: vec3u) {
     }
 }
 
-// Update one cell unless its tile rests. A wave that reaches a tile wakes it. The ball lies
-// still, so it wakes nothing.
+// Skip sleeping tiles until a wave arrives. The stationary ball does not wake the water.
 @compute @workgroup_size(8, 8)
 fn step_water_tiles(@builtin(global_invocation_id) id: vec3u) {
     let tile = tile_around(id.xy, grid.size);

@@ -25,7 +25,7 @@ const wind_drag_rate = 3.0;
 const hair_radius = 0.004;
 const steps_per_frame = 8u;
 
-// This invocation's strand. Working on a copy avoids going to the buffer in every step.
+// Keep this strand in a private array so each step can reuse it without reading the buffer again.
 var<private> strand: array<ParticleState_3d, points_per_strand>;
 
 // Returns the outward direction at the strand's root on the rounded top of the capsule.

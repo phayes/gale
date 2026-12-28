@@ -17,8 +17,8 @@ const STEP = 1 / 240;
 // Limit the work needed to catch up after a slow frame.
 const MOST_STEPS = 10;
 
-// Stop stepping once nothing has moved faster than this many metres per second for this many
-// frames in a row. A grab or a change to the controls starts it again.
+// Pause after `REST_FRAMES` consecutive frames with no motion above `REST_SPEED` metres per second.
+// Grabbing an object or changing a control resumes updates.
 const REST_SPEED = 0.02;
 const REST_FRAMES = 30;
 
@@ -150,8 +150,8 @@ async function main() {
   const floats = new Float32Array(stepData);
   const integers = new Uint32Array(stepData);
 
-  // The grab in effect when the shader last measured the original shapes. Grabbed points weigh
-  // more, so it measures them again when this changes.
+  // Remember which points were held when the shader last measured the reference shapes. A change in
+  // grip changes the point weights, so the shader must measure again.
   let fittedHold = null;
   function writeStep(index) {
     if (restart) hold = null;

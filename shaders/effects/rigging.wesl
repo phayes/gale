@@ -127,10 +127,9 @@
 //!
 //! ### Skip structures at rest
 //!
-//! Forces travel through the whole structure, so let all its bodies and ropes sleep and wake
-//! together. `gale_gpu::dynamics::rest` decides when. A crane or a mast in still air can sleep.
-//! Wake it when a load, the wind or the frame changes. A ship at sea never rests. Far from the
-//! camera, give it fewer steps instead.
+//! A pull on one rope can move the whole structure. Use one `gale_gpu::dynamics::rest` group for
+//! all its bodies and ropes. A crane in still air can sleep until the load, wind or supporting
+//! frame changes. For a distant ship that keeps rocking, reduce the number of simulation steps.
 //!
 //! ### Let things break
 //!
@@ -430,7 +429,8 @@ public fn rigging_relax_joint(rigging: Rigging, joint: RiggingJoint, dt: f32) ->
     let a_arm = quat_rotate(a.pose.orientation, a.point);
     let b_arm = quat_rotate(b.pose.orientation, b.point);
 
-    // Avoid writes to fixed bodies because several calls can share the frame in one pass.
+    // Several joints can share a fixed support in this pass. Writing its state would let those
+    // invocations overwrite each other's results.
     if a.body.inverse_mass > 0.0 {
         store_state(rigging, joint.a, rigid_shift_3d(a_state, a.body, rigid_force_at_3d(a_arm, push), dt));
     }
@@ -581,9 +581,9 @@ public fn rigging_end(rigging: Rigging, ctx: WorkgroupContext) {
     _ = scratch_release(rigging.allocation, ctx);
 }
 
-// Solves a rope without pulleys. This gives the same result as the general solve, but faster.
+// A rope with just two ends pulls along the line between them. No pulley positions are needed.
 fn relax_straight(rigging: Rigging, tether: RiggingTether, dt: f32) -> RiggingPull {
-    // The pulls of a rope that ties a body to itself cancel.
+    // Equal and opposite pulls along the same line cancel on a single body.
     let a = tether.points[0];
     let b = tether.points[1];
     let bodies = rigging_count(rigging);
@@ -611,7 +611,7 @@ fn relax_straight(rigging: Rigging, tether: RiggingTether, dt: f32) -> RiggingPu
         + rigid_inverse_mass_along_3d(b_state.pose, b_mass, b_load);
     let tension = tether_tension_xpbd(stretch, weight_sum, tether.compliance, dt);
 
-    // Move the free ends and collect the load from the fixed ones.
+    // Apply the pull to moving bodies and add the reaction at each fixed end to the frame load.
     let force = tension / (dt * dt);
     var frame_load = RigidLoad_3d();
     if a_mass.inverse_mass > 0.0 {

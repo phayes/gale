@@ -92,8 +92,8 @@ coefficient of 1 has a drag rate of 300 per second before the mass adjustment.
 
 ### Rest on calm water
 
-Objects on waves never rest. On a still pond, `gale_gpu::dynamics::rest` can put them to
-sleep. Wake an object when a ripple reaches it or something touches it.
+Keep updating objects that ride waves. On calm water, use `gale_gpu::dynamics::rest` to skip
+objects that have settled. Wake them when a ripple reaches them or something touches them.
 
 ## Structs
 

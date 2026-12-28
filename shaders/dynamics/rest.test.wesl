@@ -13,8 +13,8 @@ fn test_phases() -> vec4u {
     );
 }
 
-// Moving in this very step counts as awake. No patience turns rest off. Counting past the end of
-// `u32` changes nothing: step 3 comes 10 steps after 2^32 - 7.
+// Movement in the current step or zero patience keeps the group awake. Across the `u32` wrap, step
+// 3 is 10 steps after 2^32 - 7.
 @expects(vec4u(0u, 0u, 2u, 1u))
 fn test_special_steps() -> vec4u {
     return vec4u(
@@ -25,9 +25,8 @@ fn test_special_steps() -> vec4u {
     );
 }
 
-// Follow one wheel for 100 steps of a second. It starts at a speed of 1 and halves it in every
-// awake step. Return the first step in which it sleeps, its speed then, the first later step in
-// which it wakes and the first step in which it sleeps again.
+// Track the wheel for 100 one-second steps. Its speed starts at 1 and halves each awake step.
+// Record when it first sleeps, its speed then, when it wakes and when it sleeps again.
 fn follow_wheel(ball_speed: f32) -> vec4f {
     var speed = 1.0;
     var last_moved = 0u;
@@ -64,10 +63,10 @@ fn follow_wheel(ball_speed: f32) -> vec4f {
     return result;
 }
 
-// The speed is still 0.125 after step 2 and 0.0625 after step 3, so the wheel last moves in step
-// 2 and sleeps ten steps later. Halfway through step k the ball is at x = 32.5 - k. It can come
-// within 3 when that is at most 3 + 1 + 0.5 away: from step 28 to step 37. The wheel then sleeps
-// again ten steps after the ball has left.
+// Speed drops from 0.125 to 0.0625 between steps 2 and 3, crossing the 0.1 threshold. The wheel
+// sleeps at step 2 + 5 + 4 + 1 = 12. At the midpoint of step k the ball is at x = 32.5 - k.
+// Allowing for its radius and half a step of travel gives |x| <= 3 + 1 + 0.5 for steps 28 through
+// 37. The wheel sleeps again at step 37 + 10 = 47.
 @expects(vec4f(12.0, 0.0, 28.0, 47.0))
 fn test_ball_wakes_wheel_until_it_has_left() -> vec4f {
     return follow_wheel(1.0);

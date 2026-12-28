@@ -9,7 +9,7 @@ const MOST_GROUPS = 5;
 const SHAPE_FLOATS = 20;
 // Bytes per `RestPoint`, including its neighbour indices.
 const REST_BYTES = 32;
-// Number of floats in `GroupPose` including padding, and the position of `before` among them.
+// Size of `GroupPose` and offset of `before`, both in floats including padding.
 const POSE_FLOATS = 52;
 const BEFORE_AT = 20;
 
@@ -139,13 +139,13 @@ export function createShapes(device) {
   };
 }
 
-// Return about how fast the fastest group moves in metres per second, including points up to a metre
-// from its centre as it turns. `seconds` is the length of the step between the two stored poses. This
-// misses a shape that only swells and shrinks, so wait a while before you treat it as still.
+// Estimate the fastest group speed in metres per second from two poses `seconds` apart. Include
+// motion due to rotation up to one metre from the centre. Expansion and contraction alone can go
+// undetected, so require several quiet frames before pausing.
 export function fastestGroup(poses, seconds) {
   const speeds = SHAPES.flatMap((shape, object) => Array.from({ length: shape.groups }, (_, group) => {
     const at = (object * MOST_GROUPS + group) * POSE_FLOATS;
-    // Compare the centre and the three axes of the pose now and one step before.
+    // Compare the group's centre and three axes across the last two poses.
     const moved = (offset) => Math.hypot(...[0, 1, 2].map((k) => poses[at + offset + k] - poses[at + BEFORE_AT + offset + k]));
     return (moved(0) + Math.max(moved(8), moved(12), moved(16))) / seconds;
   }));

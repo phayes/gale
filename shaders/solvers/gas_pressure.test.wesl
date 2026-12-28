@@ -1,6 +1,5 @@
-// The setup steps below run real passes over a grid of 16 cells per side. A block needs 256
-// invocations and a coarse cell needs 64. Tests with other workgroup sizes return true without
-// checking anything.
+// Only workgroups of 64 invocations check the gather pass. The other passes require 256. Each test
+// returns true without running its checks at other sizes.
 
 import gale_gpu::solvers::gas_pressure::{
     GasPressureCells,
@@ -60,8 +59,7 @@ fn store_second(updated: GasPressureCells) {
     }
 }
 
-// Update every cell once with unshifted blocks, starting from no pressure. Read `second`, which
-// is still zero.
+// Start the unshifted pass with zero pressure from `second`.
 fn relax_once(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 256u {
         store_first(gas_pressure_relax(walls, outflow, second, GasPressureSettings(spacing, 0u, 1u, 1.0), group, ctx.index));
@@ -80,13 +78,13 @@ fn fill_edge(@builtin(workgroup_id) cell: vec3u) {
     textureStore(outflow_out, cell, vec4f(select(0.0, -6.0, all(cell == vec3u(8u, 6u, 6u)))));
 }
 
-// Cells with an even sum of coordinates go first. In the first pass, the source reaches
-// 6 * 4 / 6 = 4, and its neighbours 4 / 6 = 2/3. The neighbour at x = 7 lies in another block, which
-// still sees no pressure.
+// The source at x = 8 updates first because its coordinates sum to an even number. Its pressure
+// reaches 6 * 4 / 6 = 4. Five neighbours see that change and reach 4 / 6 = 2/3. The cell at x = 7
+// reads the previous pressure across the block boundary and stays at zero.
 //
-// In the second pass, both lie in one block. The source has five neighbours at 2/3 and one at 0,
-// so it reaches 4 + 5/9 = 41/9. Of the neighbours of x = 7, four touch a cell at 2/3 and reach 1/9,
-// and the one at x = 6 stays at 0. That gives (41/9 + 4/9) / 6 = 5/6.
+// Shifting the blocks puts x = 7 and x = 8 together. The source now reaches 4 + 5/9 = 41/9. Four
+// other neighbours of x = 7 each reach (2/3) / 6 = 1/9, while x = 6 stays at zero. Averaging all
+// six gives (41/9 + 4/9) / 6 = 5/6 at x = 7.
 @texture(walls_out, rgba16float, 16, 16, 16)
 @texture_view(walls, walls_out)
 @texture(outflow_out, r32float, 16, 16, 16)
@@ -143,8 +141,8 @@ fn fill_walled(@builtin(workgroup_id) cell: vec3u) {
 // face, and the neighbour at x = 3 gets 4.8 / 6 = 0.8. The source at x = 10 has its closed face on
 // the low side, so nothing reaches x = 9. A cell without openings stays at zero.
 //
-// Outside air starts at x = 14. Its pressure stays at zero, also next to a source and with an
-// outflow of its own.
+// Outside air starts at x = 14. Its pressure must stay zero even next to a source or in a cell with
+// its own outflow.
 @texture(walls_out, rgba16float, 16, 16, 16)
 @texture_view(walls, walls_out)
 @texture(outflow_out, r32float, 16, 16, 16)
@@ -187,8 +185,8 @@ fn gather(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
 // (4, 4, 4) leaves 6 / 4 to balance there, and takes 1 / 4 from each of the three neighbours in the
 // same coarse cell. Together with the outflow of 64, the mean is (64 + 1.5 - 0.75) / 64.
 //
-// Faces at the edge of the inner cells count 4 / 1.5 = 8/3 times. The low edge lies at x = 1 and
-// the high edge at x = 14, which the coarse cell at x = 4 stores.
+// The outside faces at x = 1 and x = 14 carry a weight of 4 / 1.5 = 8/3. The extra coarse layer at
+// x = 4 stores the high face.
 @texture(walls_out, rgba16float, 16, 16, 16)
 @texture_view(walls, walls_out)
 @texture(outflow_out, r32float, 16, 16, 16)
@@ -224,7 +222,7 @@ fn fill_correction(@builtin(workgroup_id) cell: vec3u) {
     }
 }
 
-// With no sweeps, only the correction is left.
+// Skip the sweeps to isolate the correction added to the initial pressure of 0.5.
 fn correct(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     if WORKGROUP_SIZE == 256u {
         store_second(gas_pressure_correct(walls, outflow, first, coarse, GasPressureSettings(spacing, 0u, 0u, 1.0), group, ctx.index));
@@ -299,8 +297,8 @@ fn relax_coarse(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     }
 }
 
-// Fine cells 0.5 wide make coarse cells 2 wide, so a source again reaches 6 * 4 / 6 = 4. The first
-// layer of the coarse grid holds inner cells, but the last one doesn't.
+// Four fine cells of width 0.5 span one coarse cell of width 2. The source in the first layer
+// reaches 6 * 4 / 6 = 4. The last layer stores only face weights, so its pressure stays zero.
 @texture(walls_out, rgba16float, 5, 5, 5)
 @texture_view(walls, walls_out)
 @texture(outflow_out, r32float, 5, 5, 5)

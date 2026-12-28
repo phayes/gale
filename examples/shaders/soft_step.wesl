@@ -101,7 +101,7 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
         let sums = soft_body_total(part, ctx);
         let rigid = shape_match_rigid_3d(sums);
 
-        // The original shape stays the same until the pointer grabs or drops something.
+        // Recompute the reference shape when a grab changes the weight of a point.
         var rest_inverse = old_poses[pose_slot].rest_inverse;
         if settings.refit != 0u {
             rest_inverse = original_shape(object, group, ctx);
@@ -149,13 +149,13 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
     }
 }
 
-// Mass of a point when fitting `group`. Gripped points count for much more.
+// Weight of this point in the group fit. Grabbed points have more influence on the result.
 fn point_mass(object: u32, group: u32, rest: vec3f) -> f32 {
     return group_share(shapes[object], group, rest) * (1.0 + grip_weight * grip(object, rest));
 }
 
-// Describe the original shape of a group for `shape_match_stretchy_3d`. All invocations of the
-// workgroup must call this together.
+// Compute the group's reference shape for `shape_match_stretchy_3d`. Every invocation in the
+// workgroup must participate.
 fn original_shape(object: u32, group: u32, ctx: WorkgroupContext) -> mat3x3f {
     let shape = shapes[object];
     var part = ShapeSums_3d();

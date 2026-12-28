@@ -18,7 +18,7 @@ import package::smoke_scene::{SmokeView, grid_span, grid_uv, smoke_density};
 @group(0) @binding(3) var light_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(4) var<storage, read_write> lamps_out: array<Lamp, lamp_total>;
 @group(0) @binding(5) var<storage, read> lamps: array<Lamp, lamp_total>;
-// Firelight on the ground in RGB. `ground_uv` gives the place for each point of the ground.
+// Firelight on the ground in RGB. Use `ground_uv` to map ground positions to texture coordinates.
 @group(0) @binding(6) var ground_out: texture_storage_2d<rgba16float, write>;
 
 // Number of samples along each axis of a block of gas.

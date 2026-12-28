@@ -86,8 +86,8 @@
 //!
 //! ### Rest on calm water
 //!
-//! Objects on waves never rest. On a still pond, `gale_gpu::dynamics::rest` can put them to
-//! sleep. Wake an object when a ripple reaches it or something touches it.
+//! Keep updating objects that ride waves. On calm water, use `gale_gpu::dynamics::rest` to skip
+//! objects that have settled. Wake them when a ripple reaches them or something touches them.
 
 import gale_gpu::collision::surface::rigid_point_velocity_3d;
 import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, RigidState_3d, rigid_force_at_3d, rigid_load_add_3d};

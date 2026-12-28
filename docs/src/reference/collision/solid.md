@@ -164,17 +164,15 @@ public fn solid_comes_near_3d(
 ) -> bool
 ```
 
-Returns whether the shape comes within `reach` of `centre` at any time during the last
-`seconds`. Use it to find the shapes that matter to a group of points or to a part of a
-grid. Set `centre` and `reach` to a ball that encloses all of them, plus the largest
-distance at which a shape matters.
+Returns whether the shape could have come within `reach` of `centre` in the last `seconds`. Use
+a negative time to look ahead and wake an object before a possible collision.
 
-A negative `seconds` looks ahead by that time instead. Use this to wake something before a
-shape hits it.
+For a group of points, choose a sphere that encloses them. Pass its centre as `centre` and add
+the contact distance to its radius to get `reach` in length units.
 
-The result can be true for a moving shape that only passes close by, but it is never false
-for one that comes within `reach`. For a shape that is still, it is exact apart from
-rounding. The limits of `solid_at_3d` apply.
+A moving shape can pass this check even if it narrowly misses the region. A false result rules
+out contact. For a stationary shape the test is exact apart from rounding. The limits of
+`solid_at_3d` apply.
 
 ### `solid_disturbs_3d`
 
@@ -189,13 +187,12 @@ public fn solid_disturbs_3d(
 ) -> bool
 ```
 
-Returns whether the shape moves near `centre`, so that something at rest there should wake
-up. This is true if the shape comes within `reach` of `centre` during the last `seconds` and
-any part of it moves faster than `speed`. A negative `seconds` looks ahead, as in
-`solid_comes_near_3d`.
+Returns whether nearby motion could wake an object at `centre`. The shape must pass
+`solid_comes_near_3d` and its estimated maximum speed, including rotation, must exceed `speed`
+in length units per second. Use a negative `seconds` to look ahead.
 
-A shape that lies still never wakes anything, so things can also rest against it. Neither
-does a shape that you delete or teleport away. Wake what was around it yourself.
+Stationary shapes let objects rest against them. If you delete or teleport a shape, wake objects
+near its old position yourself.
 
 ### `solid_bounding_radius_3d`
 
