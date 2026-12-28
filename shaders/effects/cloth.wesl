@@ -397,18 +397,19 @@
 //! then divide by 32 and round up to get the number of groups of points.
 //!
 //! - Reserve 6 words per point plus 1 per group in `workgroup::scratch`.
-//!   The flat pattern needs no extra space.
+//! - Add 1 word per point unless the flat pattern is a parallelogram with straight edges, such
+//!   as a rectangle.
 //! - If `tears` is true, add 1 word per point.
 //! - If `max_pins` is positive, add 1 word per group, 3 per reserved pin and
 //!   1 for elapsed time. Count at most one reserved pin per point.
 //!
-//! A 23 by 22 grid has 506 points in 16 groups. It needs 3052 words, or 3144
+//! A rectangle of 23 by 22 points has 506 points in 16 groups. It needs 3052 words, or 3144
 //! with room to record forces at 25 pins and 3204 for 45 pins. Add 506 words
-//! to any of these totals to allow tearing.
+//! to any of these totals to allow tearing, and another 506 for an uneven pattern.
 //!
 //! WebGPU guarantees 16 KB of workgroup memory. After the allocator takes its
 //! share, 4088 words remain if the shader uses no other workgroup memory. With
-//! force recording off, that fits 677 points, or 581 if the sheet can tear.
+//! force recording off, that fits a rectangle of 677 points, or 581 if it can tear.
 //!
 //! If the sheet does not fit, `cloth_ok` returns false. Use
 //! `workgroup::scratch::scratch_report_exhaustion` to report how many more
@@ -497,6 +498,8 @@ public struct Cloth {
     pull_room: u32,
     /// Whether the sheet can tear, even if all its links are still intact.
     tears: bool,
+    /// Whether all grid cells have the same shape and size when laid flat.
+    even: bool,
 }
 
 /// Sets the cloth's mass per unit area, how it deforms and when it tears.
@@ -605,16 +608,29 @@ public fn cloth_begin_with(
     let pull_room = min(options.max_pins, count);
     let pull_words = select(0u, bitset_word_count(count) + 3u * pull_room + 1u, pull_room > 0u);
     let tear_words = select(0u, count, options.tears);
-    let allocation = scratch_acquire(6u * count + tear_words + bitset_word_count(count) + pull_words, ctx);
+    let even = evenly_spaced(cut);
+    let area_words = select(count, 0u, even);
+    let allocation = scratch_acquire(6u * count + tear_words + area_words + bitset_word_count(count) + pull_words, ctx);
     let created = allocation.length > 0u;
-    return Cloth(
+    let cloth = Cloth(
         allocation,
         select(vec2u(0u), vec2u(columns, rows), created),
         0u,
         cut,
         select(0u, pull_room, created),
         options.tears,
+        even,
     );
+
+    // Work out each point's area once. Every link needs the areas of both ends in every step.
+    if !even {
+        for (var point = ctx.index; point < cloth_count(cloth); point += WORKGROUP_SIZE) {
+            let area = cell_area(cloth, vec2u(point % columns, point / columns));
+            scratch[areas_start(cloth) + point] = bitcast<u32>(area);
+        }
+        workgroupBarrier();
+    }
+    return cloth;
 }
 
 /// Returns whether the sheet was created. All invocations receive the same answer. If it is
@@ -1101,7 +1117,9 @@ public fn cloth_finish(cloth: Cloth, point: u32, state: ParticleState_3d) {
 @must_use
 public fn cloth_advance(cloth: Cloth) -> Cloth {
     workgroupBarrier();
-    return Cloth(cloth.allocation, cloth.size, 1u - cloth.front, cloth.cut, cloth.pull_room, cloth.tears);
+    var next = cloth;
+    next.front = 1u - cloth.front;
+    return next;
 }
 
 /// Frees the sheet's scratch memory. Match each `cloth_begin` or `cloth_begin_with`
@@ -1142,7 +1160,6 @@ fn relax_links(cloth: Cloth, links: LinkSet, material: ClothMaterial, dt: f32, c
 
     // On a uniform grid, every link in this set has the same rest length and every point
     // has the same mass.
-    let even = evenly_spaced(cloth.cut);
     let near_end = vec2u(0u, select(0u, 1u, links.slope == 2u));
     let far_end = vec2u(links.reach, select(0u, 1u, links.slope == 1u));
     let even_length = flat_distance(cloth, select(near_end, near_end.yx, links.down), select(far_end, far_end.yx, links.down));
@@ -1170,9 +1187,9 @@ fn relax_links(cloth: Cloth, links: LinkSet, material: ClothMaterial, dt: f32, c
             }
             var rest_length = even_length;
             var inverse_masses = vec2f(even_inverse_mass);
-            if !even {
+            if !cloth.even {
                 rest_length = flat_distance(cloth, a, b);
-                inverse_masses = 1.0 / (density * vec2f(cell_area(cloth, a), cell_area(cloth, b)));
+                inverse_masses = 1.0 / (density * vec2f(area_at(cloth, a), area_at(cloth, b)));
             }
             let tension = relax_link(cloth, a, b, rest_length, inverse_masses, density, links.compliance, dt);
 
@@ -1180,7 +1197,7 @@ fn relax_links(cloth: Cloth, links: LinkSet, material: ClothMaterial, dt: f32, c
             // by the unstretched length. Multiply through by that length to avoid
             // dividing by zero. A link of zero rest length stays intact.
             if breakable {
-                let area = 0.5 * (cell_area(cloth, a) + cell_area(cloth, b));
+                let area = 0.5 * (area_at(cloth, a) + area_at(cloth, b));
                 let strength = material.strength * min(strength_scale(cloth, a), strength_scale(cloth, b));
                 if tension * rest_length > strength * area {
                     // Only this link starts at `a` in this pass. Other invocations
@@ -1382,11 +1399,20 @@ fn cell_area(cloth: Cloth, place: vec2u) -> f32 {
 
 // Estimate the cloth area for a point by averaging the adjoining cells on the flat cut.
 fn point_area(cloth: Cloth, point: u32) -> f32 {
-    return cell_area(cloth, vec2u(point % cloth.size.x, point / cloth.size.x));
+    if cloth.even {
+        return cell_area(cloth, vec2u(0u));
+    }
+    return bitcast<f32>(scratch[areas_start(cloth) + point]);
+}
+
+// Works like `point_area` for the point at a column and row.
+fn area_at(cloth: Cloth, place: vec2u) -> f32 {
+    return point_area(cloth, place.x + place.y * cloth.size.x);
 }
 
 // Scratch holds two blocks of 3 words per point, then one word per point for cuts
-// if tearing is enabled. Pin flags follow, packed 32 per word.
+// if tearing is enabled and one per point for its area if the cells are uneven. Pin flags
+// follow, packed 32 per word.
 // For force recording, each flag word gets a count of pins in preceding words.
 // The force records take 3 words per reserved pin, followed by 1 for elapsed time.
 
@@ -1395,9 +1421,14 @@ fn tears_start(cloth: Cloth) -> u32 {
     return cloth.allocation.first + 6u * cloth_count(cloth);
 }
 
+// Returns the index of the first point's area. Only sheets with uneven cells have this block.
+fn areas_start(cloth: Cloth) -> u32 {
+    return cloth.allocation.first + select(6u, 7u, cloth.tears) * cloth_count(cloth);
+}
+
 // Scratch index where the packed pin flags begin.
 fn pin_bits_start(cloth: Cloth) -> u32 {
-    return cloth.allocation.first + select(6u, 7u, cloth.tears) * cloth_count(cloth);
+    return areas_start(cloth) + select(cloth_count(cloth), 0u, cloth.even);
 }
 
 // Scratch index where the counts of pins in preceding words begin.

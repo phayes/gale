@@ -162,7 +162,7 @@ fn test_cloth_slanted_link_breaks(ctx: WorkgroupContext) -> vec4<bool> {
 // and 2.0779. Only the second exceeds strength 2. Using just the starting
 // area would break neither link, and using just the ending area would break both.
 @expects(vec2(true))
-@pipeline_override(SCRATCH_SIZE, 22u)
+@pipeline_override(SCRATCH_SIZE, 25u)
 fn test_cloth_tapered_links_break(ctx: WorkgroupContext) -> vec2<bool> {
     let cut = cloth_cut(vec2f(0.0, -0.25), vec2f(2.0, -0.125), vec2f(0.0, 0.25), vec2f(2.0, 0.125));
     let cloth = cloth_begin_with(3u, 1u, cut, ClothOptions(0u, true), ctx);

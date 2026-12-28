@@ -100,7 +100,7 @@ const WORKGROUPS: [(&str, u32, u32); 8] = [
     ("swing", 32, 3 * 32),
     ("flag", 128, 6 * 512 + 16),
     ("ocean_waves", 64, 4 * 64),
-    ("ship_sails", 256, 6 * 512 + 2 * 16 + 3 * 45 + 1),
+    ("ship_sails", 128, 7 * 512 + 2 * 16 + 3 * 45 + 1),
     ("ship_press", 256, 4 * 256),
     ("ship_rig", 64, 17 * 26 + 4 * 64),
     ("soft_step", 128, 4 * 128),

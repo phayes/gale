@@ -41,10 +41,14 @@ export function profileDevice(device) {
   // Add one frame's times to the totals. Print them after the last frame.
   async function collect(labels) {
     const target = totals;
-    await readback.mapAsync(GPUMapMode.READ);
-    const stamps = new BigInt64Array(readback.getMappedRange().slice(0));
-    readback.unmap();
-    isIdle = true;
+    let stamps;
+    try {
+      await readback.mapAsync(GPUMapMode.READ);
+      stamps = new BigInt64Array(readback.getMappedRange().slice(0));
+      readback.unmap();
+    } finally {
+      isIdle = true;
+    }
     if (target !== totals || frames >= FRAMES) return;
 
 

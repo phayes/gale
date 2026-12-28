@@ -128,7 +128,8 @@ public struct Body {
     end: vec3f,
     /// Joint condition (`whole`, `limp` or `torn`).
     broken: u32,
-    /// Force and torque from sails pressing against the spar or its ropes, in ship axes.
+    /// Force and torque from sails that pull on the spar or press against it or its ropes, in ship
+    /// axes.
     press: RigidLoad_3d,
     /// Smoothed magnitudes of joint force and torque.
     strain: vec2f,

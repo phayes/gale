@@ -8,7 +8,6 @@ import gale_gpu::dynamics::rigid_body::{
     RigidLoad_3d,
     RigidPose_3d,
     RigidState_3d,
-    rigid_force_at_3d,
     rigid_load_add_3d,
     rigid_point_position_3d
 };
@@ -32,19 +31,15 @@ import gale_gpu::effects::rigging::{
 import nibe_gpu::transforms::quaternion::{quat_conjugate, quat_mul, quat_rotate};
 import package::ship_hull::{hull_surface, rail_crossing, rail_surface};
 import package::ship_state::{
-    Pin,
     bodies,
     exchanges,
-    hoisted_at,
     hull_body,
     joints,
     limp,
     missing,
-    mounted,
     on_board,
     pass_count,
     passes,
-    pin_place,
     pins,
     pulls,
     scene,
@@ -168,45 +163,6 @@ fn land(rigging: Rigging, spar: u32, dt: f32) -> RigidLoad_3d {
     return load;
 }
 
-// Return the force from one sail attachment and its torque about the receiving body's centre.
-// Use `spar_count` for the hull.
-fn pin_load(pin: Pin, force: vec3f, spar: u32) -> RigidLoad_3d {
-    var load = RigidLoad_3d();
-    if pin.load_hull == 1u || pin.a >= spar_count {
-        if spar == spar_count {
-            load = rigid_force_at_3d(pin_place(pin, true), force);
-        }
-        return load;
-    }
-    if pin.a == spar {
-        let arm = quat_rotate(bodies[spar].now.pose.orientation, pin.a_point);
-        load = rigid_force_at_3d(arm, (1.0 - pin.share) * force);
-    }
-    if pin.b == spar {
-        let arm = quat_rotate(bodies[spar].now.pose.orientation, pin.b_point);
-        load = rigid_load_add_3d(load, rigid_force_at_3d(arm, pin.share * force));
-    }
-    if pin.b >= spar_count && spar == spar_count {
-        load = rigid_load_add_3d(load, rigid_force_at_3d(mounted(pin.b, pin.b_point, true), pin.share * force));
-    }
-    return load;
-}
-
-// Returns the load of all sails and flags on a spar or on the hull.
-fn sail_load(spar: u32) -> RigidLoad_3d {
-    var load = RigidLoad_3d();
-    for (var i = 0u; i < arrayLength(&pins); i++) {
-        // As a sail folds, its corners move between their fully raised and gathered positions.
-        let pin = pins[i];
-        let hoisted = hoisted_at(pin.sheet, true);
-        load = rigid_load_add_3d(load, pin_load(pin, hoisted * pulls[i].xyz, spar));
-        if hoisted < 1.0 {
-            load = rigid_load_add_3d(load, pin_load(pins[pin.gathers_to], (1.0 - hoisted) * pulls[i].xyz, spar));
-        }
-    }
-    return load;
-}
-
 // Dispatch one workgroup with at least 64 invocations. Each handles at most one spar and, per
 // pass, one rope and one joint. Invocation `spar_count` handles the hull.
 @compute @workgroup_size(WORKGROUP_SIZE)
@@ -220,11 +176,8 @@ fn move_rig(ctx: WorkgroupContext) {
     var pull = RigidLoad_3d();
     var state = whole;
     var damping = RiggingDamping(0.5, 1.0);
-    if ctx.index <= spar_count {
-        pull = sail_load(ctx.index);
-    }
     if is_spar {
-        pull = rigid_load_add_3d(pull, bodies[ctx.index].press);
+        pull = bodies[ctx.index].press;
         state = hold_on(ctx.index);
         var mass = bodies[ctx.index].mass;
         if state != whole {
@@ -295,9 +248,6 @@ fn move_rig(ctx: WorkgroupContext) {
     // The hull mass already includes each spar in its original position. Subtract that load so
     // a fallen spar weighs on the hull only where it still touches or pulls on it.
     var share = RigidLoad_3d(load.force / f32(steps), load.torque / f32(steps));
-    if ctx.index == spar_count {
-        share = rigid_load_add_3d(share, pull);
-    }
     if is_spar {
         var built = rigging_load(rigging, ctx.index);
         built.pose.position = bodies[ctx.index].home;

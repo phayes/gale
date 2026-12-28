@@ -182,7 +182,7 @@ fn lopsided_reference(point: u32) -> vec3f {
 // point, using the rectangle would shift the result by at least 0.02. Giving all points
 // equal mass would shift each free point by at least 1e-3.
 @expects(vec2(true))
-@pipeline_override(SCRATCH_SIZE, 121u)
+@pipeline_override(SCRATCH_SIZE, 141u)
 fn test_cloth_relax_follows_the_cut(ctx: WorkgroupContext) -> vec2<bool> {
     let cloth = cloth_begin(5u, 4u, lopsided(), ctx);
     for (var p = ctx.index; p < 20u; p += WORKGROUP_SIZE) {
@@ -237,7 +237,7 @@ fn test_cloth_relax_slanted_sheet(ctx: WorkgroupContext) -> vec2<bool> {
 // The tapered strip has parallel sides of length 2 and 4 separated by 1. Its area is (2 +
 // 4) / 2 × 1 = 3. At unit density the point mass is 3 in either orientation.
 @expects(vec3(true))
-@pipeline_override(SCRATCH_SIZE, 13u)
+@pipeline_override(SCRATCH_SIZE, 15u)
 fn test_cloth_strips(ctx: WorkgroupContext) -> vec3<bool> {
     let taper = cloth_cut(vec2f(0.0), vec2f(2.0, 0.0), vec2f(0.0, 1.0), vec2f(4.0, 1.0));
     let material = ClothMaterial(1.0, 0.0, 0.0, 0.0, 0.0);
@@ -286,7 +286,7 @@ fn strip_solves(columns: u32, rows: u32, size: vec2f, end: vec2f, ctx: Workgroup
 // straight edges gives (0.78333333, 0.19166667). The four bulges together add (0.02916667,
 // -0.00347222). A point past the end must return zero.
 @expects(vec4(true))
-@pipeline_override(SCRATCH_SIZE, 121u)
+@pipeline_override(SCRATCH_SIZE, 141u)
 fn test_cloth_flat_position(ctx: WorkgroupContext) -> vec4<bool> {
     let cloth = cloth_begin(5u, 4u, lopsided(), ctx);
     let corners = approx_eq_abs_vec2f(cloth_flat_position(cloth, 0u), vec2f(0.1, 0.05), 1e-6)
@@ -312,7 +312,7 @@ fn test_cloth_flat_position(ctx: WorkgroupContext) -> vec4<bool> {
 // cut, at least one point must move by more than 0.01. This rules out a solver that never
 // moves anything.
 @expects(vec2(true))
-@pipeline_override(SCRATCH_SIZE, 121u)
+@pipeline_override(SCRATCH_SIZE, 141u)
 fn test_cloth_rests_with_one_curved_edge(ctx: WorkgroupContext) -> vec2<bool> {
     let plain = cloth_rectangle(vec2f(1.0, 0.6));
     var rests = true;
@@ -368,7 +368,7 @@ fn largest_correction(laid: ClothCut, cut: ClothCut, ctx: WorkgroupContext) -> f
 // The areas sum to 6. For each point, average the areas of the cells that touch it and
 // multiply by the mass per unit area of 2.
 @expects(vec3(true))
-@pipeline_override(SCRATCH_SIZE, 121u)
+@pipeline_override(SCRATCH_SIZE, 141u)
 fn test_cloth_mass_of_a_triangle(ctx: WorkgroupContext) -> vec3<bool> {
     let cut = cloth_cut(vec2f(0.0), vec2f(3.0, 0.0), vec2f(0.0, 4.0), vec2f(1.5, 2.0));
     let cloth = cloth_begin(3u, 3u, cut, ctx);
@@ -766,10 +766,10 @@ fn sail_held(point: u32, edge: u32) -> bool {
 // Simulate a tall ship's lower mainsail, about 24 m wide, at 600 steps per second. An
 // independent double-precision CPU model gives the final positions at the middle of the
 // bottom edge and near the centre, plus the largest fractional change in link length. The
-// same model in single precision agrees within 1e-4. The 506 points need 6 × 506 words and
-// their pins need 16 more, for a total of 3052.
+// same model in single precision agrees within 1e-4. The 506 points of the uneven pattern need
+// 7 × 506 words and their pins need 16 more, for a total of 3558.
 @expects(vec4(true))
-@pipeline_override(SCRATCH_SIZE, 3052u)
+@pipeline_override(SCRATCH_SIZE, 3558u)
 fn test_cloth_fills_a_large_square_sail(ctx: WorkgroupContext) -> vec4<bool> {
     var cut = cloth_cut(vec2f(-11.86, 0.0), vec2f(11.86, 0.0), vec2f(-12.25, -11.54), vec2f(12.25, -11.54));
     cut.last_row_bulge = vec2f(0.0, 1.06);
@@ -788,7 +788,7 @@ fn test_cloth_fills_a_large_square_sail(ctx: WorkgroupContext) -> vec4<bool> {
 // corners carry the largest forces, about 8000 each. The sail pulls the end of the
 // top row on the yard upwards and outwards.
 @expects(vec4(true))
-@pipeline_override(SCRATCH_SIZE, 3144u)
+@pipeline_override(SCRATCH_SIZE, 3650u)
 fn test_cloth_pull_of_a_large_square_sail(ctx: WorkgroupContext) -> vec4<bool> {
     var cut = cloth_cut(vec2f(-11.86, 0.0), vec2f(11.86, 0.0), vec2f(-12.25, -11.54), vec2f(12.25, -11.54));
     cut.last_row_bulge = vec2f(0.0, 1.06);
@@ -807,7 +807,7 @@ fn test_cloth_pull_of_a_large_square_sail(ctx: WorkgroupContext) -> vec4<bool> {
 // supplies the expected positions and maximum strain. Its single- and double-precision
 // results differ by 2e-4.
 @expects(vec4(true))
-@pipeline_override(SCRATCH_SIZE, 3052u)
+@pipeline_override(SCRATCH_SIZE, 3558u)
 fn test_cloth_fills_a_triangular_sail(ctx: WorkgroupContext) -> vec4<bool> {
     let cut = cloth_cut(vec2f(0.0), vec2f(7.38, 4.62), vec2f(0.0, 9.18), vec2f(3.69, 6.9));
     let sail = fill_sail(cut, 1u, 505u, 241u, 60.0, 1500u, 1.0 / 1200.0, 0u, ctx);

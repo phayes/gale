@@ -317,7 +317,7 @@ async function main() {
     ...windEntries.map(({ binding, resource }) => at(binding, resource)),
   ]);
   const pressGroup = group(pressSpars, [
-    at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(3, stored.cloth), at(4, stored.sheets), at(12, missing), at(14, stored.solid_ropes),
+    at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(3, stored.cloth), at(4, stored.sheets), at(5, stored.pins), at(6, pulls), at(12, missing), at(14, stored.solid_ropes),
   ]);
   const rigGroup = group(moveRig, [
     at(0, sceneBuffer), at(1, shipBuffer), at(2, stored.bodies), at(5, stored.pins), at(6, pulls),

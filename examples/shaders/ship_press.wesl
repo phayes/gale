@@ -1,16 +1,23 @@
-//! Sum the forces and torques that sails exert against poles and ropes.
+//! Sum the forces and torques that sails and flags exert on the poles, ropes and hull. They press
+//! against what they touch and pull at their attachments.
 
 public import workgroup::context::WORKGROUP_SIZE;
 import gale_gpu::dynamics::rigid_body::{RigidLoad_3d, rigid_force_at_3d, rigid_load_add_3d};
 import gale_gpu::effects::rigging::rigging_total_load;
 import nibe_gpu::geom::segment::segment_closest_parameter_3d;
+import nibe_gpu::transforms::quaternion::quat_rotate;
 import package::ship_state::{
+    Pin,
     bodies,
     cloth_points,
     exchanges,
+    hoisted_at,
     hull_body,
     missing,
     mounted,
+    pin_place,
+    pins,
+    pulls,
     scene,
     sheet_points,
     sheets,
@@ -45,6 +52,30 @@ fn press_load(touched: u32, place: vec3f, force: vec3f, holder: u32, centre: vec
     return load;
 }
 
+// Return the force from one sail attachment and its torque about the receiving body's centre.
+// Use `spar_count` for the hull.
+fn pin_load(pin: Pin, force: vec3f, holder: u32) -> RigidLoad_3d {
+    var load = RigidLoad_3d();
+    if pin.load_hull == 1u || pin.a >= spar_count {
+        if holder == spar_count {
+            load = rigid_force_at_3d(pin_place(pin, true), force);
+        }
+        return load;
+    }
+    if pin.a == holder {
+        let arm = quat_rotate(bodies[holder].now.pose.orientation, pin.a_point);
+        load = rigid_force_at_3d(arm, (1.0 - pin.share) * force);
+    }
+    if pin.b == holder {
+        let arm = quat_rotate(bodies[holder].now.pose.orientation, pin.b_point);
+        load = rigid_load_add_3d(load, rigid_force_at_3d(arm, pin.share * force));
+    }
+    if pin.b >= spar_count && holder == spar_count {
+        load = rigid_load_add_3d(load, rigid_force_at_3d(mounted(pin.b, pin.b_point, true), pin.share * force));
+    }
+    return load;
+}
+
 // Dispatch one workgroup per spar, and one more for the hull.
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn press_spar(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
@@ -61,6 +92,17 @@ fn press_spar(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
         if touched != hull_body {
             let place = sheets[point / sheet_points].origin + cloth_points[point].position;
             load = rigid_load_add_3d(load, press_load(touched, place, cloth_points[point].touch, group.x, centre));
+        }
+    }
+
+    // Add the pull of every sail and flag at its attachments. As a sail folds, its corners move
+    // between their fully raised and gathered positions.
+    for (var i = ctx.index; i < arrayLength(&pins); i += WORKGROUP_SIZE) {
+        let pin = pins[i];
+        let hoisted = hoisted_at(pin.sheet, true);
+        load = rigid_load_add_3d(load, pin_load(pin, hoisted * pulls[i].xyz, group.x));
+        if hoisted < 1.0 {
+            load = rigid_load_add_3d(load, pin_load(pins[pin.gathers_to], (1.0 - hoisted) * pulls[i].xyz, group.x));
         }
     }
 

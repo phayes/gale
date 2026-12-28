@@ -297,7 +297,7 @@ fn gather_error(
         }
         var face = cell;
         face[axis] = clamp(face[axis], 1u, dims[axis] - 2u);
-        if all(face < dims) {
+        if touches_inside(face, dims)[axis] {
             let factor = select(edge_factor, 1.0, face[axis] == cell[axis]);
             part[axis] = factor * textureLoad(walls, face, 0)[axis] / f32(coarse_width * coarse_width);
         }

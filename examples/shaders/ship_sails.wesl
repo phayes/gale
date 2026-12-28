@@ -68,7 +68,8 @@ import package::ship_state::{
     wreck_of
 };
 import workgroup::context::WorkgroupContext;
-import workgroup::scratch::scratch_report_exhaustion;
+import workgroup::arena::Allocation;
+import workgroup::scratch::{scratch, scratch_acquire, scratch_release, scratch_report_exhaustion};
 
 const steps_per_second = 1200.0;
 const air_density = 1.2;
@@ -92,8 +93,8 @@ const rod_words = 8u;
 // Seconds that a stretched rope takes to recover most of its length without a load.
 const rope_resist_seconds = 0.02;
 
-// Maximum points per invocation. Use at least 64 invocations for 512 points.
-const own_points = 8u;
+// Maximum points per invocation. Use at least 128 invocations for 512 points.
+const own_points = 4u;
 
 // Air or water velocity relative to the ship, in ship axes, and density in kg/m³.
 struct Flow {
@@ -217,9 +218,33 @@ fn rod_at(index: u32, sheet: Sheet, is_now: bool) -> Rod {
         length(vec2f(radius, 0.5 * sheet.spacing)));
 }
 
-// Returns one bit for each rod that comes near a sheet. Bit `i` of word `w` stands for rod
-// `32 * w + i`. Every invocation must call this.
-fn rods_near_sheet(sheet: Sheet, base: u32, ctx: WorkgroupContext) -> array<u32, rod_words> {
+// Words of shared memory per rod: its start, end, radius and front.
+const shared_rod_words = 10u;
+
+// Read a rod that `rods_near_sheet` stored, as it was at the start of the update.
+fn shared_rod(shared_rods: Allocation, index: u32) -> NearRod {
+    let first = shared_rods.first + shared_rod_words * index;
+    var words = array<f32, shared_rod_words>();
+    for (var i = 0u; i < shared_rod_words; i++) {
+        words[i] = bitcast<f32>(scratch[first + i]);
+    }
+    let rod = Rod(vec3f(words[0], words[1], words[2]), vec3f(words[3], words[4], words[5]), words[6]);
+    return NearRod(index, rod, rod, vec3f(words[7], words[8], words[9]));
+}
+
+fn share_rod(shared_rods: Allocation, index: u32, rod: Rod, front: vec3f) {
+    let first = shared_rods.first + shared_rod_words * index;
+    let words = array<f32, shared_rod_words>(
+        rod.start.x, rod.start.y, rod.start.z, rod.end.x, rod.end.y, rod.end.z, rod.radius, front.x, front.y, front.z,
+    );
+    for (var i = 0u; i < shared_rod_words; i++) {
+        scratch[first + i] = bitcast<u32>(words[i]);
+    }
+}
+
+// Store the rods that come near a sheet in shared memory. Returns one bit for each of them. Bit
+// `i` of word `w` stands for rod `32 * w + i`. Every invocation must call this.
+fn rods_near_sheet(sheet: Sheet, base: u32, shared_rods: Allocation, ctx: WorkgroupContext) -> array<u32, rod_words> {
     // Find the box around the whole sheet.
     var low = vec3f(1e9);
     var high = vec3f(-1e9);
@@ -231,6 +256,7 @@ fn rods_near_sheet(sheet: Sheet, base: u32, ctx: WorkgroupContext) -> array<u32,
     let box = Box_3d_f32(reduce_min_vec3f(low, ctx), reduce_max_vec3f(high, ctx));
 
     // Divide rods among invocations and skip broken ropes.
+    let mast = mast_behind(sheet);
     var near = array<u32, rod_words>();
     for (var i = ctx.index; i < spar_count + arrayLength(&solid_ropes); i += WORKGROUP_SIZE) {
         if i < spar_count || ship.parted[solid_ropes[i - spar_count].tether] == 0u {
@@ -239,6 +265,7 @@ fn rods_near_sheet(sheet: Sheet, base: u32, ctx: WorkgroupContext) -> array<u32,
             let hit = box_ray_interval_3d(reach, rod.start, rod.end - rod.start, 0.0, 1.0);
             if hit.x <= hit.y {
                 near[i / 32u] |= 1u << (i % 32u);
+                share_rod(shared_rods, i, rod, front_of(i, rod_at(i, sheet, true), sheet, mast));
             }
         }
     }
@@ -306,12 +333,13 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     let steps = clamp(u32(ceil(scene.dt * steps_per_second / f32(exchanges))), 1u, 20u);
     let dt = scene.dt / f32(exchanges * steps);
     let frame = on_board();
-    let near = rods_near_sheet(sheet, base, ctx);
-    let mast = mast_behind(sheet);
+
+    // Share the rods until the cloth needs the memory.
+    let shared_rods = scratch_acquire(shared_rod_words * (spar_count + arrayLength(&solid_ropes)), ctx);
+    let near = rods_near_sheet(sheet, base, shared_rods, ctx);
 
     // Sample the wind and each attachment's path once per exchange. Points tied directly to a
     // yard follow it exactly. Ropes can stretch.
-    var cloth = cloth_begin_with(sheet.columns, sheet.rows, cut, ClothOptions(sheet.pin_count, false), ctx);
     var flows = array<Flow, own_points>();
     var rods = array<array<NearRod, near_rods>, own_points>();
     var rod_counts = array<u32, own_points>();
@@ -321,7 +349,7 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     var ends = array<vec3f, own_points>();
     var gives = array<f32, own_points>();
     var tensions = array<vec3f, own_points>();
-    for (var point = ctx.index; point < cloth_count(cloth); point += WORKGROUP_SIZE) {
+    for (var point = ctx.index; point < sheet.columns * sheet.rows; point += WORKGROUP_SIZE) {
         let own = point / WORKGROUP_SIZE;
         let stored = cloth_points[base + point];
         flows[own] = flow_on_board(sheet.origin + stored.position);
@@ -345,8 +373,7 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
             for (var word = 0u; word < rod_words; word++) {
                 for (var bits = near[word]; bits != 0u; bits &= bits - 1u) {
                     let i = 32u * word + countTrailingZeros(bits);
-                    let after = rod_at(i, sheet, true);
-                    let rod = NearRod(i, rod_at(i, sheet, false), after, front_of(i, after, sheet, mast));
+                    let rod = shared_rod(shared_rods, i);
                     let gap = rod_surface(rod, stored.position, 0.0, 1.0).distance;
                     if i == ignored || gap >= near_distance {
                         continue;
@@ -369,9 +396,21 @@ fn move_sheet(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
                     rods[own][slot] = rod;
                 }
             }
+
+            // Only now find where the few rods that matter end up.
+            for (var i = 0u; i < rod_counts[own]; i++) {
+                rods[own][i].after = rod_at(rods[own][i].index, sheet, true);
+            }
         }
+    }
+    _ = scratch_release(shared_rods, ctx);
+
+    var cloth = cloth_begin_with(sheet.columns, sheet.rows, cut, ClothOptions(sheet.pin_count, false), ctx);
+    for (var point = ctx.index; point < cloth_count(cloth); point += WORKGROUP_SIZE) {
+        let own = point / WORKGROUP_SIZE;
+        let stored = cloth_points[base + point];
         let state = ParticleState_3d(stored.position, stored.velocity);
-        cloth_store(cloth, point, state, is_held && gives[own] == 0.0);
+        cloth_store(cloth, point, state, stored.pin != hull_body && gives[own] == 0.0);
     }
     cloth_share_pins(cloth, ctx);
 
