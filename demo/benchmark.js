@@ -1,5 +1,6 @@
 // Measure GPU time per simulation update in microseconds. Click Run or add `?run` to the URL
-// to start automatically. The console prints `BENCHMARK` followed by a JSON object on one line.
+// to start automatically. Use `?run=shapes` to time only the rows with shapes from a physics
+// engine. The console prints `BENCHMARK` followed by a JSON object on one line.
 //
 // Browsers can round GPU timestamps. To reduce the effect of rounding, time a batch of updates
 // and divide by the batch size. A `~` marks a median batch time below `TARGET_MS` even at
@@ -10,7 +11,9 @@
 
 import { VIEW_BYTES as MIST_VIEW_BYTES, WINDOW_SHADERS, createMistWindow, layerFloats } from './mist_window.js';
 import { FIRE_SHADERS, createFireBox } from './fire_box.js';
+import { packSolids } from './scene_solids.mjs';
 import { BOX_SHADERS, VIEW_BYTES, createSmokeBox } from './smoke_box.js';
+import { BLADE_BYTES, LEAF_BYTES, STEP_BYTES, createTumbleSmoke, reactiveShader, smokeSettings, stepSettings } from './tumble_effects.js';
 import { bakeWind } from './wind.js';
 
 const SAMPLES = 25;
@@ -73,6 +76,11 @@ const MIST = [
   { cells: [128, 16, 128], sharpen: 'nothing', passes: ['step'] },
 ];
 
+// Time the tumble demo's grass, leaves and smoke with this many shapes in the list.
+const SHAPE_COUNTS = [0, 1, 4, 16, 64];
+const SHAPE_BLADES = 100_000;
+const SHAPE_LEAVES = 100_000;
+
 // Warm up each simulation in batches of four steps. Use a multiple of 4.
 const GAS_STEPS = 240;
 
@@ -103,6 +111,28 @@ function sceneData(hasMeadow) {
   integers[55] = Number(hasMeadow);
   integers[56] = 1;
   return scene;
+}
+
+// Return the place of item `i` out of `count`, spread evenly over a disc of `radius` metres.
+function spread(i, count, radius) {
+  const away = radius * Math.sqrt((i + 0.5) / count);
+  return [away * Math.cos(2.399963 * i), away * Math.sin(2.399963 * i)];
+}
+
+// Scatter balls, capsules and boxes over the field, each turned a different way and spinning.
+function scatteredSolids(count) {
+  return Array.from({ length: count }, (_, i) => {
+    const [x, z] = spread(i, count, 4);
+    const angle = 0.5 * i;
+    return {
+      position: [x, 0.25, z],
+      orientation: [0.6 * Math.sin(angle), 0, 0.8 * Math.sin(angle), Math.cos(angle)],
+      halfSize: [[0, 0, 0], [0, 0.2, 0], [0.2, 0.15, 0.25]][i % 3],
+      radius: [0.25, 0.15, 0.02][i % 3],
+      velocity: [0.5, 0, 0.3],
+      spin: [0, 1, 0.5],
+    };
+  });
 }
 
 class Benchmark {
@@ -317,6 +347,46 @@ class Benchmark {
     [grid, viewBuffer].forEach((resource) => resource.destroy());
   }
 
+  // Time the grass, leaves and smoke around `count` moving shapes that stay in place.
+  async shapes(count, windEntries, report) {
+    const list = packSolids(scatteredSolids(count));
+    const solids = this.buffer(list.byteLength, GPUBufferUsage.STORAGE, list);
+    const velocity = [0.6, 0, 0.17];
+    const settings = this.buffer(STEP_BYTES, GPUBufferUsage.UNIFORM, stepSettings({ dt: 1 / 60, frame: 1, velocity, drift: [0, 0, 0] }));
+    const title = `${count} shape${count === 1 ? '' : 's'}`;
+
+    // Spread the leaves over the field, up to 1 m above the ground, with no rotation.
+    const leafData = new Float32Array((SHAPE_LEAVES * LEAF_BYTES) / 4);
+    for (let i = 0; i < SHAPE_LEAVES; i++) {
+      const [x, z] = spread(i, SHAPE_LEAVES, 5);
+      leafData.set([x, 0.02 + ((0.618034 * i) % 1), z], (i * LEAF_BYTES) / 4);
+      leafData[(i * LEAF_BYTES) / 4 + 11] = 1;
+    }
+    const particles = [
+      { name: 'Grass', shader: 'tumble_grass', entry: 'step_grass', count: SHAPE_BLADES, data: new Float32Array((SHAPE_BLADES * BLADE_BYTES) / 4) },
+      { name: 'Leaves', shader: 'tumble_leaves', entry: 'step_leaves', count: SHAPE_LEAVES, data: leafData },
+    ];
+    for (const { name, shader, entry, count: elements, data } of particles) {
+      const pipeline = await this.pipeline(reactiveShader(shader), entry);
+      const states = this.buffer(data.byteLength, GPUBufferUsage.STORAGE, data);
+      const group = this.group(pipeline, { 0: settings, 1: states, 21: solids }, windEntries);
+      const result = await this.measure((pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, group);
+        pass.dispatchWorkgroups(Math.ceil(elements / 64));
+      });
+      report({ name: `${name}, ${title}`, count: elements, ...result });
+      states.destroy();
+    }
+
+    // Only `push` looks at the shapes.
+    const shaders = await Promise.all(['gas_passes', reactiveShader('tumble_smoke_step')].map((name) => this.module(name)));
+    const smoke = await createTumbleSmoke(this.device, shaders, solids);
+    smoke.writeStep(0, smokeSettings({ velocity: [0.3, 0, 0.1], time: 0, secondsAgo: 0 }));
+    await this.stages(`Smoke, ${title}`, smoke, ['step', 'push'], report);
+    [smoke, solids, settings].forEach((resource) => resource.destroy());
+  }
+
   // Run the warm-up steps, then report timings for each requested stage or full step.
   async stages(title, grid, passes, report) {
     const { cells } = grid;
@@ -375,9 +445,26 @@ async function measureAll(adapter, device) {
   const { vendor, architecture, description } = adapter.info;
   const gpu = [vendor, architecture, description].filter(Boolean).join(' ');
   const benchmark = new Benchmark(device, JSON.parse(await loadText('generated/constants.json')));
-  const rock = await benchmark.bakeRock();
   const wind = await bakeWind(device, await benchmark.module('bake_wind'));
   const results = [];
+  const report = (result) => {
+    if (failure) throw new Error(`${result.name}: ${failure}`);
+    results.push(result);
+    addRow(result);
+  };
+  const isPartial = new URLSearchParams(location.search).get('run') === 'shapes';
+  if (!isPartial) await measureEffects(benchmark, gpu, wind, report);
+  for (const count of SHAPE_COUNTS) {
+    status.textContent = `Measuring on ${gpu}: ${count} shapes`;
+    await benchmark.shapes(count, wind, report);
+  }
+  status.textContent = `Finished on ${gpu}.`;
+  console.log(`BENCHMARK ${JSON.stringify({ gpu, results })}`);
+}
+
+// Time every effect that has its own scene.
+async function measureEffects(benchmark, gpu, wind, report) {
+  const rock = await benchmark.bakeRock();
 
   // Skip ropes, flags and trees if the browser lacks the WGSL feature their shaders require.
   const hasScratch = navigator.gpu.wgslLanguageFeatures?.has('unrestricted_pointer_parameters') ?? false;
@@ -385,22 +472,13 @@ async function measureAll(adapter, device) {
   for (const entry of [...effects, ...GRIDS]) {
     status.textContent = `Measuring on ${gpu}: ${entry.name}`;
     const count = entry.count ?? entry.size ** 2;
-    const result = { name: entry.name, count, ...await (entry.size ? benchmark.grid(entry) : benchmark.effect(entry, rock, wind)) };
-    if (failure) throw new Error(`${entry.name}: ${failure}`);
-    results.push(result);
-    addRow(result);
+    report({ name: entry.name, count, ...await (entry.size ? benchmark.grid(entry) : benchmark.effect(entry, rock, wind)) });
   }
   const gases = [...SMOKE.map((entry) => ['smoke', entry]), ...FIRE.map((entry) => ['fire', entry]),...MIST.map((entry) => ['mist', entry])];
   for (const [kind, entry] of gases) {
     status.textContent = `Measuring on ${gpu}: ${kind}, ${entry.cells.join(' × ')}`;
-    await benchmark[kind](entry, (result) => {
-      if (failure) throw new Error(`${result.name}: ${failure}`);
-      results.push(result);
-      addRow(result);
-    });
+    await benchmark[kind](entry, report);
   }
-  status.textContent = `Finished on ${gpu}.`;
-  console.log(`BENCHMARK ${JSON.stringify({ gpu, results })}`);
 }
 
 async function start() {

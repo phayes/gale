@@ -141,6 +141,10 @@ Start with the ground or another surface at the same `point`. If there is none, 
 `gale_gpu::collision::surface::surface_empty_3d`. When both are equally near, `initial`
 stays. Inside several shapes, the deepest overlap wins.
 
+A shape too far away to beat `initial` costs little. To save time, start with
+`surface_empty_3d` and the largest distance that matters to you, such as twice the contact
+radius.
+
 Set `seconds_ago` to zero for the shape as given. For a step that ends before the frame
 does, pass the time left until the end of the frame. The limits of `solid_at_3d` apply.
 

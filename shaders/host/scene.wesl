@@ -49,9 +49,18 @@
 //! }
 //! ```
 //!
+//! ### Save time
+//!
+//! Every call goes through the whole list, so the cost grows with the number of shapes. Two
+//! things keep it low:
+//!
+//! - Send only shapes near something that reacts.
+//! - Start with a surface no farther away than you care about. For grass or particles, pass
+//!   `surface_empty_3d(2.0 * radius)`, where `radius` is the contact radius. Shapes beyond that
+//!   distance are skipped early. In Gale's demo with 16 shapes, this halved the time for grass.
+//!
 //! ### Limits
 //!
-//! - Every call tests every shape in the list, so send only shapes near something that reacts.
 //! - Only the nearest surface counts. An object squeezed between two shapes reacts to one of them.
 
 import gale_gpu::collision::solid::{Solid_3d, solid_nearest_3d};

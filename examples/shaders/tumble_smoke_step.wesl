@@ -4,7 +4,7 @@
 //!
 //! Use the same textures and bindings as `smoke_step`, plus the list of shapes.
 
-import gale_gpu::collision::surface::SurfaceSample_3d;
+import gale_gpu::collision::surface::{SurfaceSample_3d, surface_empty_3d, surface_nearest_3d};
 import gale_gpu::solvers::gas::{
     GasMaterial, gas_departure, gas_fade, gas_lift, gas_move_velocity, gas_open, gas_wall
 };
@@ -13,7 +13,7 @@ import package::gas_grid::{is_outer, step_along, swirl_push, touches_inside};
 import package::tumble_scene::{clearing, smoke_corner, smoke_spacing};
 import package::tumble_solids::nearest_solid;
 
-// Settings for one step. `writeSmokeStep` in `demo/tumble.js` writes 64 bytes.
+// Settings for one step. `smokeSettings` in `demo/tumble_effects.js` fills 64 bytes.
 struct TumbleSmoke {
     // Air entering the grid, in metres per second along each axis.
     wind: vec3f,
@@ -50,10 +50,12 @@ fn world(point: vec3f) -> vec3f {
     return smoke_corner + smoke_spacing * point;
 }
 
-// Sample the ground or the nearest shape as it was at the end of this step.
+// Sample the ground or the nearest shape as it was at the end of this step. A surface more
+// than half a cell away leaves a face fully open, so ignore those beyond one cell.
 fn solid_at(point: vec3f) -> SurfaceSample_3d {
     let ground = SurfaceSample_3d(point.y, vec3f(0.0, 1.0, 0.0), vec3f(0.0));
-    return nearest_solid(point, settings.seconds_ago, ground);
+    let nearby = surface_nearest_3d(surface_empty_3d(smoke_spacing), ground);
+    return nearest_solid(point, settings.seconds_ago, nearby);
 }
 
 // Trace the air back one step to find the velocity, smoke and heat it brings here.

@@ -6,11 +6,14 @@
 // the shaders for browsers that can't pass a pointer to a storage buffer.
 
 import {
-  GpuTimer, SCRATCH_FEATURE, drawingTargets, limit, loadShader, openDevice, orbit, runFrames, showFailure,
+  GpuTimer, drawingTargets, limit, loadShader, openDevice, orbit, runFrames, showFailure,
 } from './common.js';
-import { MOST_STEPS, STEP, createGasGrid } from './gas_grid.js';
+import { MOST_STEPS, STEP } from './gas_grid.js';
 import { packSolids, solidsBufferSize } from './scene_solids.mjs';
 import { bindGroup, computeMaker } from './sea.js';
+import {
+  BLADE_BYTES, LEAF_BYTES, STEP_BYTES, WIND_PERIOD, createTumbleSmoke, reactiveShader, smokeSettings, stepSettings,
+} from './tumble_effects.js';
 import { createWorld } from './tumble_world.mjs';
 import { add, aim, pointerRay, stepCounter } from './volume_view.js';
 import { bakeWind } from './wind.js';
@@ -20,33 +23,21 @@ const controls = document.querySelector('#controls');
 
 const BLADES = 80_000;
 const LEAVES = 1100;
-// Sizes in bytes of one blade, one leaf and the uniform structs in the `tumble_` shaders.
-const BLADE_BYTES = 16;
-const LEAF_BYTES = 48;
+// Size of `TumbleView` in bytes.
 const VIEW_BYTES = 64;
-const STEP_BYTES = 96;
-const SMOKE_BYTES = 64;
 // Triangle vertices per shape, matching `solid_vertex` in `tumble_draw.wesl`.
 const SOLID_VERTICES = 6 * 6 * 9 * 9;
-
-// Match these three to `tumble_scene.wesl`. Distances are in metres.
-const CLEARING = [0.9, 0.3];
-const CELLS = [48, 48, 48];
-const SPACING = 0.1;
 
 const SAMPLES = 4;
 const LOOK_AT = [0.25, 0.7, 0.15];
 // Colour of the distant ground after tone mapping in `tumble_draw.wesl`.
 const BACKGROUND = { r: 0.55, g: 0.63, b: 0.68, a: 1 };
-// Distance in metres over which the wind pattern repeats.
-const WIND_PERIOD = 40;
 
 // Load the shaders that suit this browser. Both sets read the same buffer.
 async function loadShaders(device) {
-  const canPassBuffers = navigator.gpu.wgslLanguageFeatures?.has(SCRATCH_FEATURE);
-  const useOwnLoop = !canPassBuffers || new URLSearchParams(location.search).has('own-loop');
+  const useOwnLoop = new URLSearchParams(location.search).has('own-loop');
   const reactive = ['tumble_grass', 'tumble_leaves', 'tumble_smoke_step', 'tumble_draw'];
-  const names = reactive.map((name) => (useOwnLoop ? `${name}_own_loop` : name));
+  const names = reactive.map((name) => reactiveShader(name, useOwnLoop));
   return Promise.all([...names, 'tumble_smoke_draw', 'gas_passes', 'bake_wind'].map((name) => loadShader(device, name)));
 }
 
@@ -82,9 +73,7 @@ async function main() {
   });
   const behind = { srcFactor: 'one', dstFactor: 'src-alpha' };
   const [gas, wind, stepGrass, stepLeaves, drawSolids, drawGrass, drawLeaves, drawGround, drawSmoke] = await Promise.all([
-    createGasGrid(device, [sharedGas, smokeShader], {
-      cells: CELLS, spacing: SPACING, stepBytes: SMOKE_BYTES, sweeps: 8, relaxation: 1.7, extras: { push: { 21: solids } },
-    }),
+    createTumbleSmoke(device, [sharedGas, smokeShader], solids),
     bakeWind(device, bake),
     compute(grassShader, 'step_grass'),
     compute(leafShader, 'step_leaves'),
@@ -158,34 +147,24 @@ async function main() {
   }
   orbit(canvas, look, { nearest: 3, furthest: 16, lowest: 0.03 });
 
-  // Match the field order and alignment of `TumbleStep` and its `Wind`.
-  const stepData = new ArrayBuffer(STEP_BYTES);
-  const floats = new Float32Array(stepData);
-  const integers = new Uint32Array(stepData);
   const drift = [0, 0, 0];
-  let updates = 0;
-  function writeStep(dt, velocity) {
-    // Carry the gusts along with the wind and wrap them where the pattern repeats.
-    velocity.forEach((v, i) => { drift[i] = (((drift[i] + v * dt) % WIND_PERIOD) + WIND_PERIOD) % WIND_PERIOD; });
-    const speed = Math.hypot(...velocity);
-    floats[0] = dt;
-    integers[1] = updates;
-    floats.set([...velocity, 0.6 * speed], 4);
-    floats.set([...drift, 0.25 * speed], 8);
-    floats.set([WIND_PERIOD, WIND_PERIOD, WIND_PERIOD], 12);
-    integers.set([8, 8, 8], 16);
-    integers.set([24, 24, 24], 20);
-    device.queue.writeBuffer(stepBuffer, 0, stepData);
-    updates++;
-  }
-
-  // Settings for one step of the smoke, in the order of `TumbleSmoke`. Material values follow
-  // `GasMaterial`.
+  let frame = 0;
   let time = 0;
-  function writeSmokeStep(index, steps, velocity) {
-    time += STEP;
-    const material = [290, 9.8, 0.2, 3, 0.12, 0.005, 0.4];
-    gas.writeStep(index, new Float32Array([...velocity, STEP, time, (steps - 1 - index) * STEP, 0, 0, ...material, 0]));
+  function writeSettings(steps) {
+    // Carry the gusts along with the wind and wrap them where the pattern repeats.
+    const speed = Number(controls.wind.value);
+    const velocity = [0.96 * speed, 0, 0.28 * speed];
+    const dt = steps * STEP;
+    velocity.forEach((v, i) => { drift[i] = (((drift[i] + v * dt) % WIND_PERIOD) + WIND_PERIOD) % WIND_PERIOD; });
+    device.queue.writeBuffer(stepBuffer, 0, stepSettings({ dt, frame, velocity, drift }));
+    frame++;
+
+    // The smoke takes one or two shorter steps. Halve the wind so the plume stays upright.
+    const breeze = velocity.map((value) => 0.5 * value);
+    for (let i = 0; i < steps; i++) {
+      time += STEP;
+      gas.writeStep(i, smokeSettings({ velocity: breeze, time, secondsAgo: (steps - 1 - i) * STEP }));
+    }
   }
 
   // Advance the physics engine, then upload its shapes and the settings for each effect.
@@ -197,10 +176,7 @@ async function main() {
     document.querySelector('#engine').textContent = `${engineTime.toFixed(1)} ms`;
 
     device.queue.writeBuffer(solids, 0, packSolids(world.solids()));
-    const speed = Number(controls.wind.value);
-    const velocity = [0.96 * speed, 0, 0.28 * speed];
-    writeStep(steps * STEP, velocity);
-    for (let i = 0; i < steps; i++) writeSmokeStep(i, steps, velocity.map((value) => 0.5 * value));
+    writeSettings(steps);
   }
 
   function simulate(encoder, steps, clock) {

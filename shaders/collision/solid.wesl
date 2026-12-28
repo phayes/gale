@@ -117,6 +117,10 @@ public fn solid_at_3d(solid: Solid_3d, seconds: f32) -> Solid_3d {
 /// `gale_gpu::collision::surface::surface_empty_3d`. When both are equally near, `initial`
 /// stays. Inside several shapes, the deepest overlap wins.
 ///
+/// A shape too far away to beat `initial` costs little. To save time, start with
+/// `surface_empty_3d` and the largest distance that matters to you, such as twice the contact
+/// radius.
+///
 /// Set `seconds_ago` to zero for the shape as given. For a step that ends before the frame
 /// does, pass the time left until the end of the frame. The limits of `solid_at_3d` apply.
 @must_use
@@ -126,6 +130,12 @@ public fn solid_nearest_3d(
     seconds_ago: f32,
     initial: SurfaceSample_3d,
 ) -> SurfaceSample_3d {
+    // No part of the shape can be nearer than the ball around it, so skip shapes that are
+    // clearly too far away.
+    let centre = solid.position - seconds_ago * solid.velocity;
+    if distance(point, centre) - solid_bounding_radius_3d(solid) >= initial.distance {
+        return initial;
+    }
     return surface_nearest_3d(initial, solid_surface_3d(solid_at_3d(solid, -seconds_ago), point));
 }
 

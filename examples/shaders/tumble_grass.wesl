@@ -69,7 +69,8 @@ fn step_grass(@builtin(global_invocation_id) id: vec3u) {
 // Push the blade out of the nearest shape at curve position `t`.
 fn touch_solids(shape: GrassShape, blade: SpringState_vec2f, t: f32) -> SpringState_vec2f {
     // Leave out the ground. A bent blade can be nearer to it than to the shape beside it.
+    // Ignoring shapes beyond twice the contact radius makes the search faster.
     let point = quadratic_bezier_point_vec3f(grass_curve(shape, blade.position), t);
-    let surface = nearest_solid(point, 0.0, surface_empty_3d(1.0));
+    let surface = nearest_solid(point, 0.0, surface_empty_3d(2.0 * blade_radius));
     return grass_contact(shape, blade, t, blade_radius, surface, GrassContactLimits(0.2 * shape.length, 8.0));
 }

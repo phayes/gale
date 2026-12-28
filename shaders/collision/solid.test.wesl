@@ -115,6 +115,19 @@ fn test_nearest_order() -> vec4f {
     );
 }
 
+// The point lies beyond a corner of the core, 7 from the centre and 3.5 from the corner. The
+// rounding takes off 0.5, so the box is exactly 3 away, as near as the ball around it. It must
+// beat a surface 3.25 away and lose to one 2.75 away.
+@expects(vec2f(3.0, 2.75))
+fn test_nearest_reaches_the_far_corner() -> vec2f {
+    let box = still(vec3f(2.0, 3.0, 6.0), 0.5);
+    let point = vec3f(3.0, 4.5, 9.0);
+    return vec2f(
+        solid_nearest_3d(box, point, 0.0, surface_empty_3d(3.25)).distance,
+        solid_nearest_3d(box, point, 0.0, surface_empty_3d(2.75)).distance,
+    );
+}
+
 // The core's corner is sqrt(2^2 + 3^2 + 6^2) = 7 from the centre.
 @expects(7.5)
 fn test_bounding_radius() -> f32 {

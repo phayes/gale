@@ -7,8 +7,8 @@ import nibe_gpu::geom::box::{Box_3d_f32, box_ray_interval_3d};
 import nibe_gpu::noise::gradient::gradient_noise_2d;
 import package::smoke_scene::smoke_density;
 
-/// Settings for moving the grass and leaves by one frame. `writeStep` in `demo/tumble.js`
-/// writes 96 bytes.
+/// Settings for moving the grass and leaves by one frame. `stepSettings` in
+/// `demo/tumble_effects.js` fills 96 bytes.
 public struct TumbleStep {
     /// Time to simulate in seconds.
     dt: f32,
@@ -18,8 +18,8 @@ public struct TumbleStep {
     @align(16) wind: Wind,
 }
 
-/// Camera settings for one frame, four groups of four floats. `writeView` in
-/// `demo/tumble.js` fills them from `aim`.
+/// Camera settings for one frame, four groups of four floats. `demo/tumble.js` fills them
+/// from `aim`.
 public struct TumbleView {
     /// World position of the camera.
     eye: vec3f,
@@ -33,12 +33,12 @@ public struct TumbleView {
 
 /// Radius in metres of the round field centred at the origin.
 public const field_radius = 5.2;
-/// Centre of the bare clearing, where the smoke rises. Match `CLEARING` in `demo/tumble.js`.
+/// Centre of the bare clearing, where the smoke rises.
 public const clearing = vec2f(0.9, 0.3);
 
-/// Width of a smoke cell in metres. Match `SPACING` in `demo/tumble.js`.
+/// Width of a smoke cell in metres. Match `SPACING` in `demo/tumble_effects.js`.
 public const smoke_spacing = 0.1;
-// Cells along x and z. Match `CELLS` in `demo/tumble.js`.
+// Cells along each axis. Match `CELLS` in `demo/tumble_effects.js`.
 const smoke_cells = vec3f(48.0);
 /// Corner of the smoke grid with the smallest x, y and z. The first inner row of cells
 /// starts at ground level.
