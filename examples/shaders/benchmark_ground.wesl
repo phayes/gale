@@ -8,14 +8,13 @@ import gale_gpu::effects::soft_ground::{
     ground_open,
     ground_pack,
     ground_press,
-    ground_refill,
     ground_slump,
     ground_spread,
     ground_unpack
 };
 import nibe_gpu::geom::sphere::sphere_ray_interval;
 import nibe_gpu::memory::index::flatten_2d;
-import package::benchmark_tiles::{keep_awake, tile_around, tile_visited, visit_interval};
+import package::benchmark_tiles::{keep_awake, tile_around};
 import package::benchmark_water::BenchmarkGrid;
 
 @group(0) @binding(0) var<uniform> grid: BenchmarkGrid;
@@ -55,14 +54,10 @@ fn underside(cell: vec2i) -> f32 {
 const least_speed = 0.002;
 const least_loose = 0.0001;
 
-// How fast marks fade, per second. Fading this slowly in every step is too fine for the `pressed`
-// height of packed cells. That doesn't change the timing. In a game, fade marks once per second.
-const fading = 0.01;
-
 @compute @workgroup_size(8, 8)
 fn press_ground(@builtin(global_invocation_id) id: vec3u) {
     if all(id.xy < vec2u(grid.size)) {
-        store_cell(id.xy, pressed(ground_refill(slid(id.xy), fading, grid.dt), id.xy));
+        store_cell(id.xy, pressed(slid(id.xy), id.xy));
     }
 }
 
@@ -74,8 +69,8 @@ fn spread_ground(@builtin(global_invocation_id) id: vec3u) {
     }
 }
 
-// Update one cell unless its tile rests. In a resting tile, only let old marks fade now and then.
-// The sand counts as moving while it slides or while loose sand is on its way.
+// Update one cell unless its tile rests. The sand counts as moving while it slides or while loose
+// sand is on its way.
 @compute @workgroup_size(8, 8)
 fn press_ground_tiles(@builtin(global_invocation_id) id: vec3u) {
     let tile = tile_around(id.xy, grid.size);
@@ -83,17 +78,17 @@ fn press_ground_tiles(@builtin(global_invocation_id) id: vec3u) {
     if phase == rest_asleep || any(id.xy >= vec2u(grid.size)) {
         return;
     }
-    let old = load_cell(id.xy);
+    let index = flatten_2d(id.xy, vec2u(grid.size));
     if phase != rest_awake {
-        let skipped = select(0u, visit_interval, phase == tile_visited);
-        store_cell(id.xy, ground_refill(old, fading, f32(skipped) * grid.dt));
+        new_cells[index] = old_cells[index];
         return;
     }
+    let old = load_cell(id.xy);
     let cell = slid(id.xy);
     if abs(cell.height - old.height) > least_speed * grid.dt || old.loose > least_loose {
         keep_awake(tile);
     }
-    store_cell(id.xy, pressed(ground_refill(cell, fading, grid.dt), id.xy));
+    store_cell(id.xy, pressed(cell, id.xy));
 }
 
 @compute @workgroup_size(8, 8)

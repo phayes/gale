@@ -16,10 +16,6 @@ const CELLS_BELOW = 4;
 // A shift larger than the grid marks every cell as new on startup or restart.
 const FAR = 1 << 20;
 
-// Strengthen only swirls above this many inverse seconds. This brings out the walker's wake without
-// amplifying tiny ripples in calm air.
-const WEAKEST_SWIRL = 1;
-
 // Pack the layer settings in `MistLayer` field order for both simulation and drawing.
 export const layerFloats = ({ density, depth, patchiness, patchSize, refill }) => [density, depth, patchiness, patchSize, refill];
 
@@ -31,7 +27,7 @@ export const layerFloats = ({ density, depth, patchiness, patchSize, refill }) =
 // Pass the shaders in `WINDOW_SHADERS` order and a `MistView` uniform buffer for
 // lighting. Release the grid with `destroy` when finished.
 export async function createMistWindow(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, pairs = 1, hasCoarse = false }) {
-  const settings = { cells, spacing, stepBytes: STEP_BYTES, pairs, hasCoarse, canSharpen: true, weakestSwirl: WEAKEST_SWIRL };
+  const settings = { cells, spacing, stepBytes: STEP_BYTES, pairs, hasCoarse, canSharpen: true };
   const [grid, light] = await Promise.all([
     createGasGrid(device, [sharedShader, stepShader], settings),
     computeMaker(device)(lightShader, 'light_mist'),

@@ -31,23 +31,8 @@ public fn step_along(axis: u32) -> vec3u {
 }
 
 /// Returns the acceleration in m/s² through the low x, y and z faces of `cell`. It
-/// strengthens small swirls that the grid tends to smooth away. Supply `swirl` from
-/// `measure_swirl`.
-@must_use
-public fn swirl_push(swirl: texture_3d<f32>, cell: vec3u, material: GasMaterial) -> vec3f {
-    // Average the contributions on either side of each face. At index zero the outside
-    // cell supplies both values.
-    let below = vec3u(max(vec3i(cell) - 1, vec3i(0)));
-    let low = vec3f(
-        textureLoad(swirl, vec3u(below.x, cell.yz), 0).x,
-        textureLoad(swirl, vec3u(cell.x, below.y, cell.z), 0).y,
-        textureLoad(swirl, vec3u(cell.xy, below.z), 0).z,
-    );
-    return 0.5 * material.swirl * (textureLoad(swirl, cell, 0).xyz + low);
-}
-
-/// Returns the acceleration in m/s² that strengthens the swirls at the centre of `cell`, for a
-/// `GasMaterial.swirl` of 1. Outside cells return zero.
+/// strengthens small swirls that the grid tends to smooth away. Outside cells contribute
+/// zero.
 ///
 /// Supply `spin` from `measure_spin` and a positive cell width `spacing` in metres. Set
 /// `weakest` to the minimum curl strength in inverse seconds. A positive threshold keeps
@@ -55,7 +40,26 @@ public fn swirl_push(swirl: texture_3d<f32>, cell: vec3u, material: GasMaterial)
 /// this threshold and reaches full strength after a further `max(weakest, 1e-6)` inverse
 /// seconds. Zero allows all nonzero curls.
 @must_use
-public fn swirl_at(spin: texture_3d<f32>, cell: vec3u, spacing: f32, weakest: f32) -> vec3f {
+public fn swirl_push(
+    spin: texture_3d<f32>,
+    cell: vec3u,
+    spacing: f32,
+    weakest: f32,
+    material: GasMaterial,
+) -> vec3f {
+    // Average the contributions on either side of each face. At index zero the outside
+    // cell supplies both values.
+    let below = vec3u(max(vec3i(cell) - 1, vec3i(0)));
+    let own = swirl_at(spin, cell, spacing, weakest, material);
+    return 0.5 * vec3f(
+        own.x + swirl_at(spin, vec3u(below.x, cell.yz), spacing, weakest, material).x,
+        own.y + swirl_at(spin, vec3u(cell.x, below.y, cell.z), spacing, weakest, material).y,
+        own.z + swirl_at(spin, vec3u(cell.xy, below.z), spacing, weakest, material).z,
+    );
+}
+
+// Compute the swirl acceleration at the cell centre in m/s².
+fn swirl_at(spin: texture_3d<f32>, cell: vec3u, spacing: f32, weakest: f32, material: GasMaterial) -> vec3f {
     let own = textureLoad(spin, cell, 0);
     if is_outer(cell, textureDimensions(spin)) || own.w <= weakest {
         return vec3f(0.0);
@@ -73,5 +77,5 @@ public fn swirl_at(spin: texture_3d<f32>, cell: vec3u, spacing: f32, weakest: f3
         vec3f(spacing),
     );
     let strength = min((own.w - weakest) / max(weakest, 1e-6), 1.0);
-    return strength * gas_swirl(own.xyz, growth, spacing, GasMaterial(1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0));
+    return strength * gas_swirl(own.xyz, growth, spacing, material);
 }

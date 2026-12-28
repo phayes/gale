@@ -1,8 +1,8 @@
 //! Measure rotation and balance the air entering and leaving each smoke or mist cell.
 //!
-//! Run `measure_spin` and `measure_swirl` after moving the gas and `measure_outflow` after applying
-//! forces. Then update the pressure with a few `relax_blocks` passes and finish with one `release`
-//! pass. See `demo/gas_grid.js` for the full sequence.
+//! Run `measure_spin` after moving the gas and `measure_outflow` after applying forces. Then
+//! update the pressure with a few `relax_blocks` passes and finish with one `release` pass. See
+//! `demo/gas_grid.js` for the full sequence.
 //!
 //! Use equally sized textures and keep the pressure between steps.
 //!
@@ -26,14 +26,11 @@ import gale_gpu::solvers::gas::{gas_release, gas_velocity};
 import nibe_gpu::diff::stencil::{central_curl_3d, face_divergence_3d, face_gradient_3d};
 import nibe_gpu::math::interpolation::trilinear_f32;
 import nibe_gpu::memory::index::{flatten_3d, unflatten_3d};
-import package::gas_grid::{is_outer, step_along, swirl_at, touches_inside};
+import package::gas_grid::{is_outer, step_along, touches_inside};
 
 // Positive cell width in metres. Match the width used to move the gas. `relax_coarse` needs
 // `coarse_width` times as much.
 override spacing = 1.0;
-
-// Leave swirls weaker than this many inverse seconds alone. See `swirl_at`.
-override weakest_swirl = 0.0;
 
 // Number of cells to move the blocks towards the origin. Use 0 and 4 in turn.
 override shift: u32 = 0;
@@ -63,9 +60,6 @@ override relaxation = 1.5;
 // RGB stores the curl vector, which points along the axis of rotation. Alpha stores its
 // length in inverse seconds.
 @group(0) @binding(11) var spin_out: texture_storage_3d<rgba16float, write>;
-// The result of `measure_spin`, and the push in m/s² that `measure_swirl` finds from it.
-@group(0) @binding(4) var spin: texture_3d<f32>;
-@group(0) @binding(15) var swirl_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(12) var outflow_out: texture_storage_3d<r32float, write>;
 @group(0) @binding(13) var pressure_out: texture_storage_3d<r32float, write>;
 @group(0) @binding(14) var walls_out: texture_storage_3d<rgba16float, write>;
@@ -85,13 +79,6 @@ fn measure_spin(@builtin(global_invocation_id) cell: vec3u) {
         vec3f(spacing),
     );
     textureStore(spin_out, cell, vec4f(curl, length(curl)));
-}
-
-// Find the push that strengthens the swirls at each cell centre. Doing this once per cell saves
-// `push_gas` from repeating it for every face.
-@compute @workgroup_size(4, 4, 4)
-fn measure_swirl(@builtin(global_invocation_id) cell: vec3u) {
-    textureStore(swirl_out, cell, vec4f(swirl_at(spin, cell, spacing, weakest_swirl), 0.0));
 }
 
 // Find how much flow the pressure needs to correct in each inner cell. Subtract incoming

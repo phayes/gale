@@ -72,9 +72,6 @@ const points_per_invocation = 1024u / smallest_workgroup;
 // an invocation could receive more points than its arrays can hold.
 override has_enough_invocations: u32 = 1u / u32(WORKGROUP_SIZE >= smallest_workgroup);
 
-// Bits of the largest speed of any point.
-var<workgroup> fastest: atomic<u32>;
-
 @compute @workgroup_size(WORKGROUP_SIZE)
 fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
     _ = has_enough_invocations;
@@ -123,7 +120,7 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
         // All invocations found the same pose. Only the first needs to save it.
         is_lost = is_lost || distance(rigid.centre, vec3f(0.0)) > furthest;
         if ctx.index == 0u {
-            new_poses[pose_slot] = GroupPose(rigid, old_poses[pose_slot].now, rest_inverse, 0.0);
+            new_poses[pose_slot] = GroupPose(rigid, old_poses[pose_slot].now, rest_inverse);
         }
     }
 
@@ -135,14 +132,6 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
         let slot = shape.first_point + ctx.index + i * WORKGROUP_SIZE;
         let surface = nearest_with_ground(goals[i], other_objects(object, goals[i]));
         points[slot] = contact_project_3d(goals[i], points[slot].position, 0.0, surface, friction, max_correction, dt);
-        atomicMax(&fastest, bitcast<u32>(length(points[slot].velocity)));
-    }
-
-    // Save the speed of the fastest point, so that the page can tell when everything rests. The
-    // bits of positive numbers sort like the numbers themselves.
-    workgroupBarrier();
-    if ctx.index == 0u {
-        new_poses[object * most_groups].fastest = bitcast<f32>(atomicLoad(&fastest));
     }
 
     if settings.restart != 0u || is_lost {
@@ -154,7 +143,7 @@ fn step_objects(ctx: WorkgroupContext, @builtin(workgroup_id) id: vec3u) {
         if ctx.index == 0u {
             for (var group = 0u; group < shape.groups; group++) {
                 let slot = object * most_groups + group;
-                new_poses[slot] = GroupPose(start, start, new_poses[slot].rest_inverse, 0.0);
+                new_poses[slot] = GroupPose(start, start, new_poses[slot].rest_inverse);
             }
         }
     }

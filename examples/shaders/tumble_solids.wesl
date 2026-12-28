@@ -7,7 +7,7 @@
 import gale_gpu::collision::solid::{solid_nearest_3d, solid_surface_3d};
 import gale_gpu::collision::surface::SurfaceSample_3d;
 import gale_gpu::host::scene::{SceneSolids, scene_nearest_3d};
-import gale_gpu::host::scene_grid::{SceneGrid, scene_grid_first_word, scene_grid_nearest_3d, scene_grid_outside};
+import gale_gpu::host::scene_grid::{SceneGrid, scene_grid_nearest_3d};
 import package::tumble_scene::sun;
 
 /// Positions, orientations and motion at the end of the frame.
@@ -24,22 +24,6 @@ import package::tumble_scene::sun;
 /// The reach of one smoke cell also suits grass and leaves, which only look a few centimetres
 /// away.
 public const solid_grid = SceneGrid(vec3f(-5.5, -0.5, -5.5), 0.5, vec3u(22u, 11u, 22u), 2u, 0.1, 0.05);
-
-/// Returns false if every shape stays further than 0.1 m from `point` during this frame. True
-/// means that a shape may be nearer.
-@if(!own_loop)
-@must_use
-public fn has_solid_near(point: vec3f) -> bool {
-    let word = scene_grid_first_word(solid_grid, point);
-    return word == scene_grid_outside || solids.count > 64u || (near_solids[word] | near_solids[word + 1u]) != 0u;
-}
-
-/// Returns true, because this version doesn't note which shapes are near.
-@if(own_loop)
-@must_use
-public fn has_solid_near(point: vec3f) -> bool {
-    return true;
-}
 
 /// Returns the sample with the smallest signed distance, starting with `initial`. Only finds
 /// shapes within 0.1 m. Evaluate the shapes `seconds_ago` seconds before the frame ends. Ties

@@ -59,19 +59,15 @@ export function runPass(encoder, { pipeline, group, groups }, size) {
 // must provide both `sharpen_air` and `sharpen_gas`. Sharpening stays off until
 // you enable it with `setSharpness`.
 //
-// Swirls weaker than `weakestSwirl` inverse seconds are not strengthened. Zero suits gas that never
-// calms down.
-//
 // Supply extra bindings for `move_gas` in `extras.move` and for `push_gas` in `extras.push`.
 // Use binding numbers as keys. For example, `extras.move = { 20: smokeWindow }` binds the
 // smoke window at binding 20 for `move_gas`.
-export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, pairs, hasCoarse = false, canSharpen = false, weakestSwirl = 0, extras = {} }) {
+export async function createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes, pairs, hasCoarse = false, canSharpen = false, extras = {} }) {
   const compute = computeMaker(device);
-  const shared = (entry, constants = {}) => compute(sharedShader, entry, 'auto', { spacing, ...constants });
-  const [move, spin, swirl, push, measure, release, sharpenAir, sharpenGas] = await Promise.all([
+  const shared = (entry) => compute(sharedShader, entry, 'auto', { spacing });
+  const [move, spin, push, measure, release, sharpenAir, sharpenGas] = await Promise.all([
     compute(stepShader, 'move_gas'),
     shared('measure_spin'),
-    shared('measure_swirl', { weakest_swirl: weakestSwirl }),
     compute(stepShader, 'push_gas'),
     shared('measure_outflow'),
     shared('release'),
@@ -82,7 +78,6 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   const velocityTextures = [0, 1].map((i) => volume(`velocity ${i}`, 'rgba16float'));
   const gasTextures = [0, 1].map((i) => volume(`gas ${i}`, 'rgba16float'));
   const spinTexture = volume('spin', 'rgba16float');
-  const swirlTexture = volume('swirl', 'rgba16float');
   const wallsTexture = volume('walls', 'rgba16float');
   const pressureTexture = volume('pressure', 'r32float', GPUTextureUsage.COPY_DST);
 
@@ -90,7 +85,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
   const outflowTexture = volume('outflow', 'r32float', GPUTextureUsage.COPY_SRC);
   const leftTexture = volume('outflow left', 'r32float', GPUTextureUsage.COPY_SRC);
   const textures = [
-    ...velocityTextures, ...gasTextures, spinTexture, swirlTexture, wallsTexture, pressureTexture, outflowTexture, leftTexture,
+    ...velocityTextures, ...gasTextures, spinTexture, wallsTexture, pressureTexture, outflowTexture, leftTexture,
     ...(canSharpen ? ['sharp velocity', 'sharp gas'].map((label) => volume(label, 'rgba16float')) : []),
   ];
   const smooth = device.createSampler(LINEAR);
@@ -100,7 +95,7 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     label: `gas step ${i}`, size: stepBytes, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   }));
 
-  const [vel0, vel1, gas0, gas1, spins, swirls, walls, pressure, outflow, left, sharpAir, sharpGas] = textures.map((texture) => texture.createView());
+  const [vel0, vel1, gas0, gas1, spins, walls, pressure, outflow, left, sharpAir, sharpGas] = textures.map((texture) => texture.createView());
   const velocity = [vel0, vel1];
   const pass = (pipeline, uses) => gasPass(device, pipeline, uses);
   const balance = await createBalance(device, sharedShader, { cells, spacing, hasCoarse }, { walls, outflow, pressure });
@@ -118,8 +113,8 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
         ...(isAirSharp ? [pass(sharpenAir, { 0: settings, 1: smooth, 2: old, 5: next, 8: sharpAir })] : []),
         ...(isGasSharp ? [pass(sharpenGas, { 0: settings, 1: smooth, 2: old, 3: gas0, 5: gas1, 9: sharpGas })] : []),
       ],
-      spin: [pass(spin, { 1: smooth, 2: air, 11: spins }), pass(swirl, { 4: spins, 15: swirls })],
-      push: [pass(push, { 0: settings, 2: air, 3: gas, 4: swirls, 8: old, 9: gas0, 10: walls, ...extras.push })],
+      spin: [pass(spin, { 1: smooth, 2: air, 11: spins })],
+      push: [pass(push, { 0: settings, 2: air, 3: gas, 4: spins, 8: old, 9: gas0, 10: walls, ...extras.push })],
       measure: [pass(measure, { 2: old, 5: walls, 12: outflow })],
       relax: balance.passes,
       release: [pass(release, { 2: old, 5: walls, 7: pressure, 8: next })],
@@ -199,7 +194,6 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
 // described in `gas_passes.wesl`. Repeat `passes` for a smaller error.
 async function createBalance(device, shader, { cells, spacing, hasCoarse }, { walls, outflow, pressure }) {
   const compute = computeMaker(device);
-  const make = (entry, constants) => Promise.all([0, BLOCK / 2].map((shift) => compute(shader, entry, 'auto', { shift, ...constants })));
   const textures = [];
   const volume = (label, format, size) => {
     textures.push(volumeTexture(device, label, format, size));
@@ -210,17 +204,19 @@ async function createBalance(device, shader, { cells, spacing, hasCoarse }, { wa
 
   // Read one texture while writing the other. Two passes bring the result back to `pressure`.
   const between = volume('pressure between passes', 'r32float', cells);
-  const relax = await make('relax_blocks', { spacing });
   const fine = [{ 5: walls, 6: outflow, 7: pressure, 13: between }, { 5: walls, 6: outflow, 7: between, 13: pressure }];
-  const second = pass(relax[1], fine[1], blocks(cells, BLOCK / 2));
+  const [first, relax] = await Promise.all([
+    compute(shader, hasCoarse ? 'correct_blocks' : 'relax_blocks', 'auto', { spacing, shift: 0 }),
+    compute(shader, 'relax_blocks', 'auto', { spacing, shift: BLOCK / 2 }),
+  ]);
+  const second = pass(relax, fine[1], blocks(cells, BLOCK / 2));
   const destroy = () => textures.forEach((texture) => texture.destroy());
-  if (!hasCoarse) return { passes: [pass(relax[0], fine[0], blocks(cells, 0)), second], destroy };
+  if (!hasCoarse) return { passes: [pass(first, fine[0], blocks(cells, 0)), second], destroy };
 
   // Solve the coarse grid with two passes of its own, then add its pressure in the first pass.
-  const [gather, [correct], relaxCoarse] = await Promise.all([
+  const [gather, ...relaxCoarse] = await Promise.all([
     compute(shader, 'gather_error', 'auto', { spacing }),
-    make('correct_blocks', { spacing }),
-    make('relax_coarse', { spacing: COARSE_WIDTH * spacing, sweeps: 8 }),
+    ...[0, BLOCK / 2].map((shift) => compute(shader, 'relax_coarse', 'auto', { spacing: COARSE_WIDTH * spacing, sweeps: 8, shift })),
   ]);
   const size = cells.map((n) => n / COARSE_WIDTH + 1);
   const [coarseWalls, error] = [volume('coarse walls', 'rgba16float', size), volume('coarse outflow', 'r32float', size)];
@@ -231,7 +227,7 @@ async function createBalance(device, shader, { cells, spacing, hasCoarse }, { wa
       ...relaxCoarse.map((pipeline, i) => (
         pass(pipeline, { 5: coarseWalls, 6: error, 7: coarse[i], 13: coarse[1 - i] }, blocks(size, (i * BLOCK) / 2))
       )),
-      pass(correct, { ...fine[0], 9: coarse[0] }, blocks(cells, 0)),
+      pass(first, { ...fine[0], 9: coarse[0] }, blocks(cells, 0)),
       second,
     ],
     destroy,

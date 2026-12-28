@@ -6,7 +6,7 @@ import {
   GpuTimer, SCRATCH_FEATURE, drawingTargets, fail, limit, loadConstants, loadShader, openDevice, orbit, runFrames, showFailure,
 } from './common.js';
 import { bindGroup, computeMaker } from './sea.js';
-import { SHAPES, createShapes, fastestPoint, pick } from './soft_shapes.js';
+import { SHAPES, createShapes, fastestGroup, pick } from './soft_shapes.js';
 import { add, aim, pointerRay, stepCounter } from './volume_view.js';
 
 const canvas = document.querySelector('#view');
@@ -220,7 +220,7 @@ async function main() {
     device.queue.submit([encoder.finish()]);
     clock?.collect();
     readPoses?.().then(() => {
-      stillFrames = fastestPoint(latestPoses.data) < REST_SPEED ? stillFrames + 1 : 0;
+      stillFrames = fastestGroup(latestPoses.data, STEP) < REST_SPEED ? stillFrames + 1 : 0;
     }).catch(showFailure);
   }
   runFrames({ canvas, device, isLost, timer, longestStep: MOST_STEPS * STEP, draw: drawFrame });

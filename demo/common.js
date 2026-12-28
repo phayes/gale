@@ -31,7 +31,6 @@ export async function openDevice() {
     console.error(event.error.message);
   });
 
-
   // Both timers need the passes' only timestamp slots, so profiling turns the page's own off.
   const isProfiled = timed && new URLSearchParams(location.search).has('profile');
   if (isProfiled) (await import('./profile.js')).profileDevice(device);

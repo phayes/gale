@@ -11,7 +11,7 @@ import nibe_gpu::transforms::quaternion::{quat_apply_rotation_vector, quat_rotat
 import package::breeze::baked_wind;
 import package::scene::{gravity, random};
 import package::tumble_scene::{TumbleStep, clearing, field_radius};
-import package::tumble_solids::{has_solid_near, touching_solid};
+import package::tumble_solids::touching_solid;
 
 /// A leaf's motion and orientation as it tumbles and settles.
 public struct TumbleLeaf {
@@ -27,8 +27,6 @@ public struct TumbleLeaf {
 
 // For collisions, treat each leaf as a sphere of this radius in metres.
 const leaf_radius = 0.02;
-// Leaves that slide over the ground more slowly than this stop, in metres per second.
-const rest_speed = 0.02;
 
 // Start the leaf flat and at rest over the clearing. Choose a random turn about the vertical
 // axis.
@@ -39,13 +37,6 @@ fn new_leaf(index: u32, height: f32) -> TumbleLeaf {
     let position = vec3f(clearing.x + away.x, height, clearing.y + away.y);
     let facing = quat_apply_rotation_vector(vec4f(0.0, 0.0, 0.0, 1.0), vec3f(0.0, 6.2831853 * place.z, 0.0));
     return TumbleLeaf(ParticleState_3d(position, vec3f(0.0)), facing);
-}
-
-// Return whether the leaf lies flat on the ground. Allow a gap of 2 mm for rounding, which is too
-// small to see if a leaf stops at the top of a bounce.
-fn is_flat(leaf: TumbleLeaf) -> bool {
-    let normal = quat_rotate(leaf.orientation, vec3f(0.0, 1.0, 0.0));
-    return leaf.motion.position.y < leaf_radius + 0.002 && abs(normal.y) > 0.999;
 }
 
 @compute @workgroup_size(64)
@@ -61,13 +52,6 @@ fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
 
     if length(leaf.motion.position.xz) > field_radius {
         leaves[id.x] = new_leaf(id.x, mix(2.5, 4.5, random(id.x, settings.frame, 4u).x));
-        return;
-    }
-
-    // A leaf that rests lies flat on the ground and has no velocity at all. Leave it until a shape
-    // comes near. The wind doesn't reach that low.
-    let is_still = all(leaf.motion.velocity == vec3f(0.0));
-    if is_still && is_flat(leaf) && !has_solid_near(leaf.motion.position) {
         return;
     }
 
@@ -89,11 +73,6 @@ fn step_leaves(@builtin(global_invocation_id) id: vec3u) {
     if landed {
         let upright = select(-1.0, 1.0, dot(normal, surface.normal) >= 0.0);
         spin = 8.0 * cross(normal, upright * surface.normal);
-
-        // Stop a slow leaf that lies flat on the ground.
-        if is_flat(leaf) && length(leaf.motion.velocity) < rest_speed {
-            leaf.motion.velocity = vec3f(0.0);
-        }
     }
     leaf.orientation = quat_apply_rotation_vector(leaf.orientation, spin * settings.dt);
     leaves[id.x] = leaf;

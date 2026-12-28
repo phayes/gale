@@ -6,8 +6,8 @@
 //! mist, run `sharpen_air`, `sharpen_gas` or both next. Both passes need the
 //! original velocity from before the move.
 //!
-//! Use the sharpened results where available for `measure_spin`, `measure_swirl`
-//! and then `push_gas`. Finish by balancing the flow. The shared `gas_passes` shader
+//! Use the sharpened results where available for `measure_spin` and then
+//! `push_gas`. Finish by balancing the flow. The shared `gas_passes` shader
 //! measures rotation and balances the flow.
 
 import gale_gpu::solvers::gas::{gas_open, gas_wall};
@@ -29,8 +29,8 @@ import package::mist_scene::{
 @group(0) @binding(2) var velocity: texture_3d<f32>;
 // Read mist density from the red channel.
 @group(0) @binding(3) var gas: texture_3d<f32>;
-// The push from local swirls, from `measure_swirl`.
-@group(0) @binding(4) var swirl: texture_3d<f32>;
+// Local rotation and its strength from `measure_spin`.
+@group(0) @binding(4) var spin: texture_3d<f32>;
 // Bind the velocity output of `move_gas` here for `sharpen_air` and its density
 // output for `sharpen_gas`.
 @group(0) @binding(5) var moved: texture_3d<f32>;
@@ -39,6 +39,10 @@ import package::mist_scene::{
 @group(0) @binding(9) var gas_out: texture_storage_3d<rgba16float, write>;
 // Store the open share of each low face, from 0 for blocked to 1 for fully open.
 @group(0) @binding(10) var walls_out: texture_storage_3d<rgba16float, write>;
+
+// Boost only curls stronger than this threshold in inverse seconds. This brings out the
+// walker's wake without amplifying tiny ripples in calm air.
+const weakest_swirl = 1.0;
 
 // Carry mist and air into the shifted grid and supply fresh mist at its edges.
 @compute @workgroup_size(4, 4, 4)
@@ -81,7 +85,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     // At the lowest row, use the cell itself as its lower neighbour.
     let own = settle_cell(scene, gas, cell);
     let below = settle_cell(scene, gas, vec3u(cell.x, max(cell.y, 1u) - 1u, cell.z));
-    var push = swirl_push(swirl, cell, scene.material);
+    var push = swirl_push(spin, cell, scene.spacing, weakest_swirl, scene.material);
     push.y += settling_lift(scene, own, below);
 
     let inside = touches_inside(cell, textureDimensions(velocity));

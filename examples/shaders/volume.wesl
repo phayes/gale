@@ -21,7 +21,7 @@ import package::scene::{Scene, capsule_surface};
 @group(0) @binding(16) var gas_light: texture_2d<f32>;
 @group(0) @binding(17) var gas_distance: texture_2d<f32>;
 
-// Number of single steps along each view ray.
+// Number of samples along each view ray.
 const flame_steps = 64u;
 // Optical depth per metre where the gas has density 1.
 const flame_thickness = 4.0;
@@ -72,27 +72,11 @@ fn collect(ray: vec3f, span: vec2f, pixel: vec2u) -> vec4f {
     var light = vec3f(0.0);
     var clear = 1.0;
 
-    // Take double steps through empty space. On reaching gas, go back one step and take at least
-    // two single steps. This can miss a wisp thinner than two steps. Stop once the gas hides nearly
-    // everything behind it.
-    var place = start;
-    var single_steps = 1u;
-    for (var i = 0u; i < 2u * flame_steps && place < f32(flame_steps) && stride > 0.0 && clear > 0.01; i++) {
-        let point = scene.camera + (span.x + place * stride) * ray;
+    // Stop once the gas hides nearly everything behind it.
+    for (var i = 0u; i < flame_steps && stride > 0.0 && clear > 0.01; i++) {
+        let point = scene.camera + (span.x + (f32(i) + start) * stride) * ray;
         let parted = flame_part(point, capsule_surface(scene, point), campfire_reach);
         let gas = flame_sample(parted.point - campfire_centre, campfire_flame, campfire.flames);
-        if gas.density * parted.share == 0.0 {
-            place += select(2.0, 1.0, single_steps > 0u);
-            single_steps = max(single_steps, 1u) - 1u;
-            continue;
-        }
-        if single_steps == 0u {
-            place -= 1.0;
-            single_steps = 2u;
-            continue;
-        }
-        single_steps = 2u;
-        place += 1.0;
         let weights = beer_lambert(flame_thickness * parted.share * gas.density * stride * length(ray));
         let glow = blackbody_colour(gas.temperature) * blackbody_brightness(gas.temperature, 1900.0);
         light += clear * weights.opacity * glow;

@@ -1,6 +1,6 @@
-//! Advance the smoke and air by one fixed time step. Run `move_gas`, `measure_spin`,
-//! `measure_swirl` and `push_gas` in order, then balance the flow. The shared `gas_passes`
-//! shader measures rotation and handles the flow correction.
+//! Advance the smoke and air by one fixed time step. Run `move_gas`, `measure_spin` and
+//! `push_gas` in order, then balance the flow. The shared `gas_passes` shader measures
+//! rotation and handles the flow correction.
 //!
 //! Start with zeroed textures of equal size. Alternate between two velocity textures and
 //! two gas textures so each pass writes to a separate output. Use linear filtering with
@@ -17,8 +17,8 @@ import package::smoke_scene::{SmokeStep, solid_surface};
 @group(0) @binding(2) var velocity: texture_3d<f32>;
 // Red holds smoke density. Green holds the temperature above ambient in kelvin.
 @group(0) @binding(3) var gas: texture_3d<f32>;
-// The push from local swirls, from `measure_swirl`.
-@group(0) @binding(4) var swirl: texture_3d<f32>;
+// Local rotation and its strength from `measure_spin`.
+@group(0) @binding(4) var spin: texture_3d<f32>;
 
 @group(0) @binding(8) var velocity_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(9) var gas_out: texture_storage_3d<rgba16float, write>;
@@ -88,7 +88,7 @@ fn push_gas(@builtin(global_invocation_id) cell: vec3u) {
     let content = smoke_and_heat(cell);
     let below = vec3u(cell.x, max(cell.y, 1u) - 1u, cell.z);
     let across = 0.5 * (content + smoke_and_heat(below));
-    var push = swirl_push(swirl, cell, scene.material);
+    var push = swirl_push(spin, cell, scene.spacing, 0.0, scene.material);
     push.y += gas_lift(across.x, across.y, scene.material);
 
     let inside = touches_inside(cell, textureDimensions(velocity));
