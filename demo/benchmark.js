@@ -1,6 +1,7 @@
 // Measure GPU time in microseconds per simulation update. Click Run or add `?run` to the URL
-// to start automatically. Use `?run=shapes` to time only the shared shape list tests, or
-// `?run=<word>` to time only the effects with that word in their name, such as `?run=grass`.
+// to start automatically. Use `?run=shapes` to time only the shared shape list tests,
+// `?run=settings` to compare the cost and error of different settings, or `?run=<word>` to
+// time only the effects with that word in their name, such as `?run=grass`.
 // The console prints `BENCHMARK` followed by the results as one line of JSON.
 //
 // Browsers may round GPU timestamps. Timing several updates together and dividing by the
@@ -57,6 +58,22 @@ const HANGING = [
   { name: 'Ropes of 32 points at rest', shader: 'benchmark_ropes', entry: 'step_ropes', objects: 256, size: 32, ballSpeed: 0 },
   { name: 'Ropes of 32 points beside a moving ball', shader: 'benchmark_ropes', entry: 'step_ropes', objects: 256, size: 32, ballSpeed: 1 },
   { name: 'Flags of 512 points at rest', shader: 'benchmark_sheets', entry: 'step_sheets', objects: 64, size: 512 },
+];
+
+// Compare the cost and the error of ropes and sheets as they swing for `SWING_FRAMES` frames.
+// `spacing` is the length in metres of a link along a row of `width` points. The first entry in
+// `settings` is the reference that the others are compared with. A negative `least_speed` keeps
+// everything awake. These run only with `?run=settings`.
+const SWING_FRAMES = 180;
+const SETTINGS = [
+  {
+    name: 'Rope', shader: 'benchmark_ropes', entry: 'step_ropes', objects: 256, size: 32, width: 32, spacing: 0.07,
+    settings: [128, 32, 16, 8, 6, 4, 2, 1].map((steps_per_frame) => ({ steps_per_frame })),
+  },
+  {
+    name: 'Sheet', shader: 'benchmark_sheets', entry: 'step_sheets', objects: 64, size: 512, width: 32, spacing: 0.05,
+    settings: [80, 20, 10, 6, 4, 2, 1].map((steps_per_frame) => ({ steps_per_frame })),
+  },
 ];
 
 // One grid update runs all listed passes in order, swapping the two buffers after each pass.
@@ -169,12 +186,12 @@ class Benchmark {
     return this.device.createShaderModule({ label: shader, code: await loadText(`generated/${shader}.wgsl`) });
   }
 
-  async pipeline(shader, entryPoint) {
+  async pipeline(shader, entryPoint, settings = {}) {
     const module = await this.module(shader);
     return this.device.createComputePipelineAsync({
       label: entryPoint,
       layout: 'auto',
-      compute: { module, entryPoint, constants: this.constants[shader] },
+      compute: { module, entryPoint, constants: { ...this.constants[shader], ...settings } },
     });
   }
 
@@ -252,17 +269,18 @@ class Benchmark {
     return result;
   }
 
-  async hanging({ shader, entry, objects, size, ballSpeed }) {
-    const [count, step] = await Promise.all([this.pipeline('benchmark_tiles', 'count_step'), this.pipeline(shader, entry)]);
+  // Prepare ropes or sheets that hang and swing. `update` steps them all by one frame.
+  async hanging({ shader, entry, objects, size, ballSpeed }, settings) {
+    const [count, step] = await Promise.all([this.pipeline('benchmark_tiles', 'count_step'), this.pipeline(shader, entry, settings)]);
     const moved = this.buffer(4 + 4 * objects, GPUBufferUsage.STORAGE);
-    const points = this.buffer(objects * size * 32, GPUBufferUsage.STORAGE);
+    const points = this.buffer(objects * size * 32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
 
     // Put a ball with a radius of 0.2 m beside the ropes. Its layout is that of `Solid_3d`.
     const ball = this.buffer(80, GPUBufferUsage.UNIFORM, new Float32Array([
       0.3, -1, 0, 0.2, 0, 0, 0, 1, 0, 0, 0, 0, ballSpeed ?? 0, 0, 0, 0, 0, 0, 0, 0,
     ]));
     const counter = this.group(count, { 3: moved });
-    const group = this.group(step, { ...(ballSpeed === undefined ? {} : { 0: ball }), 1: points, 3: moved });
+    const group = this.group(step, { ...(shader === 'benchmark_ropes' ? { 0: ball } : {}), 1: points, 3: moved });
     const update = (pass) => {
       pass.setPipeline(count);
       pass.setBindGroup(0, counter);
@@ -272,12 +290,57 @@ class Benchmark {
       pass.dispatchWorkgroups(objects);
     };
 
-    // Start awake and wait until everything hangs still.
+    // Start awake.
     this.device.queue.writeBuffer(moved, 0, new Uint32Array(1 + objects).fill(FIRST_STEP));
+    return { update, points, destroy: () => [moved, points, ball].forEach((buffer) => buffer.destroy()) };
+  }
+
+  // Time ropes or sheets once everything hangs still.
+  async resting(entry) {
+    const { update, destroy } = await this.hanging(entry);
     for (let i = 0; i < REST_STEPS; i += 20) await this.time(update, 20);
     const result = await this.measure(update);
-    [moved, points, ball].forEach((buffer) => buffer.destroy());
+    destroy();
     return result;
+  }
+
+  async read(buffer, size) {
+    const copy = this.device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const encoder = this.device.createCommandEncoder();
+    encoder.copyBufferToBuffer(buffer, 0, copy, 0, size);
+    this.device.queue.submit([encoder.finish()]);
+    await copy.mapAsync(GPUMapMode.READ);
+    const floats = new Float32Array(copy.getMappedRange().slice(0));
+    copy.destroy();
+    return floats;
+  }
+
+  // Let the first rope or sheet swing under each group of settings, then time it. Report the
+  // greatest stretch of the rows in percent and the mean distance from the reference in
+  // centimetres.
+  async compareSettings({ name, settings, width, spacing, ...entry }, report) {
+    let reference;
+    for (const setting of settings) {
+      const { update, points, destroy } = await this.hanging(entry, { ...setting, least_speed: -1 });
+      const path = [];
+      let stretch = 0;
+      for (let frame = 6; frame <= SWING_FRAMES; frame += 6) {
+        await this.time(update, 6);
+        const states = await this.read(points, 32 * entry.size);
+        const at = Array.from({ length: entry.size }, (_, i) => states.subarray(8 * i, 8 * i + 3));
+        path.push(at);
+        const links = at.flatMap((point, i) => (i % width === 0 ? [] : Math.hypot(...point.map((v, axis) => v - at[i - 1][axis]))));
+        const mean = links.reduce((sum, length) => sum + length, 0) / links.length;
+        stretch = Math.max(stretch, 100 * (mean / spacing - 1));
+      }
+      reference ??= path;
+      const gaps = path.flatMap((at, i) => at.map((point, j) => Math.hypot(...point.map((v, axis) => v - reference[i][j][axis]))));
+      const apart = (100 * gaps.reduce((sum, gap) => sum + gap, 0)) / gaps.length;
+      const words = Object.entries(setting).map(([key, value]) => `${key.replaceAll('_', ' ')} ${value}`).join(', ');
+      const shown = `${stretch.toFixed(2)}% stretch, ${apart.toFixed(1)} cm off`;
+      report({ name: `${name}, ${words}: ${shown}`, count: entry.objects * entry.size, ...await this.measure(update) });
+      destroy();
+    }
   }
 
   async grid({ shader, passes, stride, size, rests }) {
@@ -533,7 +596,12 @@ async function measureAll(adapter, device) {
     addRow(result);
   };
   const only = (new URLSearchParams(location.search).get('run') ?? '').toLowerCase();
-  if (only !== 'shapes') await measureEffects(benchmark, gpu, wind, only, report);
+  if (only === 'settings') {
+    for (const entry of SETTINGS) {
+      status.textContent = `Comparing settings on ${gpu}: ${entry.name}`;
+      await benchmark.compareSettings(entry, report);
+    }
+  } else if (only !== 'shapes') await measureEffects(benchmark, gpu, wind, only, report);
   for (const count of only && only !== 'shapes' ? [] : SHAPE_COUNTS) {
     status.textContent = `Measuring on ${gpu}: ${count} shapes`;
     await benchmark.shapes(count, wind, report);
@@ -554,7 +622,7 @@ async function measureEffects(benchmark, gpu, wind, only, report) {
   const hanging = HANGING.filter(() => hasScratch);
   const measures = [
     ...effects.map((entry) => [entry, entry.count, () => benchmark.effect(entry, rock, wind)]),
-    ...hanging.map((entry) => [entry, entry.objects * entry.size, () => benchmark.hanging(entry)]),
+    ...hanging.map((entry) => [entry, entry.objects * entry.size, () => benchmark.resting(entry)]),
     ...GRIDS.map((entry) => [entry, entry.size ** 2, () => benchmark.grid(entry)]),
   ];
   for (const [{ name }, count, measure] of measures.filter(([entry]) => entry.name.toLowerCase().includes(only))) {

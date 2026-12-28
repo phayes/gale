@@ -24,12 +24,13 @@ import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 
 const points_per_rope = 32u;
 const spacing = 0.07;
-const steps_per_frame = 16u;
-const dt = 1.0 / 60.0 / f32(steps_per_frame);
+
+// The benchmark page changes this to compare accuracy with cost.
+override steps_per_frame: u32 = 16;
 
 // Slowest movement in metres per second that keeps a rope awake, and the number of still updates
-// before it rests.
-const least_speed = 0.01;
+// before it rests. A negative speed keeps every rope awake.
+override least_speed: f32 = 0.01;
 const patience = 30u;
 
 // All invocations must agree on the phase, so one of them decides.
@@ -69,6 +70,7 @@ fn step_ropes(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
         state.position = spacing * f32(ctx.index) * vec3f(-0.5, -0.866, 0.0);
     }
 
+    let dt = 1.0 / 60.0 / f32(steps_per_frame);
     let rope = rope_begin(points_per_rope, ctx);
     let masses = rope_share_masses(rope, select(10.0, 0.0, is_tied), ctx);
     for (var step = 0u; step < steps_per_frame; step++) {

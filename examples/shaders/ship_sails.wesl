@@ -71,7 +71,7 @@ import workgroup::context::WorkgroupContext;
 import workgroup::arena::{Allocation, allocation_ok};
 import workgroup::scratch::{scratch, scratch_acquire, scratch_release, scratch_report_exhaustion};
 
-const steps_per_second = 1200.0;
+const steps_per_second = 600.0;
 const air_density = 1.2;
 
 // Friction coefficient for canvas on wood and maximum overlap correction in metres per step.

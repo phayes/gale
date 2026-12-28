@@ -30,12 +30,13 @@ import workgroup::context::{WORKGROUP_SIZE, WorkgroupContext};
 
 const columns = 32u;
 const rows = 16u;
-const steps_per_frame = 10u;
-const dt = 1.0 / 60.0 / f32(steps_per_frame);
+
+// The benchmark page changes this to compare accuracy with cost.
+override steps_per_frame: u32 = 10;
 
 // Slowest movement in metres per second that keeps a sheet awake, and the number of still updates
-// before it rests.
-const least_speed = 0.01;
+// before it rests. A negative speed keeps every sheet awake.
+override least_speed: f32 = 0.01;
 const patience = 30u;
 
 // All invocations must agree on the phase, so one of them decides.
@@ -70,6 +71,7 @@ fn step_sheets(ctx: WorkgroupContext, @builtin(workgroup_id) group: vec3u) {
     }
     cloth_share_pins(cloth, ctx);
 
+    let dt = 1.0 / 60.0 / f32(steps_per_frame);
     let material = ClothMaterial(0.8, 1e-6, 1e-4, 3e-2, 0.0);
     for (var step = 0u; step < steps_per_frame; step++) {
         for (var point = ctx.index; point < cloth_count(cloth); point += WORKGROUP_SIZE) {

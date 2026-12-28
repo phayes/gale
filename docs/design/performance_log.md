@@ -59,7 +59,7 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 - [x] Multigrid or a coarse first solve for pressure.
 - [x] Shared collision grid for the shape list.
 - [ ] Update grass less often by distance.
-- [ ] Shear and bending every other step in cloth.
+- [-] Shear and bending every other step in cloth. It is unstable. See the results.
 - [ ] Long ocean waves less often.
 - [ ] 16-bit numbers.
 - [x] Sails: work out areas once. Rest lengths are still found in every pass.
@@ -72,15 +72,17 @@ Marks: **[ ]** to test, **[x]** kept, **[-]** tested and dropped.
 - [ ] Ropes: one lane per short rope.
 - [ ] Hair: keep the strand in local variables.
 - [ ] Water and snow: several steps in one dispatch.
-- [ ] Rigging: solve ropes together and average.
+- [-] Rigging: regroup the ropes. Waiting between passes costs nothing next to a rope solve, which
+  takes 6 to 7 µs. A cheaper solve and fewer steps gave more. Averaging wasn't tried.
 
 ### New
 
 - [ ] Fewer pressure sweeps when the flow is calm, with the old pressure as a start. (Codex)
 - [x] Soft objects: the stretchy fit works out the rotation a second time. (Codex)
-- [ ] Swirl push evaluates the same cells up to four times. Store the result once. (Codex)
+- [x] Swirl push evaluates the same cells up to four times. Store the result once. A smoke step
+  went from 422 to 379 µs. (Codex)
 - [ ] Fire and mist work out burning and settling twice per cell. (Codex)
-- [ ] Fire fuel noise: skip it outside the reach of the source. (Codex)
+- [x] Fire fuel noise: skip it outside the reach of the source. (Codex)
 - [x] Sails: arrays for eight points per lane, but only two are used. (Codex)
 - [ ] Ocean: five iterations to find the water under a point. Try two or three. (Codex)
 - [ ] Ocean demo: foam, barrels and boat parts cost time when hidden. (Codex)
@@ -113,7 +115,7 @@ At 1024 × 768 and two pixels per point, in ms per frame. "Before" is `master` a
 
 | Demo | Before | Now | What changed most |
 |---|---:|---:|---|
-| Ship | 8.9 | 6.5 | sails 2.96 → 1.70, rigging 2.87 → 1.95 |
+| Ship | 8.9 | 4.9 | sails 2.96 → 1.16, rigging 2.87 → 0.95 |
 | Meadow | 7.6 | 5.0 | campfire 4.4 → 2.0 |
 | Fire | 6.4 | 3.2 | pressure 2.16 → 0.8, march 1.97 → 1.3, paint 1.77 → 0.45 |
 | Soft objects | 4.5 | 2.3, or 1.6 at rest | drawing 3.5 → 1.6, step 0.99 → 0.63, or 0 at rest |
@@ -189,6 +191,40 @@ Each workgroup's 64 blades now stand in one small patch.
 | 1,000,000, all updated | 295 | 179 |
 | 1,000,000, only those nearby | 217 | 74 |
 | 100,000 with 64 shapes | 93 | 54 |
+
+### Steps per second
+
+`?run=settings` on the benchmark page lets a rope and a sheet swing for three seconds. It compares
+each with a very fine run. "Off" is the mean distance between the two, and the stretch is the worst
+of the three seconds.
+
+| 256 ropes of 32 points, steps per frame | µs | Stretch | Off |
+|---|---:|---:|---:|
+| 32 | 55 | 0.1% | 2.3 cm |
+| 16 | 35 | 0.3% | 2.3 cm |
+| 8 | 25 | 1.4% | 2.8 cm |
+| 6 | 22 | 2.6% | 3.5 cm |
+| 4 | 20 | 5.9% | 6.1 cm |
+| 2 | 17 | 24% | 23 cm |
+| 1 | 16 | 94% | 96 cm |
+
+| 64 sheets of 512 points, steps per frame | µs | Stretch | Off |
+|---|---:|---:|---:|
+| 20 | 532 | 0.2% | 0.6 cm |
+| 10 | 297 | 0.8% | 0.8 cm |
+| 6 | 206 | 1.8% | 1.4 cm |
+| 4 | 161 | 3.2% | 2.3 cm |
+| 2 | 117 | 8.9% | 6.2 cm |
+
+- **Solving shear and bending every other step doesn't work.** Their links are stiff, so each solve
+  closes the whole gap that built up over two steps. The velocity then counts it as built up in
+  one, and the cloth gains energy. Even with the compliance halved to keep the average force, a
+  sheet ended up 60 to 74 cm off at 10 and 20 steps per frame. Fewer full steps save as much and
+  stay within 2.3 cm.
+- **The ship's rigging** runs at 240 steps per second instead of 480. Between 15 and 20 m/s of wind,
+  it breaks at the same wind and loses about the same number of spars at 480, 240 and 120 steps.
+- **The ship's sails** run at 600 steps per second instead of 1200. They stretch 0.4% more than at
+  2400 instead of 0.2% more. Points shake no more, even at 360 steps.
 
 ### Drawing
 

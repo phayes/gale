@@ -477,9 +477,12 @@ public fn rigging_relax_tether(rigging: Rigging, tether: RiggingTether, dt: f32)
 
     // Locate each point in frame coordinates to find the pull from its neighbours.
     var path = TetherPath_3d();
+    var arms = array<vec3f, tether_max_points>();
     path.count = count;
     for (var i = 0u; i < count; i++) {
-        path.points[i] = rigid_point_position_3d(rigging_load(rigging, points[i].body).pose, points[i].point);
+        let pose = load_pose(rigging, points[i].body);
+        arms[i] = quat_rotate(pose.orientation, points[i].point);
+        path.points[i] = pose.position + arms[i];
     }
     var pull = tether_pull_3d(path, tether.rest_length);
     if pull.stretch <= 0.0 {
@@ -496,14 +499,15 @@ public fn rigging_relax_tether(rigging: Rigging, tether: RiggingTether, dt: f32)
             continue;
         }
         body_count++;
-        let pose = rigging_load(rigging, points[i].body).pose;
+        let body = points[i].body;
+        var load = RigidLoad_3d();
         for (var j = i; j < count; j++) {
-            if points[j].body == points[i].body {
-                let arm = quat_rotate(pose.orientation, points[j].point);
-                loads[i] = rigid_load_add_3d(loads[i], rigid_force_at_3d(arm, pull.directions[j]));
+            if points[j].body == body {
+                load = rigid_load_add_3d(load, rigid_force_at_3d(arms[j], pull.directions[j]));
             }
         }
-        weight_sum += rigid_inverse_mass_along_3d(pose, load_mass(rigging, points[i].body), loads[i]);
+        loads[i] = load;
+        weight_sum += rigid_inverse_mass_along_3d(load_pose(rigging, body), load_mass(rigging, body), load);
     }
 
     // Pulls on a single body cancel. Skip the solve so it can't amplify rounding errors in that
@@ -557,12 +561,17 @@ public fn rigging_end(rigging: Rigging, ctx: WorkgroupContext) {
 // Returns true at the first point where this rope touches a given body.
 fn is_first_visit(tether: RiggingTether, point: u32) -> bool {
     var points = tether.points;
-    for (var i = 0u; i < point; i++) {
-        if points[i].body == points[point].body {
-            return false;
-        }
+    let earlier = vec4u(points[0].body, points[1].body, points[2].body, points[3].body);
+    return !any((earlier == vec4u(points[point].body)) & (vec4u(0u, 1u, 2u, 3u) < vec4u(point)));
+}
+
+// Returns the body's position and orientation. An index beyond the last body gives the frame.
+fn load_pose(rigging: Rigging, body: u32) -> RigidPose_3d {
+    if body >= rigging_count(rigging) {
+        return RigidPose_3d(vec3f(0.0), vec4f(0.0, 0.0, 0.0, 1.0));
     }
-    return true;
+    let first = body_start(rigging, body);
+    return RigidPose_3d(load_vector(first), vec4f(load_vector(first + 3u), bitcast<f32>(scratch[first + 6u])));
 }
 
 // Combines an attachment point with its body's pose and mass properties.

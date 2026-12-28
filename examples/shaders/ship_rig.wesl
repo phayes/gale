@@ -53,7 +53,7 @@ import package::ship_state::{
 import workgroup::context::WorkgroupContext;
 import workgroup::scratch::{scratch_max_missing, scratch_report_exhaustion};
 
-const steps_per_second = 480.0;
+const steps_per_second = 240.0;
 
 // Maximum bend of a damaged but still connected joint, in radians.
 const limp_bend = 2.2;
