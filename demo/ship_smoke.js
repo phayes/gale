@@ -1,13 +1,16 @@
 // Simulate cannon smoke on a grid that moves with the wind. Draw it over the ship and sea.
 
 import { bindGroup, computeMaker } from './sea.js';
-import { MOST_STEPS, STEP, createCurls, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
+import { MOST_STEPS, STEP, createCover, createCurls, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
 import { stepCounter } from './volume_view.js';
 
 // Grid dimensions in cells and cell width in metres.
 // Match `smoke_cells` and `smoke_spacing` in `ship_smoke.wesl`.
 const CELLS = [160, 40, 160];
 const SPACING = 0.8;
+
+// Lowest density to draw. Match `least_smoke` in `ship_smoke.wesl`.
+const LEAST_SMOKE = 0.001;
 
 // Buffer sizes in bytes for `SmokeSettings` and `SmokeWindow`, respectively.
 const SETTINGS_BYTES = 32;
@@ -129,6 +132,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
     createCurls(device, curlShader),
   ]);
 
+  const cover = await createCover(device, passes, grid, { least_gas: LEAST_SMOKE });
   const lightCells = CELLS.map((n) => n / 2);
   const lit = volumeTexture(device, 'smoke light', 'rgba16float', lightCells).createView();
   const placing = grid.settings.map((settings) => gasPass(device, place, { 0: settings, 21: ship, 22: smokeWindow, 23: instances }));
@@ -136,7 +140,7 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
   const shadowGroup = bindGroup(device, light.getBindGroupLayout(1), shadow);
   const shared = [
     { at: 0, use: scene }, { at: 1, use: view }, { at: 10, use: grid.smooth }, { at: 11, use: grid.gas }, { at: 12, use: lit },
-    { at: 13, use: curls }, { at: 14, use: repeating }, { at: 20, use: smokeWindow },
+    { at: 13, use: curls }, { at: 14, use: repeating }, { at: 18, use: cover.cover }, { at: 20, use: smokeWindow },
   ];
 
   // Halve both dimensions, rounding up so an odd width or height keeps the last column or row.
@@ -223,8 +227,10 @@ export async function createShipSmoke(device, [passes, stepShader, lightShader, 
       }
     },
 
-    // Update the lighting once per frame after the smoke steps and the shadow map pass.
+    // Find where there is smoke and update its light once per frame, after the smoke steps and the
+    // shadow map pass.
     shade(encoder) {
+      cover.record(encoder);
       encoder.setBindGroup(1, shadowGroup);
       runPass(encoder, lighting, lightCells);
     },

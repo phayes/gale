@@ -50,7 +50,7 @@ async function main() {
     createFireBox(device, shaders, viewBuffer, { cells: CELLS, spacing: SPACING }),
     createCurls(device, bake),
   ]);
-  const painter = await createPainter(device, canvas, draw, [viewBuffer, box.smooth, box.gas, box.light, curls, repeating], [box.lamps]);
+  const painter = await createPainter(device, canvas, draw, [viewBuffer, box.smooth, box.gas, box.light, curls, repeating, box.cover], [box.lamps, box.groundLight]);
 
   const timer = timed ? new GpuTimer(device) : null;
   controls.addEventListener('submit', (event) => event.preventDefault());

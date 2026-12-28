@@ -2,7 +2,7 @@
 // burns.
 
 import { computeMaker } from './sea.js';
-import { STEP, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
+import { STEP, createCover, createGasGrid, gasPass, runPass, volumeTexture } from './gas_grid.js';
 
 // Allow 192 bytes for `FireSettings` in `fire_scene.wesl`, including padding.
 const STEP_BYTES = 192;
@@ -11,6 +11,9 @@ const STEP_BYTES = 192;
 // Reserve 32 bytes per `Lamp`.
 const LAMP_COUNTS = [4, 6, 4];
 const LAMP_BYTES = 32;
+
+// Texels along each side of the texture with the light on the ground. Use a multiple of 8.
+const GROUND_SIDE = 128;
 
 // Pass the loaded shaders to `createFireBox` in this order.
 export const FIRE_SHADERS = ['gas_passes', 'fire_step', 'fire_light'];
@@ -24,11 +27,11 @@ export const FIRE_SHADERS = ['gas_passes', 'fire_step', 'fire_light'];
 // lighting. Call `destroy` to release the box when done.
 export async function createFireBox(device, [sharedShader, stepShader, lightShader], viewBuffer, { cells, spacing, pairs = 2, hasCoarse = true }) {
   const compute = computeMaker(device);
-  const [grid, gather, light] = await Promise.all([
+  const [grid, gather, light, lightGround] = await Promise.all([
     createGasGrid(device, [sharedShader, stepShader], { cells, spacing, stepBytes: STEP_BYTES, pairs, hasCoarse }),
-    compute(lightShader, 'gather'),
-    compute(lightShader, 'light_fire'),
+    ...['gather', 'light_fire', 'light_ground'].map((entry) => compute(lightShader, entry)),
   ]);
+  const cover = await createCover(device, sharedShader, grid);
   const lightCells = cells.map((n) => n / 2);
   const lightTexture = volumeTexture(device, 'light', 'rgba16float', lightCells);
   const lightView = lightTexture.createView();
@@ -37,6 +40,15 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
   });
   const gathering = gasPass(device, gather, { 0: viewBuffer, 1: grid.smooth, 2: grid.gas, 4: lamps });
   const lighting = gasPass(device, light, { 0: viewBuffer, 1: grid.smooth, 2: grid.gas, 3: lightView, 5: lamps });
+  const groundTexture = device.createTexture({
+    label: 'ground light',
+    size: [GROUND_SIDE, GROUND_SIDE],
+    format: 'rgba16float',
+    usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+  });
+  const groundLight = groundTexture.createView();
+  const groundGroups = [GROUND_SIDE / 8, GROUND_SIDE / 8];
+  const lightingGround = { ...gasPass(device, lightGround, { 5: lamps, 6: groundLight }), groups: groundGroups };
 
   // Centre the box at x = 0 and z = 0. The first inner row sits at ground level, with one
   // row of outside air below it.
@@ -49,6 +61,8 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
     origin,
     light: lightView,
     lamps,
+    groundLight,
+    cover: cover.cover,
 
     // Write the settings for step `index`, starting at zero each frame. With padding,
     // `material` starts at byte 96 and `fire` at byte 160.
@@ -62,11 +76,14 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
       grid.writeStep(index, floats);
     },
 
-    // Update the lamps and the light in the smoke once per frame, after the last step.
+    // Find where there is gas, then update the lamps and their light once per frame, after the
+    // last step.
     shade(encoder) {
+      cover.record(encoder);
       encoder.setPipeline(gathering.pipeline);
       encoder.setBindGroup(0, gathering.group);
       encoder.dispatchWorkgroups(...LAMP_COUNTS);
+      runPass(encoder, lightingGround);
       runPass(encoder, lighting, lightCells);
     },
 
@@ -79,8 +96,7 @@ export async function createFireBox(device, [sharedShader, stepShader, lightShad
 
     destroy() {
       grid.destroy();
-      lightTexture.destroy();
-      lamps.destroy();
+      [cover, lightTexture, groundTexture, lamps].forEach((resource) => resource.destroy());
     },
   };
 }

@@ -1,4 +1,4 @@
-import demo::fire_scene::{FireSettings, burn_cell};
+import demo::fire_scene::{FireSettings, Lamp, burn_cell, ground_place, ground_uv, lamp_light};
 import demo::smoke_scene::SmokeStep;
 import gale_gpu::effects::fire::FireMaterial;
 import gale_gpu::solvers::gas::GasMaterial;
@@ -18,6 +18,21 @@ fn settings(puff_radius: f32) -> FireSettings {
     );
     let fire = FireMaterial(500.0, 1.3862944, 1200.0, 4.0, 0.0);
     return FireSettings(air, vec3f(2.5, 4.0, 4.5), puff_radius, 3.0, 0.25, fire);
+}
+
+// The ground texture's middle distance is 6 m, so 6 m from the origin lies halfway to the edge.
+//
+// A lamp 3 m overhead with a reach of 4 m counts as 5 m away, since 3² + 4² = 25. The light on the
+// ground is 10 × (3 / 5) / 25 = 0.24.
+@expects(vec3(true))
+fn test_ground_light() -> vec3<bool> {
+    let lamp = Lamp(vec3f(1.0, 3.0, 2.0), 4.0, vec3f(10.0, 0.0, 5.0));
+    let lit = lamp_light(lamp, vec3f(1.0, 0.0, 2.0), vec3f(0.0, 1.0, 0.0));
+    return vec3(
+        all(abs(ground_uv(vec2f(6.0, -6.0)) - vec2f(0.75, 0.25)) < vec2f(1e-6)),
+        all(abs(ground_place(vec2f(0.75, 0.25)) - vec2f(6.0, -6.0)) < vec2f(1e-5)),
+        all(abs(lit - vec3f(0.24, 0.0, 0.12)) < vec3f(1e-6)),
+    );
 }
 
 // Start each cell with fresh air and one unit of fuel at 300 + 300 = 600 K.

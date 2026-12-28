@@ -49,6 +49,34 @@ public const lamp_counts = vec3u(4, 6, 4);
 /// One lamp per block gives 4 × 6 × 4 = 96 lamps across the grid.
 public const lamp_total = 96u;
 
+/// Returns the light in linear RGB that `lamp` casts on a surface at `point`. The unit vector
+/// `normal` points out from the surface.
+@must_use
+public fn lamp_light(lamp: Lamp, point: vec3f, normal: vec3f) -> vec3f {
+    let offset = lamp.position - point;
+    let squared = dot(offset, offset) + lamp.reach * lamp.reach;
+    return lamp.light * (max(dot(offset, normal), 0.0) * inverseSqrt(squared) / squared);
+}
+
+// Distance in metres from the origin to halfway between the centre and the edge of the texture
+// that holds the light on the ground.
+const ground_middle = 6.0;
+
+/// Returns the place in the ground light texture for the ground at `(x, z)` in metres. The texture
+/// covers the whole ground from 0 to 1, with the finest detail around the origin.
+@must_use
+public fn ground_uv(place: vec2f) -> vec2f {
+    return 0.5 + 0.5 * place / (abs(place) + ground_middle);
+}
+
+/// Returns the `(x, z)` position in metres for a place in the ground light texture. Undoes
+/// `ground_uv`. Keep `uv` between 0 and 1, but not at either end.
+@must_use
+public fn ground_place(uv: vec2f) -> vec2f {
+    let along = 2.0 * uv - 1.0;
+    return ground_middle * along / (1.0 - abs(along));
+}
+
 /// Air temperature in kelvin. Add it to the heating to get the temperature used by
 /// `glow`.
 public const ambient = 285.0;

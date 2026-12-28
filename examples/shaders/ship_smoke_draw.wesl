@@ -6,11 +6,12 @@ import nibe_gpu::filtering::dither::bayer_threshold;
 import nibe_gpu::geom::box::box_ray_interval_3d;
 import nibe_gpu::light::medium::beer_lambert;
 import package::fire_scene::glow;
+import package::gas_grid::empty_ahead;
 import package::ocean_scene::view_angle;
 import package::ocean_sky::{exposed, in_haze};
 import package::ship_look::{scene, view};
 import package::ship_smoke::{SmokeWindow, least_smoke, smoke_spacing, smoke_thickness, window_box, window_uv};
-import package::smoke_scene::smoke_density;
+import package::smoke_scene::smoke_fade;
 import package::upsample::enlarge;
 
 @group(0) @binding(10) var smooth_sampler: sampler;
@@ -24,6 +25,8 @@ import package::upsample::enlarge;
 // Bind the colour and stopping depth from `march` here for `blend`.
 @group(0) @binding(16) var smoke_colour: texture_2d<f32>;
 @group(0) @binding(17) var smoke_stop: texture_2d<f32>;
+// Use `cover_gas` to find where the grid holds smoke.
+@group(0) @binding(18) var cover: texture_3d<f32>;
 @group(0) @binding(20) var<storage, read> window: SmokeWindow;
 
 // Maximum samples per ray through the smoke.
@@ -106,12 +109,23 @@ fn collect(ray: vec3f, near: f32, far: f32, pixel: vec2u) -> vec4f {
     let start = bayer_threshold(pixel, 4u);
     var sum = vec3f(0.0);
     var clear = 1.0;
+    var is_empty = true;
+    let uv_step = stride * (window_uv(&window, ray) - window_uv(&window, vec3f(0.0)));
     for (var i = 0.0; i < steps && clear > 0.005; i += 1.0) {
+        // Jump over empty parts of the grid.
         let point = view.eye + (near + (i + start) * stride) * ray;
         let uv = window_uv(&window, point);
+        if is_empty {
+            let ahead = empty_ahead(cover, smooth_sampler, uv, uv_step);
+            if ahead > 0.0 {
+                i += ceil(ahead) - 1.0;
+                continue;
+            }
+        }
 
         // Skip nearly empty cells. The curls shift the sample by only about one cell.
-        if textureSampleLevel(gas, smooth_sampler, uv, 0.0).x < least_smoke {
+        is_empty = textureSampleLevel(gas, smooth_sampler, uv, 0.0).x < least_smoke;
+        if is_empty {
             continue;
         }
 
@@ -119,12 +133,13 @@ fn collect(ray: vec3f, near: f32, far: f32, pixel: vec2u) -> vec4f {
         let tile = (point - window.carried) / detail_width;
         let shift = detail_shift * textureSampleLevel(detail, repeating_sampler, tile, 0.0).xyz;
         let bent = window_uv(&window, point + shift);
-        let density = smoke_density(gas, smooth_sampler, bent);
+        let content = textureSampleLevel(gas, smooth_sampler, bent, 0.0);
+        let density = content.x * smoke_fade(bent);
         let weights = beer_lambert(smoke_thickness * density * stride * ray_length);
         let reaching = textureSampleLevel(light, smooth_sampler, uv, 0.0).rgb;
 
         // Hot gas glows. As it cools, scattered light gives the smoke its pale colour.
-        let heating = textureSampleLevel(gas, smooth_sampler, bent, 0.0).y;
+        let heating = content.y;
         let own = 14.0 * glow(heating);
         let white = 1.0 - smoothstep(500.0, 1300.0, heating);
         sum += clear * weights.opacity * (own + white * reaching);

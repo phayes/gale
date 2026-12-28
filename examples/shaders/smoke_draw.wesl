@@ -7,6 +7,7 @@ import nibe_gpu::filtering::dither::bayer_threshold;
 import nibe_gpu::geom::sphere::sphere_ray_interval;
 import nibe_gpu::light::medium::{beer_lambert, henyey_greenstein};
 import nibe_gpu::noise::gradient::gradient_noise_2d;
+import package::gas_grid::empty_ahead;
 import package::smoke_scene::{SmokeView, ball_shadow, grid_span, grid_uv, smoke_density, sun};
 import package::upsample::enlarge;
 
@@ -18,9 +19,11 @@ import package::upsample::enlarge;
 // Sample the curl pattern from `bake_curls` with linear filtering and repeat on all axes.
 @group(0) @binding(4) var detail: texture_3d<f32>;
 @group(0) @binding(5) var repeating_sampler: sampler;
+// Use `cover_gas` to find where the grid holds smoke.
+@group(0) @binding(6) var cover: texture_3d<f32>;
 // Bind the colour and depth outputs of `march` here for `paint`.
-@group(0) @binding(6) var smoke_colour: texture_2d<f32>;
-@group(0) @binding(7) var smoke_stop: texture_2d<f32>;
+@group(0) @binding(7) var smoke_colour: texture_2d<f32>;
+@group(0) @binding(8) var smoke_stop: texture_2d<f32>;
 
 // Limit the work per ray even when it crosses the whole plume.
 const march_steps = 96u;
@@ -108,13 +111,25 @@ fn collect(ray: vec3f, near: f32, far: f32, pixel: vec2u) -> vec4f {
 
     var colour = vec3f(0.0);
     var clear = 1.0;
+    var is_empty = true;
+    let uv_step = stride * (grid_uv(view, gas, ray) - grid_uv(view, gas, vec3f(0.0)));
     for (var i = 0.0; i < steps && clear > 0.005; i += 1.0) {
-        // Shift the density lookup to show curls smaller than a simulation cell.
+        // Jump over empty parts of the grid.
         let point = view.eye + (near + (i + start) * stride) * ray;
+        if is_empty {
+            let ahead = empty_ahead(cover, smooth_sampler, grid_uv(view, gas, point), uv_step);
+            if ahead > 0.0 {
+                i += ceil(ahead) - 1.0;
+                continue;
+            }
+        }
+
+        // Shift the density lookup to show curls smaller than a simulation cell.
         let tile = (point - vec3f(0.0, view.detail_rise, 0.0)) / detail_width;
         let shift = view.detail * view.spacing * textureSampleLevel(detail, repeating_sampler, tile, 0.0).xyz;
         let density = smoke_density(gas, smooth_sampler, grid_uv(view, gas, point + shift));
-        if density < 0.002 {
+        is_empty = density < 0.002;
+        if is_empty {
             continue;
         }
 

@@ -58,6 +58,30 @@ public fn swirl_push(
     );
 }
 
+/// Returns how far a view ray can jump ahead without missing any gas, or zero if there may be
+/// gas around `uv`. Use it to draw gas without sampling the empty parts of its grid.
+///
+/// Pass `cover` from `cover_gas` with a sampler that interpolates linearly. Give the sample
+/// position `uv` from 0 to 1 across the grid. The result is a multiple of `uv_step`, the change
+/// in `uv` for one step along the ray.
+@must_use
+public fn empty_ahead(cover: texture_3d<f32>, smooth_sampler: sampler, uv: vec3f, uv_step: vec3f) -> f32 {
+    // Find the eight nearest texels. Any gas in them makes their average positive.
+    let dims = vec3f(textureDimensions(cover));
+    let place = uv * dims - 0.5;
+    let low = floor(place);
+    if textureSampleLevel(cover, smooth_sampler, (low + 1.0) / dims, 0.0).x > 0.0 {
+        return 0.0;
+    }
+
+    // Stop where the ray leaves the space between those texels.
+    let step = uv_step * dims;
+    let still = abs(step) < vec3f(1e-9);
+    let left = select(low, low + 1.0, step > vec3f(0.0)) - place;
+    let steps = select(left / select(step, vec3f(1.0), still), vec3f(1e9), still);
+    return max(min(min(steps.x, steps.y), steps.z), 0.0);
+}
+
 // Compute the swirl acceleration at the cell centre in m/s².
 fn swirl_at(spin: texture_3d<f32>, cell: vec3u, spacing: f32, weakest: f32, material: GasMaterial) -> vec3f {
     let own = textureLoad(spin, cell, 0);

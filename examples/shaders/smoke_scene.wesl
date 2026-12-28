@@ -108,9 +108,16 @@ public fn grid_span(view: SmokeView, gas: texture_3d<f32>, start: vec3f, directi
 /// Use linear filtering and clamp to edge on all axes.
 @must_use
 public fn smoke_density(gas: texture_3d<f32>, smooth_sampler: sampler, uv: vec3f) -> f32 {
+    return textureSampleLevel(gas, smooth_sampler, uv, 0.0).x * smoke_fade(uv);
+}
+
+/// Returns the share of the density to show at `uv`. It falls from 1 to 0 near the sides and top
+/// of the grid. `smoke_density` already includes it.
+@must_use
+public fn smoke_fade(uv: vec3f) -> f32 {
     let sides = smoothstep(vec2f(0.0), vec2f(0.08), 0.5 - abs(uv.xz - 0.5));
     let top = 1.0 - smoothstep(0.8, 0.98, uv.y);
-    return textureSampleLevel(gas, smooth_sampler, uv, 0.0).x * sides.x * sides.y * top;
+    return sides.x * sides.y * top;
 }
 
 /// Returns how much direct sunlight reaches `point` past the ball, from 0 in full

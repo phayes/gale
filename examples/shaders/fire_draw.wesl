@@ -7,8 +7,9 @@ import nibe_gpu::filtering::dither::bayer_threshold;
 import nibe_gpu::geom::sphere::sphere_ray_interval;
 import nibe_gpu::light::medium::beer_lambert;
 import nibe_gpu::noise::gradient::gradient_noise_2d;
-import package::fire_scene::{Lamp, glow, lamp_total};
-import package::smoke_scene::{SmokeView, grid_span, grid_uv, smoke_density};
+import package::fire_scene::{Lamp, glow, ground_uv, lamp_light, lamp_total};
+import package::gas_grid::empty_ahead;
+import package::smoke_scene::{SmokeView, grid_span, grid_uv, smoke_fade};
 import package::upsample::enlarge;
 
 @group(0) @binding(0) var<uniform> view: SmokeView;
@@ -21,11 +22,14 @@ import package::upsample::enlarge;
 // three axes.
 @group(0) @binding(4) var detail: texture_3d<f32>;
 @group(0) @binding(5) var repeating_sampler: sampler;
-// Use the lamps from `gather` to light the ball and ground.
-@group(0) @binding(6) var<storage, read> lamps: array<Lamp, lamp_total>;
+// Use `cover_gas` to find where the grid holds gas.
+@group(0) @binding(6) var cover: texture_3d<f32>;
+// Use the lamps from `gather` to light the ball, and `light_ground` for the ground.
+@group(0) @binding(7) var<storage, read> lamps: array<Lamp, lamp_total>;
+@group(0) @binding(8) var ground_light: texture_2d<f32>;
 // For `paint`, bind the colour from `march` first and its stopping depth second.
-@group(0) @binding(7) var smoke_colour: texture_2d<f32>;
-@group(0) @binding(8) var smoke_stop: texture_2d<f32>;
+@group(0) @binding(9) var smoke_colour: texture_2d<f32>;
+@group(0) @binding(10) var smoke_stop: texture_2d<f32>;
 
 // Maximum number of samples along one ray through the fire.
 const march_steps = 128u;
@@ -111,14 +115,27 @@ fn collect(ray: vec3f, near: f32, far: f32, pixel: vec2u) -> vec4f {
 
     var colour = vec3f(0.0);
     var clear = 1.0;
+    var is_empty = true;
+    let uv_step = stride * (grid_uv(view, gas, ray) - grid_uv(view, gas, vec3f(0.0)));
     for (var i = 0.0; i < steps && clear > 0.005; i += 1.0) {
-        // Move the sample point slightly to draw curls finer than one grid cell.
+        // Jump over empty parts of the grid.
         let point = view.eye + (near + (i + start) * stride) * ray;
+        if is_empty {
+            let ahead = empty_ahead(cover, smooth_sampler, grid_uv(view, gas, point), uv_step);
+            if ahead > 0.0 {
+                i += ceil(ahead) - 1.0;
+                continue;
+            }
+        }
+
+        // Move the sample point slightly to draw curls finer than one grid cell.
         let tile = (point - vec3f(0.0, view.detail_rise, 0.0)) / detail_width;
         let shift = view.detail * view.spacing * textureSampleLevel(detail, repeating_sampler, tile, 0.0).xyz;
         let uv = grid_uv(view, gas, point + shift);
-        let density = smoke_density(gas, smooth_sampler, uv);
-        if density < 0.002 {
+        let content = textureSampleLevel(gas, smooth_sampler, uv, 0.0);
+        let density = content.x * smoke_fade(uv);
+        is_empty = density < 0.002;
+        if is_empty {
             continue;
         }
 
@@ -127,7 +144,7 @@ fn collect(ray: vec3f, near: f32, far: f32, pixel: vec2u) -> vec4f {
         let weights = beer_lambert(view.thickness * density * stride * ray_length);
         let reaching = textureSampleLevel(light, smooth_sampler, grid_uv(view, gas, point), 0.0);
         let scattered = smoke_white * (reaching.rgb / 12.566371 + reaching.a * skylight);
-        let own = glow(textureSampleLevel(gas, smooth_sampler, uv, 0.0).y);
+        let own = glow(content.y);
         colour += clear * weights.opacity * (own + scattered);
         clear *= weights.transmittance;
     }
@@ -193,9 +210,7 @@ fn through_smoke(behind: vec3f, ray: vec3f, hit: f32, span: vec2f, pixel: vec2f)
 fn firelight(point: vec3f, normal: vec3f) -> vec3f {
     var sum = vec3f(0.0);
     for (var i = 0u; i < lamp_total; i++) {
-        let offset = lamps[i].position - point;
-        let squared = dot(offset, offset) + lamps[i].reach * lamps[i].reach;
-        sum += lamps[i].light * (max(dot(offset, normal), 0.0) * inverseSqrt(squared) / squared);
+        sum += lamp_light(lamps[i], point, normal);
     }
     return sum;
 }
@@ -218,7 +233,8 @@ fn background(ray: vec3f, hit: f32) -> vec3f {
     // Reduce skylight on the ground beneath the ball.
     let to_ball = view.ball - point;
     let hidden = view.ball_radius * view.ball_radius * max(to_ball.y, 0.0) / pow(dot(to_ball, to_ball), 1.5);
-    let lit = ground * (firelight(point, vec3f(0.0, 1.0, 0.0)) / 3.1415927 + (1.0 - saturate(hidden)) * skylight);
+    let warm = textureSampleLevel(ground_light, smooth_sampler, ground_uv(point.xz), 0.0).rgb;
+    let lit = ground * (warm / 3.1415927 + (1.0 - saturate(hidden)) * skylight);
     return mix(sky(vec3f(ray.x, 0.0, ray.z)), lit, exp(-hit * length(ray) / 90.0));
 }
 

@@ -1,11 +1,11 @@
 //! Estimate how much firelight and skylight reach the smoke. After the last simulation
-//! step of each frame, run `gather` once and then `light_fire` once.
+//! step of each frame, run `gather` once and then `light_fire` and `light_ground` once.
 //!
 //! Use `lamp_counts` for the number of `gather` workgroups along each axis. Run one
-//! invocation of `light_fire` per texel in the lighting grid.
+//! invocation of `light_fire` and `light_ground` per texel in the textures they write.
 
 import nibe_gpu::light::medium::beer_lambert;
-import package::fire_scene::{Lamp, glow, lamp_counts, lamp_total};
+import package::fire_scene::{Lamp, glow, ground_place, lamp_counts, lamp_light, lamp_total};
 import package::smoke_scene::{SmokeView, grid_span, grid_uv, smoke_density};
 
 @group(0) @binding(0) var<uniform> view: SmokeView;
@@ -18,6 +18,8 @@ import package::smoke_scene::{SmokeView, grid_span, grid_uv, smoke_density};
 @group(0) @binding(3) var light_out: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(4) var<storage, read_write> lamps_out: array<Lamp, lamp_total>;
 @group(0) @binding(5) var<storage, read> lamps: array<Lamp, lamp_total>;
+// Firelight on the ground in RGB. `ground_uv` gives the place for each point of the ground.
+@group(0) @binding(6) var ground_out: texture_storage_2d<rgba16float, write>;
 
 // Number of samples along each axis of a block of gas.
 const samples = 8u;
@@ -57,6 +59,17 @@ fn gather(@builtin(global_invocation_id) block: vec3u) {
     let position = select(low + 0.5 * size, middle / max(total, 1e-9), total > 1e-9);
     lamps_out[block.x + lamp_counts.x * (block.y + lamp_counts.y * block.z)] =
         Lamp(position, 0.5 * size.x, light * (escaping * volume / count));
+}
+
+// Add up the light that all the lamps cast on the ground.
+@compute @workgroup_size(8, 8)
+fn light_ground(@builtin(global_invocation_id) texel: vec3u) {
+    let place = ground_place((vec2f(texel.xy) + 0.5) / vec2f(textureDimensions(ground_out)));
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < lamp_total; i++) {
+        sum += lamp_light(lamps[i], vec3f(place.x, 0.0, place.y), vec3f(0.0, 1.0, 0.0));
+    }
+    textureStore(ground_out, texel.xy, vec4f(sum, 0.0));
 }
 
 // Add the light from all the lamps and estimate the skylight at this point in the grid.

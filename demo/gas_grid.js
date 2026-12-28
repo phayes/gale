@@ -21,6 +21,10 @@ const GROUP = 4;
 const BLOCK = 8;
 const COARSE_WIDTH = 4;
 
+// Cells along each side of a block in the map of where there is gas. Match `cover_width` in
+// `gas_passes.wesl`.
+const COVER_WIDTH = 4;
+
 const LINEAR = { magFilter: 'linear', minFilter: 'linear' };
 const VOLUME_USAGE = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
 
@@ -187,6 +191,22 @@ export async function createGasGrid(device, [sharedShader, stepShader], { cells,
     destroy() {
       [...textures, ...stepBuffers, balance].forEach((resource) => resource.destroy());
     },
+  };
+}
+
+// Prepare a small map of where the grid holds gas, so that drawing can skip the rest. Bind `cover`
+// in the drawing shader and call `record` once per frame after the last step. Pass `gas_passes` as
+// `shader`, a grid from `createGasGrid`, and any constants of `cover_gas` to change.
+export async function createCover(device, shader, { cells, gas, smooth }, constants = {}) {
+  const size = cells.map((n) => n / COVER_WIDTH);
+  const texture = volumeTexture(device, 'cover', 'rgba8unorm', size);
+  const cover = texture.createView();
+  const marking = gasPass(device, await computeMaker(device)(shader, 'cover_gas', 'auto', constants), { 1: smooth, 3: gas, 10: cover });
+  const groups = size.map((n) => Math.ceil(n / GROUP));
+  return {
+    cover,
+    record: (encoder) => runPass(encoder, { ...marking, groups }),
+    destroy: () => texture.destroy(),
   };
 }
 

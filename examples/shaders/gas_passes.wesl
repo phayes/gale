@@ -64,6 +64,17 @@ override relaxation = 1.5;
 @group(0) @binding(13) var pressure_out: texture_storage_3d<r32float, write>;
 @group(0) @binding(14) var walls_out: texture_storage_3d<rgba16float, write>;
 
+// Gas density in red.
+@group(0) @binding(3) var gas: texture_3d<f32>;
+// 1 for blocks with gas in or near them, 0 for the rest.
+@group(0) @binding(10) var cover_out: texture_storage_3d<rgba8unorm, write>;
+// Cells along each side of a block in `cover_out`. Match `COVER_WIDTH` in `demo/gas_grid.js`.
+const cover_width = 4u;
+// Extra cells to search around each block. The fine curls can draw gas this far outside its cell.
+override cover_margin: u32 = 1;
+// Lowest density that the drawing shaders show.
+override least_gas = 0.002;
+
 // Find how the air turns around each cell centre from the six neighbouring velocities.
 @compute @workgroup_size(4, 4, 4)
 fn measure_spin(@builtin(global_invocation_id) cell: vec3u) {
@@ -334,6 +345,24 @@ fn error_at(cell: vec3u) -> f32 {
         balanced += textureLoad(walls, cell + next, 0)[axis] * (textureLoad(pressure, cell + next, 0).x - own);
     }
     return textureLoad(outflow, cell, 0).x - balanced / (spacing * spacing);
+}
+
+// Mark the blocks of `cover_width` cells per axis that hold gas, or have some within
+// `cover_margin` cells. Run this once per frame before drawing. The drawing shaders skip the rest
+// with `empty_ahead`.
+@compute @workgroup_size(4, 4, 4)
+fn cover_gas(@builtin(global_invocation_id) group: vec3u) {
+    // Sample where eight cells meet to read their average at once. One cell with enough gas makes
+    // the average at least an eighth of that.
+    let size = vec3f(textureDimensions(gas));
+    let first = vec3f(group * cover_width) - f32(cover_margin) + 1.0;
+    let side = cover_width / 2u + cover_margin;
+    var most = 0.0;
+    for (var i = 0u; i < side * side * side; i++) {
+        let step = vec3u(i, i / side, i / (side * side)) % side;
+        most = max(most, textureSampleLevel(gas, smooth_sampler, (first + 2.0 * vec3f(step)) / size, 0.0).x);
+    }
+    textureStore(cover_out, group, vec4f(select(0.0, 1.0, most >= 0.125 * least_gas)));
 }
 
 // Use the pressure difference across each face to adjust the air speed through its open
