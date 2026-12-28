@@ -116,12 +116,11 @@ Then open <http://localhost:4180>, <http://localhost:4180/ocean.html>,
 <http://localhost:4180/soft.html> or <http://localhost:4180/tumble.html>. To time the effects on your GPU, open
 <http://localhost:4180/benchmark.html> while nothing else is using it.
 
-## Develop
+## AI Use
 
-See the [contributor guide](docs/contributing/index.md). The
-[roadmap](ROADMAP.md) describes where the project is heading.
+Gale makes heavy use of agentic-coding, but aims to avoid the pitfalls of "vibe-coding". We're still in the process of discovering the right balance between agent-led implementation, human-led architectural design, and rigorous code review. Regardless of the methods, the end-goal remains an extremely well-engineered, well-tested, robust, pleasant-to-use WESL package with good APIs and solid documentation. We expect to make mistakes and revise our approach here as part of this discovery process - please bear with us in this learning process.
 
-## License
+A 1.0 version will not be released until we are totally satisfied with the quality of this project.
 
-Licensed under either [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at
-your option.
+Contributors should be open and honest about any AI use, and work with us constructively on finding the right balance on AI / human coding workflows.
+
